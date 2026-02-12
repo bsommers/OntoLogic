@@ -12,6 +12,7 @@ author:         OntoLogic Team
 maintainer:     example@example.com
 copyright:      2024 OntoLogic
 license:        BSD3
+license-file:   LICENSE
 build-type:     Simple
 
 source-repository head
