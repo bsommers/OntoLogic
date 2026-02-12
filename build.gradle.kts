@@ -1,20 +1,54 @@
 plugins {
     java
-    id("org.jetbrains.kotlin.jvm") version "1.9.0"
+    id("org.jetbrains.kotlin.jvm") version "1.9.24"
+}
+
+allprojects {
+    repositories {
+        mavenCentral()
+    }
 }
 
 tasks.register<Exec>("lintOntology") {
-    inputs.file("${rootDir}/logic/fleet.logic")
-    commandLine("ontologic-exe", "--input", inputs.files.singleFile.absolutePath, "--lint")
+    group = "verification"
+    description = "Runs the Haskell-based linter to check for logical contradictions."
+    
+    // Calls the Haskell binary with the linter flag
+    // Assuming ontologic-exe is in PATH or built via stack
+    // Target 'lint' requires output arg even if ignored
+    commandLine("stack", "exec", "ontologic-exe", "--", "--input", "${rootDir}/logic/fleet.logic", "--target", "lint", "--output", ".")
+    
+    // Stop the build if the linter finds errors
+    isIgnoreExitValue = false 
 }
 
 tasks.register<Exec>("generateJavaModels") {
+    group = "ontology"
+    description = "Generates Java POJOs from FOL logic files."
     dependsOn("lintOntology")
-    inputs.file("${rootDir}/logic/fleet.logic")
-    outputs.dir("${projectDir}/src/generated/java")
-    commandLine("ontologic-exe", "-i", inputs.files.singleFile.absolutePath, "-t", "java", "-o", outputs.files.singleFile.absolutePath)
+    
+    // Generate into models-java source set
+    commandLine("stack", "exec", "ontologic-exe", "--", "-i", "${rootDir}/logic/fleet.logic", "-t", "java", "-o", "${rootDir}/models-java/src/generated/java")
 }
 
-tasks.withType<JavaCompile> {
-    dependsOn("generateJavaModels")
+subprojects {
+    apply(plugin = "java")
+
+    tasks.withType<JavaCompile> {
+        if (project.name == "models-java") {
+            dependsOn(":generateJavaModels")
+        }
+    }
+    
+    configure<JavaPluginExtension> {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile> {
+        kotlinOptions {
+            jvmTarget = "17"
+        }
+    }
 }
+

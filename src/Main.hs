@@ -4,6 +4,7 @@ import Options.Applicative
 import Text.Megaparsec (parse, errorBundlePretty)
 import qualified Data.Text.IO as TIO
 import qualified Data.Text as T
+import System.Exit (exitFailure)
 
 import OntoLogic
 import Parser
@@ -33,7 +34,9 @@ main = do
     content <- TIO.readFile (input args)
     
     case parse parseRegistry (input args) content of
-        Left err -> putStrLn $ errorBundlePretty err
+        Left err -> do
+            putStrLn $ errorBundlePretty err
+            exitFailure
         Right registry -> do
             let errors = lintRegistry registry
             if not (null errors)

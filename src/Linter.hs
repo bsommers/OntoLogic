@@ -8,7 +8,7 @@ lintRegistry :: Registry -> [String]
 lintRegistry reg = 
     checkCircularInheritance (Map.fromList $ concepts reg) ++ checkContradictoryAxioms (axioms reg)
 
-checkCircularInheritance :: Map.Map Name Name -> [String]
+checkCircularInheritance :: Map.Map Name (Maybe Name) -> [String]
 checkCircularInheritance conceptMap = 
     concatMap (findCycle [] Set.empty) (Map.keys conceptMap)
   where
@@ -16,8 +16,9 @@ checkCircularInheritance conceptMap =
       | node `elem` path = ["Circular inheritance: " ++ show (node : path)]
       | Set.member node visited = []
       | otherwise = case Map.lookup node conceptMap of
-          Nothing -> []
-          Just parent -> findCycle (node : path) (Set.insert node visited) parent
+          Nothing -> [] -- Node not found in map
+          Just Nothing -> [] -- No parent
+          Just (Just parent) -> findCycle (node : path) (Set.insert node visited) parent
 
 checkContradictoryAxioms :: [FOL] -> [String]
 checkContradictoryAxioms [] = []

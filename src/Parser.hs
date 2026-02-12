@@ -59,61 +59,61 @@ parseDefProperty = do
 
 parseFOL :: Parser FOL
 parseFOL = 
-    (try parseForAll) <|>
-    (try parseExists) <|>
-    (try parseImplies) <|>
-    (try parseIff) <|>
-    (try parseAnd) <|>
-    (try parseOr) <|>
-    (try parseNot) <|>
+    parseForAll <|>
+    parseExists <|>
+    parseImplies <|>
+    parseIff <|>
+    parseAnd <|>
+    parseOr <|>
+    parseNot <|>
     parsePredicate
 
 parseForAll :: Parser FOL
 parseForAll = do
-    _ <- symbol "forall"
+    _ <- try (symbol "forall")
     var <- parens identifier
-    body <- parseFOL
+    body <- parens parseFOL
     return $ ForAll var body
 
 parseExists :: Parser FOL
 parseExists = do
-    _ <- symbol "exists"
+    _ <- try (symbol "exists")
     var <- parens identifier
-    body <- parseFOL
+    body <- parens parseFOL
     return $ Exists var body
 
 parseImplies :: Parser FOL
 parseImplies = do
-    _ <- symbol "implies"
-    p <- parseFOL
-    q <- parseFOL
+    _ <- try (symbol "implies")
+    p <- parens parseFOL
+    q <- parens parseFOL
     return $ Implies p q
 
 parseIff :: Parser FOL
 parseIff = do
-    _ <- symbol "iff"
-    p <- parseFOL
-    q <- parseFOL
+    _ <- try (symbol "iff")
+    p <- parens parseFOL
+    q <- parens parseFOL
     return $ Iff p q
 
 parseAnd :: Parser FOL
 parseAnd = do
-    _ <- symbol "and"
-    p <- parseFOL
-    q <- parseFOL
+    _ <- try (symbol "and")
+    p <- parens parseFOL
+    q <- parens parseFOL
     return $ And p q
 
 parseOr :: Parser FOL
 parseOr = do
-    _ <- symbol "or"
-    p <- parseFOL
-    q <- parseFOL
+    _ <- try (symbol "or")
+    p <- parens parseFOL
+    q <- parens parseFOL
     return $ Or p q
 
 parseNot :: Parser FOL
 parseNot = do
-    _ <- symbol "not"
-    p <- parseFOL
+    _ <- try (symbol "not")
+    p <- parens parseFOL
     return $ Not p
 
 parsePredicate :: Parser FOL
@@ -123,10 +123,12 @@ parsePredicate = do
     return $ Predicate op args
 
 parseTerm :: Parser Term
-parseTerm = (Constant <$> try stringLiteral) <|> (Var <$> identifier)
+parseTerm = (Constant <$> try stringLiteral) 
+        <|> (try (Constant . show <$> L.decimal)) -- Parse number as Constant String
+        <|> (Var <$> identifier)
 
 identifier :: Parser String
-identifier = lexeme ((:) <$> letterChar <*> many alphaNumChar)
+identifier = lexeme ((:) <$> (letterChar <|> char '_') <*> many (alphaNumChar <|> char '_'))
 
 stringLiteral :: Parser String
 stringLiteral = char '"' >> manyTill L.charLiteral (char '"')
