@@ -8,6 +8,10 @@
 (def-concept Object MaterialEntity)
 (def-concept ObjectAggregate MaterialEntity)
 
+(def-concept ImmaterialEntity IndependentContinuant)
+(def-concept Site ImmaterialEntity)
+(def-concept SpatialRegion ImmaterialEntity)
+
 (def-concept GDC Continuant) ; Generically Dependent Continuant
 (def-concept InformationContentEntity GDC)
 
@@ -15,11 +19,14 @@
 (def-concept Quality SDC)
 (def-concept RealizableEntity SDC)
 (def-concept Role RealizableEntity)
+(def-concept Disposition RealizableEntity)
+(def-concept Capability Disposition)
 (def-concept Function RealizableEntity)
 
 ; Occurrents (Processes, events that unfold in time)
 (def-concept Occurrent Entity)
 (def-concept Process Occurrent)
+(def-concept TemporalRegion Occurrent)
 (def-concept SpatiotemporalRegion Occurrent)
 
 ; --- Unified Domain Extensions ---
@@ -66,7 +73,13 @@
 (def-concept PhysicalServer ComputeNode)
 (def-concept VirtualMachine ComputeNode)
 (def-concept Container ComputeNode)
+(def-concept Container ComputeNode)
 (def-concept KubernetesCluster Object)
+(def-concept CloudRegion Site) ; e.g. us-east-1
+
+; Capabilities
+(def-concept AutoscalingCapability Capability)
+(def-concept DisasterRecoveryCapability Capability)
 
 ; Software Components
 (def-concept SoftwareComponent Object)

@@ -1,12 +1,12 @@
 ; --- Taxonomy ---
 (def-concept IndustrialEntity)
-(def-concept Controller (IndustrialEntity))
-(def-concept PLC (Controller))
-(def-concept RobotArm (IndustrialEntity))
+(def-concept Controller IndustrialEntity)
+(def-concept PLC Controller)
+(def-concept RobotArm IndustrialEntity)
 
 ; --- Properties ---
-(def-property safety_status (IndustrialEntity Boolean))
-(def-property axis_count (RobotArm Integer))
+(def-property safety_status IndustrialEntity Boolean)
+(def-property axis_count RobotArm Integer)
 
 ; --- Axioms ---
 ; All RobotArms must have exactly 6 axes for this specific factory line
@@ -15,4 +15,4 @@
 
 ; A Controller cannot be active if its safety_status is False
 (forall (c) 
-    (implies (and (Controller c) (not safety_status)) (eq active False)))
+    (implies (and (Controller c) (eq safety_status False)) (eq active False)))

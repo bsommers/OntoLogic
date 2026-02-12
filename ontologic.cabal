@@ -21,7 +21,9 @@ source-repository head
 
 library
   exposed-modules:
+      Emitters.D2
       Emitters.Java
+      Emitters.Mermaid
       Emitters.Neo4j
       Emitters.Owl
       Emitters.Python
@@ -42,13 +44,16 @@ library
     , megaparsec
     , optparse-applicative
     , parser-combinators
+    , process
     , text
   default-language: Haskell2010
 
 executable ontologic-exe
   main-is: Main.hs
   other-modules:
+      Emitters.D2
       Emitters.Java
+      Emitters.Mermaid
       Emitters.Neo4j
       Emitters.Owl
       Emitters.Python
@@ -69,5 +74,30 @@ executable ontologic-exe
     , ontologic
     , optparse-applicative
     , parser-combinators
+    , process
+    , text
+  default-language: Haskell2010
+
+test-suite ontologic-test
+  type: exitcode-stdio-1.0
+  main-is: Spec.hs
+  other-modules:
+      ParserSpec
+      Paths_ontologic
+  hs-source-dirs:
+      test
+  ghc-options: -threaded -rtsopts -with-rtsopts=-N
+  build-depends:
+      base >=4.7 && <5
+    , containers
+    , directory
+    , filepath
+    , hashable
+    , hspec
+    , megaparsec
+    , ontologic
+    , optparse-applicative
+    , parser-combinators
+    , process
     , text
   default-language: Haskell2010

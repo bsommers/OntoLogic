@@ -124,7 +124,8 @@ parsePredicate = do
 
 parseTerm :: Parser Term
 parseTerm = (Constant <$> try stringLiteral) 
-        <|> (try (Constant . show <$> L.decimal)) -- Parse number as Constant String
+        <|> (try (Constant . show <$> L.float))   -- Parse float (must have . or exp)
+        <|> (try (Constant . show <$> L.decimal)) -- Parse integer
         <|> (Var <$> identifier)
 
 identifier :: Parser String

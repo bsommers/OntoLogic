@@ -1,6 +1,6 @@
 (def-concept NetworkNode)
-(def-concept TrustedNode (NetworkNode))
-(def-concept UntrustedNode (NetworkNode))
+(def-concept TrustedNode NetworkNode)
+(def-concept UntrustedNode NetworkNode)
 
 ; Logic: UntrustedNodes cannot communicate with the AdminPanel
 (forall (n) 

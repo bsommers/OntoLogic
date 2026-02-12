@@ -16,6 +16,7 @@ dependencies:
 - directory
 - filepath
 - hashable
+- process
 
 library:
   source-dirs: src
@@ -30,3 +31,17 @@ executables:
     - -with-rtsopts=-N
     dependencies:
     - ontologic
+    - process
+
+tests:
+  ontologic-test:
+    main:                Spec.hs
+    source-dirs:         test
+    ghc-options:
+    - -threaded
+    - -rtsopts
+    - -with-rtsopts=-N
+    dependencies:
+    - ontologic
+    - hspec
+    - megaparsec
