@@ -8,9 +8,38 @@ OntoLogic is a **multi-target logic transpiler** designed for IoT ecosystems. It
 
 The transpiler treats logic as a data structure, not text. This ensures that a rule defined in a `.logic` file is functionally identical across all targets.
 
-1. **Parsing (Haskell/Megaparsec):** Converts S-expressions into a First-Order Logic AST.
-2. **Unified Registry (The IR):** A central repository that stores all concepts, their inheritance graphs, and their axioms.
-3. **The Linter (The Guard):** Performs graph analysis to detect circular inheritance and checks for axiom contradictions.
+### Transpilation Flow
+
+```mermaid
+graph TD
+    subgraph Frontend
+        A[".logic File (S-Expressions)"] --> B["Parser (Megaparsec)"]
+    end
+
+    subgraph "Core Registry (IR)"
+        B --> C["AST Generation (FOL Types)"]
+        C --> D["The Registry"]
+    end
+
+    subgraph "Verification (Linter)"
+        D --> E["Cycle Detection (DFS)"]
+        D --> F["Contradiction Check"]
+        E --> G{Valid?}
+        F --> G
+    end
+
+    subgraph Backend
+        G -->|Yes| H["Java Emitter"]
+        G -->|Yes| I["Python Emitter"]
+        G -->|Yes| J["Neo4j/Cypher Emitter"]
+        G -->|Yes| K["OWL/Mermaid/D2 Emitters"]
+        G -->|No| L[Compilation Error]
+    end
+```
+
+1. **Parsing (Haskell/Megaparsec):** Converts S-expressions into a First-Order Logic AST. The `Parser.hs` module handles the recursive descent through terms, predicates, and logical operators (`and`, `or`, `implies`, etc.).
+2. **Unified Registry (The IR):** A central repository (`OntoLogic.hs`) that stores all concepts, their inheritance graphs, and their axioms. This registry maintains the "Single Source of Truth."
+3. **The Linter (The Guard):** Performs graph analysis (`Linter.hs`) to detect circular inheritance using a Depth-First Search (DFS) and checks for basic axiom contradictions (e.g., `P and Not P`).
 
 ---
 
