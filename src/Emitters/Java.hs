@@ -2,17 +2,17 @@ module Emitters.Java where
 
 import OntoLogic
 
-emitJava :: Registry -> String
+emitJava :: Registry -> [(String, String)]
 emitJava reg = 
-    "package com.hivemq.generated;\n" ++
-    "import jakarta.validation.constraints.*;\n\n" ++
-    concatMap (emitJavaClass (properties reg)) (concepts reg)
+    map (\(name, parent) -> (name, emitJavaClass (properties reg) (name, parent))) (concepts reg)
 
 emitJavaClass :: [Property] -> (Name, Maybe Name) -> String
 emitJavaClass allProps (name, parent) = 
-    "public class " ++ name ++ " extends " ++ maybe "Object" id parent ++ " {\n" ++
+    "package com.hivemq.generated;\n" ++
+    "import jakarta.validation.constraints.*;\n\n" ++
+    "public class " ++ name ++ maybe "" (\p -> " extends " ++ p) parent ++ " {\n" ++
     concatMap emitField (filter (\p -> domain p == name) allProps) ++
-    "}\n\n"
+    "}\n"
 
 emitField :: Property -> String
 emitField p = "    @NotNull\n    private " ++ mapType (rangeType p) ++ " " ++ propName p ++ ";\n"

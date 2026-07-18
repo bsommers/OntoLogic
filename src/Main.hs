@@ -53,7 +53,7 @@ processTarget :: String -> String -> Bool -> Registry -> IO ()
 processTarget "lint" _ _ _ = putStrLn "✅ Logic Validated successfully."
 
 processTarget "java" out _ reg = do
-    writeFile (out ++ "/Model.java") (emitJava reg)
+    mapM_ (\(name, content) -> writeFile (out ++ "/" ++ name ++ ".java") content) (emitJava reg)
     putStrLn $ "Generated Java models in " ++ out
 
 processTarget "python" out _ reg = do
