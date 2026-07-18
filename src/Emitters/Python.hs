@@ -1,23 +1,41 @@
 module Emitters.Python where
 
 import OntoLogic
+import Data.List (intercalate)
 
 emitPython :: Registry -> String
 emitPython reg = 
     "from pydantic import BaseModel, Field, validator\n" ++
     "from typing import Optional, List\n\n" ++
-    concatMap (emitPythonClass (properties reg)) (concepts reg)
+    concatMap (emitPythonClass (axioms reg) (properties reg)) (concepts reg)
 
-emitPythonClass :: [Property] -> (Name, Maybe Name) -> String
-emitPythonClass allProps (name, parent) = 
-    "class " ++ name ++ "(" ++ maybe "BaseModel" id parent ++ "):\n" ++
-    concatMap emitField (filter (\p -> domain p == name) allProps) ++
-    "    pass\n\n"
+emitPythonClass :: [FOL] -> [Property] -> (Name, Maybe Name) -> String
+emitPythonClass axs allProps (name, parent) = 
+    let consts = getLocalConstraints name axs
+    in "class " ++ name ++ "(" ++ maybe "BaseModel" id parent ++ "):\n" ++
+       concatMap (emitFieldWithConstraints consts) (filter (\p -> domain p == name) allProps) ++
+       "    pass\n\n"
 
-emitField :: Property -> String
-emitField p = "    " ++ propName p ++ ": " ++ mapType (rangeType p) ++ "\n"
+emitFieldWithConstraints :: [(String, String, String)] -> Property -> String
+emitFieldWithConstraints consts p = 
+    let pConsts = filter (\(name, _, _) -> name == propName p) consts
+        fieldArgs = mapConstraintToPydantic pConsts
+        fieldStr = if null fieldArgs then "" else " = Field(" ++ fieldArgs ++ ")"
+    in "    " ++ propName p ++ ": " ++ mapType (rangeType p) ++ fieldStr ++ "\n"
+
+mapConstraintToPydantic :: [(String, String, String)] -> String
+mapConstraintToPydantic constraints = 
+    let args = filter (not . null) (map mapOpt constraints)
+    in intercalate ", " args
+  where
+    mapOpt (_, "gt", val)  = "gt=" ++ val
+    mapOpt (_, "gte", val) = "ge=" ++ val
+    mapOpt (_, "lt", val)  = "lt=" ++ val
+    mapOpt (_, "lte", val) = "le=" ++ val
+    mapOpt _ = ""
 
 mapType :: String -> String
 mapType "Integer" = "int"
 mapType "Boolean" = "bool"
 mapType _         = "str"
+

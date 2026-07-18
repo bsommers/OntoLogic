@@ -1,0 +1,46 @@
+module PythonSpec (spec) where
+
+import Test.Hspec
+import OntoLogic
+import Emitters.Python (emitPython)
+
+spec :: Spec
+spec = do
+  describe "Python Emitter" $ do
+    it "generates Pydantic classes with fields" $ do
+      let reg = Registry
+                  { concepts = [("Asset", Nothing), ("Device", Just "Asset")]
+                  , axioms = []
+                  , properties = 
+                      [ Property "serial_number" "Asset" "String"
+                      , Property "firmware_ver" "Device" "String"
+                      ]
+                  }
+          content = emitPython reg
+      content `shouldBe` 
+        "from pydantic import BaseModel, Field, validator\n\
+        \from typing import Optional, List\n\n\
+        \class Asset(BaseModel):\n\
+        \    serial_number: str\n\
+        \    pass\n\n\
+        \class Device(Asset):\n\
+        \    firmware_ver: str\n\
+        \    pass\n\n"
+
+    it "generates Pydantic Field range arguments based on axioms" $ do
+      let reg = Registry
+                  { concepts = [("Refrigerator", Nothing)]
+                  , axioms = 
+                      [ ForAll "r" (Implies (Predicate "Refrigerator" [Var "r"]) (And (Predicate "gt" [Var "temperature", Constant "0"]) (Predicate "lt" [Var "temperature", Constant "5"])))
+                      ]
+                  , properties = 
+                      [ Property "temperature" "Refrigerator" "Integer"
+                      ]
+                  }
+          content = emitPython reg
+      content `shouldBe` 
+        "from pydantic import BaseModel, Field, validator\n\
+        \from typing import Optional, List\n\n\
+        \class Refrigerator(BaseModel):\n\
+        \    temperature: int = Field(gt=0, lt=5)\n\
+        \    pass\n\n"

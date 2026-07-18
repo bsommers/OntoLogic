@@ -83,7 +83,9 @@ test-suite ontologic-test
   main-is: Spec.hs
   other-modules:
       JavaSpec
+      Neo4jSpec
       ParserSpec
+      PythonSpec
       Paths_ontologic
   hs-source-dirs:
       test

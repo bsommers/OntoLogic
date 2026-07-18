@@ -37,3 +37,22 @@ data Property = Property
     , domain    :: Name
     , rangeType :: String 
     } deriving (Show, Generic)
+
+getLocalConstraints :: Name -> [FOL] -> [(Name, String, String)]
+getLocalConstraints conceptName axiomsList = concatMap extract axiomsList
+  where
+    extract (ForAll _ body) = extract body
+    extract (Implies cond body) = 
+        if matchesConcept cond 
+        then extractSimplePredicates body
+        else []
+    extract _ = []
+
+    matchesConcept (Predicate name [Var _]) = name == conceptName
+    matchesConcept (And p1 _) = matchesConcept p1
+    matchesConcept _ = False
+
+    extractSimplePredicates (Predicate op [Var prop, Constant val]) = [(prop, op, val)]
+    extractSimplePredicates (And p1 p2) = extractSimplePredicates p1 ++ extractSimplePredicates p2
+    extractSimplePredicates _ = []
+

@@ -21,3 +21,19 @@ spec = do
         [ ("Asset", "package com.hivemq.generated;\nimport jakarta.validation.constraints.*;\n\npublic class Asset {\n    @NotNull\n    private String serial_number;\n}\n")
         , ("Device", "package com.hivemq.generated;\nimport jakarta.validation.constraints.*;\n\npublic class Device extends Asset {\n    @NotNull\n    private String firmware_ver;\n}\n")
         ]
+
+    it "generates @Min and @Max annotations based on axioms" $ do
+      let reg = Registry
+                  { concepts = [("Refrigerator", Nothing)]
+                  , axioms = 
+                      [ ForAll "r" (Implies (Predicate "Refrigerator" [Var "r"]) (And (Predicate "gt" [Var "temperature", Constant "0"]) (Predicate "lt" [Var "temperature", Constant "5"])))
+                      ]
+                  , properties = 
+                      [ Property "temperature" "Refrigerator" "Integer"
+                      ]
+                  }
+          files = emitJava reg
+      files `shouldBe` 
+        [ ("Refrigerator", "package com.hivemq.generated;\nimport jakarta.validation.constraints.*;\n\npublic class Refrigerator {\n    @NotNull\n    @Min(1)\n    @Max(4)\n    private Integer temperature;\n}\n")
+        ]
+
