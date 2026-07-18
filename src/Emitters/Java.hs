@@ -35,12 +35,18 @@ mapConstraintToAnnotation (_, "gt", val)  =
     case readMaybe val :: Maybe Integer of
         Just n  -> "    @Min(" ++ show (n + 1) ++ ")\n"
         Nothing -> ""
-mapConstraintToAnnotation (_, "gte", val) = "    @Min(" ++ val ++ ")\n"
+mapConstraintToAnnotation (_, "gte", val) = 
+    case readMaybe val :: Maybe Integer of
+        Just n  -> "    @Min(" ++ show n ++ ")\n"
+        Nothing -> ""
 mapConstraintToAnnotation (_, "lt", val)  = 
     case readMaybe val :: Maybe Integer of
         Just n  -> "    @Max(" ++ show (n - 1) ++ ")\n"
         Nothing -> ""
-mapConstraintToAnnotation (_, "lte", val) = "    @Max(" ++ val ++ ")\n"
+mapConstraintToAnnotation (_, "lte", val) = 
+    case readMaybe val :: Maybe Integer of
+        Just n  -> "    @Max(" ++ show n ++ ")\n"
+        Nothing -> ""
 mapConstraintToAnnotation _ = ""
 
 mapType :: String -> String

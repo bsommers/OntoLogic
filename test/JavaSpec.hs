@@ -41,7 +41,11 @@ spec = do
       let reg = Registry
                   { concepts = [("Refrigerator", Nothing)]
                   , axioms = 
-                      [ ForAll "r" (Implies (Predicate "Refrigerator" [Var "r"]) (And (Predicate "gt" [Var "temperature", Constant "abc"]) (Predicate "lt" [Var "temperature", Constant "5.5"])))
+                      [ ForAll "r" (Implies (Predicate "Refrigerator" [Var "r"]) 
+                                     (And (Predicate "gt" [Var "temperature", Constant "abc"]) 
+                                     (And (Predicate "lt" [Var "temperature", Constant "5.5"])
+                                     (And (Predicate "gte" [Var "temperature", Constant "xyz"])
+                                          (Predicate "lte" [Var "temperature", Constant "8.8"])))))
                       ]
                   , properties = 
                       [ Property "temperature" "Refrigerator" "Integer"
