@@ -1,6 +1,7 @@
 module Emitters.Java where
 
 import OntoLogic
+import Text.Read (readMaybe)
 
 emitJava :: Registry -> [(String, String)]
 emitJava reg = 
@@ -9,11 +10,19 @@ emitJava reg =
 emitJavaClass :: [FOL] -> [Property] -> (Name, Maybe Name) -> String
 emitJavaClass axs allProps (name, parent) = 
     let consts = getLocalConstraints name axs
+        warnings = inheritedPropertyWarnings name consts allProps
     in "package com.hivemq.generated;\n" ++
        "import jakarta.validation.constraints.*;\n\n" ++
        "public class " ++ name ++ maybe "" (\p -> " extends " ++ p) parent ++ " {\n" ++
+       warnings ++
        concatMap (emitFieldWithConstraints consts) (filter (\p -> domain p == name) allProps) ++
        "}\n"
+
+inheritedPropertyWarnings :: Name -> [(String, String, String)] -> [Property] -> String
+inheritedPropertyWarnings name consts allProps =
+    let inheritedPropsWithConstraints = filter (\p -> domain p /= name && any (\(prop, _, _) -> prop == propName p) consts) allProps
+        warnComments = map (\p -> "    // Warning: Inherited property '" ++ propName p ++ "' has local constraints in subclass " ++ name ++ "\n") inheritedPropsWithConstraints
+    in concat warnComments
 
 emitFieldWithConstraints :: [(String, String, String)] -> Property -> String
 emitFieldWithConstraints consts p = 
@@ -22,9 +31,15 @@ emitFieldWithConstraints consts p =
     in "    @NotNull\n" ++ annotations ++ "    private " ++ mapType (rangeType p) ++ " " ++ propName p ++ ";\n"
 
 mapConstraintToAnnotation :: (String, String, String) -> String
-mapConstraintToAnnotation (_, "gt", val)  = "    @Min(" ++ show (read val + 1 :: Integer) ++ ")\n"
+mapConstraintToAnnotation (_, "gt", val)  = 
+    case readMaybe val :: Maybe Integer of
+        Just n  -> "    @Min(" ++ show (n + 1) ++ ")\n"
+        Nothing -> ""
 mapConstraintToAnnotation (_, "gte", val) = "    @Min(" ++ val ++ ")\n"
-mapConstraintToAnnotation (_, "lt", val)  = "    @Max(" ++ show (read val - 1 :: Integer) ++ ")\n"
+mapConstraintToAnnotation (_, "lt", val)  = 
+    case readMaybe val :: Maybe Integer of
+        Just n  -> "    @Max(" ++ show (n - 1) ++ ")\n"
+        Nothing -> ""
 mapConstraintToAnnotation (_, "lte", val) = "    @Max(" ++ val ++ ")\n"
 mapConstraintToAnnotation _ = ""
 
@@ -32,4 +47,5 @@ mapType :: String -> String
 mapType "Integer" = "Integer"
 mapType "Boolean" = "boolean"
 mapType _         = "String"
+
 

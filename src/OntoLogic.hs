@@ -49,7 +49,7 @@ getLocalConstraints conceptName axiomsList = concatMap extract axiomsList
     extract _ = []
 
     matchesConcept (Predicate name [Var _]) = name == conceptName
-    matchesConcept (And p1 _) = matchesConcept p1
+    matchesConcept (And p1 p2) = matchesConcept p1 || matchesConcept p2
     matchesConcept _ = False
 
     extractSimplePredicates (Predicate op [Var prop, Constant val]) = [(prop, op, val)]

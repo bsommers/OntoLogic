@@ -12,9 +12,18 @@ emitPython reg =
 emitPythonClass :: [FOL] -> [Property] -> (Name, Maybe Name) -> String
 emitPythonClass axs allProps (name, parent) = 
     let consts = getLocalConstraints name axs
+        warnings = inheritedPropertyWarnings name consts allProps
     in "class " ++ name ++ "(" ++ maybe "BaseModel" id parent ++ "):\n" ++
+       warnings ++
        concatMap (emitFieldWithConstraints consts) (filter (\p -> domain p == name) allProps) ++
        "    pass\n\n"
+
+inheritedPropertyWarnings :: Name -> [(String, String, String)] -> [Property] -> String
+inheritedPropertyWarnings name consts allProps =
+    let inheritedPropsWithConstraints = filter (\p -> domain p /= name && any (\(prop, _, _) -> prop == propName p) consts) allProps
+        warnComments = map (\p -> "    # Warning: Inherited property '" ++ propName p ++ "' has local constraints in subclass " ++ name ++ "\n") inheritedPropsWithConstraints
+    in concat warnComments
+
 
 emitFieldWithConstraints :: [(String, String, String)] -> Property -> String
 emitFieldWithConstraints consts p = 
