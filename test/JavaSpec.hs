@@ -70,7 +70,8 @@ spec = do
           files = emitJava reg
       files `shouldBe` 
         [ ("Asset", "package com.hivemq.generated;\nimport jakarta.validation.constraints.*;\n\npublic class Asset {\n    @NotNull\n    private String serial_number;\n}\n")
-        , ("Device", "package com.hivemq.generated;\nimport jakarta.validation.constraints.*;\n\npublic class Device extends Asset {\n    // Warning: Inherited property 'serial_number' has local constraints in subclass Device\n    @NotNull\n    private String firmware_ver;\n}\n")
+        , ("Device", "package com.hivemq.generated;\nimport jakarta.validation.constraints.*;\n\npublic class Device extends Asset {\n    // Overridden inherited property with subclass constraints\n    @NotNull\n    @Max(99)\n    private String serial_number;\n    @NotNull\n    private String firmware_ver;\n}\n")
         ]
+
 
 

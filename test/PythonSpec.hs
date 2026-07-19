@@ -21,11 +21,9 @@ spec = do
         "from pydantic import BaseModel, Field\n\
         \from typing import Optional, List\n\n\
         \class Asset(BaseModel):\n\
-        \    serial_number: str\n\
-        \    pass\n\n\
+        \    serial_number: str\n\n\
         \class Device(Asset):\n\
-        \    firmware_ver: str\n\
-        \    pass\n\n"
+        \    firmware_ver: str\n\n"
 
     it "generates Pydantic Field range arguments based on axioms" $ do
       let reg = Registry
@@ -42,8 +40,7 @@ spec = do
         "from pydantic import BaseModel, Field\n\
         \from typing import Optional, List\n\n\
         \class Refrigerator(BaseModel):\n\
-        \    temperature: int = Field(gt=0, lt=5)\n\
-        \    pass\n\n"
+        \    temperature: int = Field(gt=0, lt=5)\n\n"
 
     it "ignores range arguments for non-Integer properties and non-numeric bounds" $ do
       let reg = Registry
@@ -65,8 +62,7 @@ spec = do
         \from typing import Optional, List\n\n\
         \class Robot(BaseModel):\n\
         \    active_level: int = Field(gt=5)\n\
-        \    name: str\n\
-        \    pass\n\n"
+        \    name: str\n\n"
 
     it "emits a warning comment if subclass adds constraints to inherited property in Python Emitter" $ do
       let reg = Registry
@@ -84,9 +80,9 @@ spec = do
         "from pydantic import BaseModel, Field\n\
         \from typing import Optional, List\n\n\
         \class Asset(BaseModel):\n\
-        \    serial_number: str\n\
-        \    pass\n\n\
+        \    serial_number: str\n\n\
         \class Device(Asset):\n\
-        \    # Warning: Inherited property 'serial_number' has local constraints in subclass Device\n\
-        \    firmware_ver: str\n\
-        \    pass\n\n"
+        \    # Overridden inherited property with subclass constraints\n\
+        \    serial_number: str\n\
+        \    firmware_ver: str\n\n"
+
