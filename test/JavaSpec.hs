@@ -63,15 +63,16 @@ spec = do
                       [ ForAll "d" (Implies (Predicate "Device" [Var "d"]) (Predicate "lt" [Var "serial_number", Constant "100"]))
                       ]
                   , properties = 
-                      [ Property "serial_number" "Asset" "String"
+                      [ Property "serial_number" "Asset" "Integer"
                       , Property "firmware_ver" "Device" "String"
                       ]
                   }
           files = emitJava reg
       files `shouldBe` 
-        [ ("Asset", "package com.hivemq.generated;\nimport jakarta.validation.constraints.*;\n\npublic class Asset {\n    private String serial_number;\n\n    @NotNull\n    public String getSerial_number() {\n        return this.serial_number;\n    }\n\n    public void setSerial_number(String val) {\n        this.serial_number = val;\n    }\n\n}\n")
-        , ("Device", "package com.hivemq.generated;\nimport jakarta.validation.constraints.*;\n\npublic class Device extends Asset {\n    // Overridden inherited property with subclass constraints\n    @Override\n    @NotNull\n    @Max(99)\n    public String getSerial_number() {\n        return super.getSerial_number();\n    }\n\n    private String firmware_ver;\n\n    @NotNull\n    public String getFirmware_ver() {\n        return this.firmware_ver;\n    }\n\n    public void setFirmware_ver(String val) {\n        this.firmware_ver = val;\n    }\n\n}\n")
+        [ ("Asset", "package com.hivemq.generated;\nimport jakarta.validation.constraints.*;\n\npublic class Asset {\n    private Integer serial_number;\n\n    @NotNull\n    public Integer getSerial_number() {\n        return this.serial_number;\n    }\n\n    public void setSerial_number(Integer val) {\n        this.serial_number = val;\n    }\n\n}\n")
+        , ("Device", "package com.hivemq.generated;\nimport jakarta.validation.constraints.*;\n\npublic class Device extends Asset {\n    // Overridden inherited property with subclass constraints\n    @Override\n    @NotNull\n    @Max(99)\n    public Integer getSerial_number() {\n        return super.getSerial_number();\n    }\n\n    private String firmware_ver;\n\n    @NotNull\n    public String getFirmware_ver() {\n        return this.firmware_ver;\n    }\n\n    public void setFirmware_ver(String val) {\n        this.firmware_ver = val;\n    }\n\n}\n")
         ]
+
 
 
 

@@ -71,7 +71,7 @@ spec = do
                       [ ForAll "d" (Implies (Predicate "Device" [Var "d"]) (Predicate "lt" [Var "serial_number", Constant "100"]))
                       ]
                   , properties = 
-                      [ Property "serial_number" "Asset" "String"
+                      [ Property "serial_number" "Asset" "Integer"
                       , Property "firmware_ver" "Device" "String"
                       ]
                   }
@@ -80,9 +80,10 @@ spec = do
         "from pydantic import BaseModel, Field\n\
         \from typing import Optional, List\n\n\
         \class Asset(BaseModel):\n\
-        \    serial_number: str\n\n\
+        \    serial_number: int\n\n\
         \class Device(Asset):\n\
         \    # Overridden inherited property with subclass constraints\n\
-        \    serial_number: str\n\
+        \    serial_number: int = Field(lt=100)\n\
         \    firmware_ver: str\n\n"
+
 
