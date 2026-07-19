@@ -60,10 +60,23 @@ spec = do
       lintRegistry cyclicReg `shouldContain` ["Circular inheritance: [\"A\",\"B\",\"A\"]"]
 
     it "extracts local constraints for a concept" $ do
-      let axiomsList = 
+      let axiomsList =
             [ ForAll "r" (Implies (Predicate "Refrigerator" [Var "r"]) 
                            (And (Predicate "gt" [Var "temperature", Constant "0"]) 
                                 (Predicate "lt" [Var "temperature", Constant "5"])))
             ]
       getLocalConstraints "Refrigerator" axiomsList `shouldBe` [("temperature", "gt", "0"), ("temperature", "lt", "5")]
+
+  describe "Linter validations" $ do
+    it "detects propositional contradictions (P and Not P)" $ do
+      let p = Predicate "IsActive" [Var "x"]
+          contradictoryReg = Registry [] [And p (Not p)] []
+      lintRegistry contradictoryReg `shouldContain` ["Axiom contradiction: Predicate \"IsActive\" [Var \"x\"] and its negation both exist."]
+
+    it "detects range contradictions (gt x 50 and lt x 0)" $ do
+      let axiom = And (Predicate "gt" [Var "temp", Constant "50"]) (Predicate "lt" [Var "temp", Constant "0"])
+          contradictoryReg = Registry [] [axiom] []
+      lintRegistry contradictoryReg `shouldContain` ["Property contradiction on temp: gt 50 and lt 0"]
+
+
 
