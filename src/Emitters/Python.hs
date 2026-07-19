@@ -20,17 +20,6 @@ emitPythonClass conceptsList axs allProps (name, parent) =
         then "    pass\n\n"
         else concatMap (emitFieldWithConstraints name consts) propertiesToEmit ++ "\n")
 
-isInherited :: Name -> Property -> [(Name, Maybe Name)] -> Bool
-isInherited name p conceptsList =
-    domain p `elem` getAncestors name conceptsList
-
-getAncestors :: Name -> [(Name, Maybe Name)] -> [Name]
-getAncestors name conceptsList =
-    case lookup name conceptsList of
-        Nothing -> []
-        Just Nothing -> []
-        Just (Just parent) -> parent : getAncestors parent conceptsList
-
 emitFieldWithConstraints :: Name -> [(String, String, String)] -> Property -> String
 emitFieldWithConstraints currentConcept consts p = 
     let pConsts = filter (\(name, _, _) -> name == propName p) consts

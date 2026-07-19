@@ -2,6 +2,7 @@ module Emitters.Java where
 
 import OntoLogic
 import Text.Read (readMaybe)
+import Data.Char (toUpper)
 
 emitJava :: Registry -> [(String, String)]
 emitJava reg = 
@@ -15,28 +16,32 @@ emitJavaClass conceptsList axs allProps (name, parent) =
     in "package com.hivemq.generated;\n" ++
        "import jakarta.validation.constraints.*;\n\n" ++
        "public class " ++ name ++ maybe "" (\p -> " extends " ++ p) parent ++ " {\n" ++
-       concatMap (emitFieldWithConstraints name consts) propertiesToEmit ++
+       concatMap (emitFieldOrGetter name consts) propertiesToEmit ++
        "}\n"
 
-isInherited :: Name -> Property -> [(Name, Maybe Name)] -> Bool
-isInherited name p conceptsList =
-    domain p `elem` getAncestors name conceptsList
+capitalize :: String -> String
+capitalize [] = []
+capitalize (x:xs) = toUpper x : xs
 
-getAncestors :: Name -> [(Name, Maybe Name)] -> [Name]
-getAncestors name conceptsList =
-    case lookup name conceptsList of
-        Nothing -> []
-        Just Nothing -> []
-        Just (Just parent) -> parent : getAncestors parent conceptsList
-
-emitFieldWithConstraints :: Name -> [(String, String, String)] -> Property -> String
-emitFieldWithConstraints currentConcept consts p = 
+emitFieldOrGetter :: Name -> [(String, String, String)] -> Property -> String
+emitFieldOrGetter currentConcept consts p = 
     let pConsts = filter (\(name, _, _) -> name == propName p) consts
         annotations = concatMap mapConstraintToAnnotation pConsts
-        comment = if domain p /= currentConcept 
-                  then "    // Overridden inherited property with subclass constraints\n"
-                  else ""
-    in comment ++ "    @NotNull\n" ++ annotations ++ "    private " ++ mapType (rangeType p) ++ " " ++ propName p ++ ";\n"
+        pName = propName p
+        pType = mapType (rangeType p)
+    in if domain p == currentConcept 
+       then "    private " ++ pType ++ " " ++ pName ++ ";\n\n" ++
+            "    @NotNull\n" ++ annotations ++ "    public " ++ pType ++ " get" ++ capitalize pName ++ "() {\n" ++
+            "        return this." ++ pName ++ ";\n" ++
+            "    }\n\n" ++
+            "    public void set" ++ capitalize pName ++ "(" ++ pType ++ " val) {\n" ++
+            "        this." ++ pName ++ " = val;\n" ++
+            "    }\n\n"
+       else "    // Overridden inherited property with subclass constraints\n" ++
+            "    @Override\n" ++
+            "    @NotNull\n" ++ annotations ++ "    public " ++ pType ++ " get" ++ capitalize pName ++ "() {\n" ++
+            "        return super.get" ++ capitalize pName ++ "();\n" ++
+            "    }\n\n"
 
 mapConstraintToAnnotation :: (String, String, String) -> String
 mapConstraintToAnnotation (_, "gt", val)  = 
@@ -61,6 +66,7 @@ mapType :: String -> String
 mapType "Integer" = "Integer"
 mapType "Boolean" = "boolean"
 mapType _         = "String"
+
 
 
 

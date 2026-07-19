@@ -56,3 +56,15 @@ getLocalConstraints conceptName axiomsList = concatMap extract axiomsList
     extractSimplePredicates (And p1 p2) = extractSimplePredicates p1 ++ extractSimplePredicates p2
     extractSimplePredicates _ = []
 
+isInherited :: Name -> Property -> [(Name, Maybe Name)] -> Bool
+isInherited name p conceptsList =
+    domain p `elem` getAncestors name conceptsList
+
+getAncestors :: Name -> [(Name, Maybe Name)] -> [Name]
+getAncestors name conceptsList =
+    case lookup name conceptsList of
+        Nothing -> []
+        Just Nothing -> []
+        Just (Just parent) -> parent : getAncestors parent conceptsList
+
+
