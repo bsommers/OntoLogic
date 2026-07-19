@@ -5,6 +5,7 @@ import Test.Hspec
 import Text.Megaparsec (parse, errorBundlePretty)
 import OntoLogic
 import Parser (parseFOL, parseTerm, parseRegistry)
+import Linter (lintRegistry)
 
 spec :: Spec
 spec = do
@@ -53,3 +54,16 @@ spec = do
             propName prop `shouldBe` "is_active"
             domain prop `shouldBe` "Machine"
             rangeType prop `shouldBe` "Boolean"
+
+    it "detects circular inheritance cycles" $ do
+      let cyclicReg = Registry [("A", Just "B"), ("B", Just "A")] [] []
+      lintRegistry cyclicReg `shouldContain` ["Circular inheritance: [\"A\",\"B\",\"A\"]"]
+
+    it "extracts local constraints for a concept" $ do
+      let axiomsList = 
+            [ ForAll "r" (Implies (Predicate "Refrigerator" [Var "r"]) 
+                           (And (Predicate "gt" [Var "temperature", Constant "0"]) 
+                                (Predicate "lt" [Var "temperature", Constant "5"])))
+            ]
+      getLocalConstraints "Refrigerator" axiomsList `shouldBe` [("temperature", "gt", "0"), ("temperature", "lt", "5")]
+
