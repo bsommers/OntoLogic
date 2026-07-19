@@ -2,6 +2,14 @@ plugins {
     java
 }
 
+sourceSets {
+    main {
+        java {
+            srcDir("src/generated/java")
+        }
+    }
+}
+
 dependencies {
     // Jakarta Validation API (The Annotations)
     implementation("jakarta.validation:jakarta.validation-api:3.0.2")
@@ -10,3 +18,4 @@ dependencies {
     runtimeOnly("org.hibernate.validator:hibernate-validator:8.0.1.Final")
     runtimeOnly("org.glassfish:jakarta.el:4.0.2")
 }
+
