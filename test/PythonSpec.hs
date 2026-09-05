@@ -1,6 +1,7 @@
 module PythonSpec (spec) where
 
 import Test.Hspec
+import Data.List (isInfixOf)
 import OntoLogic
 import Emitters.Python (emitPython)
 
@@ -85,5 +86,20 @@ spec = do
         \    # Overridden inherited property with subclass constraints\n\
         \    serial_number: int = Field(lt=100)\n\
         \    firmware_ver: str\n\n"
+
+    it "emits classes in topological order so base classes precede subclasses" $ do
+      -- Child "Sensor" appears before parent "Device", which appears before parent "Asset"
+      let reg = Registry
+                  { concepts = [("Sensor", Just "Device"), ("Device", Just "Asset"), ("Asset", Nothing)]
+                  , axioms = []
+                  , properties = []
+                  }
+          content = emitPython reg
+          posAsset = head [i | (i, s) <- zip [0..] (lines content), "class Asset" `isInfixOf` s]
+          posDevice = head [i | (i, s) <- zip [0..] (lines content), "class Device" `isInfixOf` s]
+          posSensor = head [i | (i, s) <- zip [0..] (lines content), "class Sensor" `isInfixOf` s]
+      posAsset < posDevice `shouldBe` True
+      posDevice < posSensor `shouldBe` True
+
 
 

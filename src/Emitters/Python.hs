@@ -1,14 +1,23 @@
 module Emitters.Python where
 
 import OntoLogic
+import Data.Graph (graphFromEdges, topSort)
 import Data.List (intercalate)
 import Text.Read (readMaybe)
 
+topologicalSortConcepts :: [(Name, Maybe Name)] -> [(Name, Maybe Name)]
+topologicalSortConcepts conceptList =
+    let edges = [ (c, fst c, maybe [] (\p -> [p]) (snd c)) | c <- conceptList ]
+        (graph, nodeFromVertex, _) = graphFromEdges edges
+        sortedVertices = reverse (topSort graph)
+    in map (\v -> let (c, _, _) = nodeFromVertex v in c) sortedVertices
+
 emitPython :: Registry -> String
 emitPython reg = 
-    "from pydantic import BaseModel, Field\n" ++
-    "from typing import Optional, List\n\n" ++
-    concatMap (emitPythonClass (concepts reg) (axioms reg) (properties reg)) (concepts reg)
+    let sortedConcepts = topologicalSortConcepts (concepts reg)
+    in "from pydantic import BaseModel, Field\n" ++
+       "from typing import Optional, List\n\n" ++
+       concatMap (emitPythonClass sortedConcepts (axioms reg) (properties reg)) sortedConcepts
 
 emitPythonClass :: [(Name, Maybe Name)] -> [FOL] -> [Property] -> (Name, Maybe Name) -> String
 emitPythonClass conceptsList axs allProps (name, parent) = 
