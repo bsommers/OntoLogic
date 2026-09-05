@@ -4,6 +4,8 @@ import Test.Hspec
 import OntoLogic
 import Emitters.Owl (emitOwl)
 import Data.List (isInfixOf)
+import System.Process (readProcessWithExitCode)
+import System.Exit (ExitCode(..))
 
 spec :: Spec
 spec = do
@@ -22,3 +24,15 @@ spec = do
       xml `shouldSatisfy` isInfixOf "<owl:Class rdf:about=\"#Asset\"/>"
       xml `shouldSatisfy` isInfixOf "<owl:Class rdf:about=\"#Device\"><rdfs:subClassOf rdf:resource=\"#Asset\"/></owl:Class>"
       xml `shouldSatisfy` isInfixOf "</rdf:RDF>"
+
+    it "emitted OWL passes python3 xml.etree well-formedness validation" $ do
+      let reg = Registry
+                  { concepts = [("Machine", Nothing), ("Mixer", Just "Machine")]
+                  , axioms = []
+                  , properties = [Property "rpm" "Mixer" "Integer"]
+                  }
+          xml = emitOwl reg
+      (exitCode, _, stderr) <- readProcessWithExitCode "python3" ["-c", "import xml.etree.ElementTree as ET, sys; ET.fromstring(sys.stdin.read())"] xml
+      exitCode `shouldBe` ExitSuccess
+      stderr `shouldBe` ""
+

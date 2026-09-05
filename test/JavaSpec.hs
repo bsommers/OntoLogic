@@ -3,6 +3,10 @@ module JavaSpec (spec) where
 import Test.Hspec
 import OntoLogic
 import Emitters.Java (emitJava)
+import System.Process (readProcessWithExitCode)
+import System.Exit (ExitCode(..))
+import System.Directory (createDirectoryIfMissing, removeDirectoryRecursive)
+import System.FilePath ((</>))
 
 spec :: Spec
 spec = do
@@ -100,6 +104,26 @@ spec = do
       code `shouldContain` "private Float temperature;"
       code `shouldContain` "@DecimalMin(\"-20.5\")"
       code `shouldContain` "@DecimalMax(value = \"0.0\", inclusive = false)"
+
+    it "emitted Java classes compile successfully with javac" $ do
+      let reg = Registry
+                  { concepts = [("Sensor", Just "Device"), ("Device", Just "Asset"), ("Asset", Nothing)]
+                  , axioms = [ForAll "s" (Implies (Predicate "Sensor" [Var "s"]) (Predicate "gt" [Var "reading", Constant "10"]))]
+                  , properties = [Property "reading" "Sensor" "Integer"]
+                  }
+          files = emitJava reg
+          tmpDir = "/tmp/javac_test"
+      createDirectoryIfMissing True tmpDir
+      mapM_ (\(name, code) -> writeFile (tmpDir </> name ++ ".java") code) files
+      (_, jarOut, _) <- readProcessWithExitCode "find" ["/home/bill/.gradle/caches", "-name", "jakarta.validation-api-*.jar"] ""
+      let jarPath = case lines jarOut of
+                      (j:_) -> j
+                      [] -> ""
+      (exitCode, _, stderr) <- readProcessWithExitCode "javac" ["-cp", jarPath, tmpDir </> "Asset.java", tmpDir </> "Device.java", tmpDir </> "Sensor.java", "-d", tmpDir] ""
+      removeDirectoryRecursive tmpDir
+      exitCode `shouldBe` ExitSuccess
+      stderr `shouldBe` ""
+
 
 
 

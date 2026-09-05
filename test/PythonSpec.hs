@@ -4,6 +4,8 @@ import Test.Hspec
 import Data.List (isInfixOf)
 import OntoLogic
 import Emitters.Python (emitPython)
+import System.Process (readProcessWithExitCode)
+import System.Exit (ExitCode(..))
 
 spec :: Spec
 spec = do
@@ -122,6 +124,17 @@ spec = do
                   }
           code = emitPython reg
       code `shouldContain` "temperature: float = Field(gt=-20.5, le=0.0)"
+
+    it "emitted Python code passes python3 ast.parse syntax check" $ do
+      let reg = Registry
+                  { concepts = [("Sensor", Just "Device"), ("Device", Just "Asset"), ("Asset", Nothing)]
+                  , axioms = [ForAll "s" (Implies (Predicate "Sensor" [Var "s"]) (Predicate "gt" [Var "temp", Constant "25.0"]))]
+                  , properties = [Property "temp" "Sensor" "Float"]
+                  }
+          code = emitPython reg
+      (exitCode, _, stderr) <- readProcessWithExitCode "python3" ["-c", "import ast, sys; ast.parse(sys.stdin.read())"] code
+      exitCode `shouldBe` ExitSuccess
+      stderr `shouldBe` ""
 
 
 
