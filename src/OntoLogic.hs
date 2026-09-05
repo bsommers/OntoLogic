@@ -3,7 +3,6 @@ module OntoLogic where
 
 import GHC.Generics
 import Data.Hashable
-import qualified Data.Map as Map
 
 type Name = String
 

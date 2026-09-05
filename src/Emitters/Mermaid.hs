@@ -1,7 +1,6 @@
 module Emitters.Mermaid where
 
 import OntoLogic
-import Data.List (intercalate)
 
 emitMermaid :: Registry -> String
 emitMermaid reg =

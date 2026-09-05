@@ -3,7 +3,6 @@ module Main where
 import Options.Applicative
 import Text.Megaparsec (parse, errorBundlePretty)
 import qualified Data.Text.IO as TIO
-import qualified Data.Text as T
 import System.Exit (exitFailure)
 import System.Process (callCommand)
 import System.Directory (createDirectoryIfMissing)
