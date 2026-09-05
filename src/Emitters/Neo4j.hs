@@ -14,8 +14,8 @@ emitCypher reg =
 
 emitNode :: (Name, Maybe Name) -> String
 emitNode (name, parent) = 
-    "MERGE (n:" ++ name ++ " {name: '" ++ name ++ "'})\n" ++
-    maybe "" (\p -> "MERGE (n)-[:SUBCLASS_OF]->(:" ++ p ++ " {name: '" ++ p ++ "'})\n") parent
+    "MERGE (n:OntologyClass {name: '" ++ name ++ "'})\n" ++
+    maybe "" (\p -> "MERGE (n)-[:SUBCLASS_OF]->(p:OntologyClass {name: '" ++ p ++ "'})\n") parent
 
 emitConstraint :: Property -> String
 emitConstraint p = 
@@ -31,7 +31,7 @@ emitAuditQuery reg conceptName (prop, op, val) =
     let cypherOp = mapCypherOp op
         cypherVal = formatCypherValue reg prop val
     in "// Axiom validation: " ++ conceptName ++ " " ++ prop ++ " " ++ op ++ " " ++ val ++ "\n" ++
-       "MATCH (n:" ++ conceptName ++ ") WHERE NOT (n." ++ prop ++ " " ++ cypherOp ++ " " ++ cypherVal ++ ") RETURN id(n) AS invalid_node_id;\n"
+       "MATCH (n:" ++ conceptName ++ ") WHERE NOT (n." ++ prop ++ " " ++ cypherOp ++ " " ++ cypherVal ++ ") RETURN elementId(n) AS invalid_node_id;\n"
 
 mapCypherOp :: String -> String
 mapCypherOp "gt"  = ">"
