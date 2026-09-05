@@ -6,6 +6,7 @@ import qualified Data.Text.IO as TIO
 import qualified Data.Text as T
 import System.Exit (exitFailure)
 import System.Process (callCommand)
+import System.Directory (createDirectoryIfMissing)
 import Control.Exception (try, IOException)
 
 import OntoLogic
@@ -21,7 +22,7 @@ import Emitters.D2 (emitD2)
 data Args = Args
   { input  :: String
   , target :: String
-  , output :: String
+  , output :: Maybe String
   , render :: Bool
   }
 
@@ -31,7 +32,7 @@ argsParser = info (helper <*> opts) fullDesc
     opts = Args
       <$> strOption (long "input" <> short 'i' <> help "Path to .logic file")
       <*> strOption (long "target" <> short 't' <> help "Target: java, python, neo4j, owl, mermaid, d2, lint")
-      <*> strOption (long "output" <> short 'o' <> help "Output directory or file")
+      <*> optional (strOption (long "output" <> short 'o' <> help "Output directory or file"))
       <*> switch (long "render" <> help "Render output to image (requires mmdc or d2 CLI installed)")
 
 main :: IO ()
@@ -47,28 +48,36 @@ main = do
             let errors = lintRegistry registry
             if not (null errors)
                 then mapM_ putStrLn errors >> error "Validation Failed."
-                else processTarget (target args) (output args) (render args) registry
+                else case (target args, output args) of
+                    ("lint", _) -> processTarget "lint" "." (render args) registry
+                    (t, Just out) -> processTarget t out (render args) registry
+                    (t, Nothing) -> putStrLn ("Error: --output is required for target: " ++ t) >> exitFailure
 
 processTarget :: String -> String -> Bool -> Registry -> IO ()
 processTarget "lint" _ _ _ = putStrLn "✅ Logic Validated successfully."
 
 processTarget "java" out _ reg = do
+    createDirectoryIfMissing True out
     mapM_ (\(name, content) -> writeFile (out ++ "/" ++ name ++ ".java") content) (emitJava reg)
     putStrLn $ "Generated Java models in " ++ out
 
 processTarget "python" out _ reg = do
+    createDirectoryIfMissing True out
     writeFile (out ++ "/models.py") (emitPython reg)
     putStrLn $ "Generated Python models in " ++ out
 
 processTarget "neo4j" out _ reg = do
+    createDirectoryIfMissing True out
     writeFile (out ++ "/graph.cypher") (emitCypher reg)
     putStrLn $ "Generated Neo4j Cypher in " ++ out
 
 processTarget "owl" out _ reg = do
+    createDirectoryIfMissing True out
     writeFile (out ++ "/ontology.owl") (emitOwl reg)
     putStrLn $ "Generated OWL ontology in " ++ out
 
 processTarget "mermaid" out doRender reg = do
+    createDirectoryIfMissing True out
     let outFile = out ++ "/class_diagram.mmd"
     writeFile outFile (emitMermaid reg)
     putStrLn $ "Generated Mermaid diagram in " ++ outFile
@@ -77,6 +86,7 @@ processTarget "mermaid" out doRender reg = do
         else putStrLn "Skipping render (use --render to generate SVG)."
 
 processTarget "d2" out doRender reg = do
+    createDirectoryIfMissing True out
     let outFile = out ++ "/diagram.d2"
     writeFile outFile (emitD2 reg)
     putStrLn $ "Generated D2 diagram in " ++ outFile
