@@ -82,5 +82,21 @@ spec = do
           contradictoryReg = Registry [] [axiom] []
       lintRegistry contradictoryReg `shouldContain` ["Property contradiction on temp: gt 50 and lt 0"]
 
+    it "detects undeclared parent concepts" $ do
+      let reg = Registry [("Sensor", Just "NonExistentParent")] [] []
+      lintRegistry reg `shouldContain` ["Undeclared parent concept: NonExistentParent referenced by Sensor"]
 
+    it "detects undeclared property domain concepts" $ do
+      let reg = Registry [("Sensor", Nothing)] [] [Property "temp" "UnknownConcept" "Integer"]
+      lintRegistry reg `shouldContain` ["Undeclared domain concept: UnknownConcept in property temp"]
 
+    it "detects duplicate concept definitions" $ do
+      let reg = Registry [("Asset", Nothing), ("Asset", Nothing)] [] []
+      lintRegistry reg `shouldContain` ["Duplicate concept definition: Asset"]
+
+    it "detects duplicate property definitions on the same concept" $ do
+      let reg = Registry [("Asset", Nothing)] [] 
+                  [ Property "serial" "Asset" "String"
+                  , Property "serial" "Asset" "Integer"
+                  ]
+      lintRegistry reg `shouldContain` ["Duplicate property definition: serial on concept Asset"]

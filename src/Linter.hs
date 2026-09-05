@@ -7,7 +7,49 @@ import Text.Read (readMaybe)
 
 lintRegistry :: Registry -> [String]
 lintRegistry reg = 
-    checkCircularInheritance (Map.fromList $ concepts reg) ++ checkContradictoryAxioms (axioms reg)
+    checkSymbolIntegrity reg ++
+    checkCircularInheritance (Map.fromList $ concepts reg) ++ 
+    checkContradictoryAxioms (axioms reg)
+
+checkSymbolIntegrity :: Registry -> [String]
+checkSymbolIntegrity reg =
+    checkDuplicateConcepts (concepts reg) ++
+    checkDuplicateProperties (properties reg) ++
+    checkUndeclaredParents (concepts reg) ++
+    checkUndeclaredDomains (concepts reg) (properties reg)
+
+checkDuplicateConcepts :: [(Name, Maybe Name)] -> [String]
+checkDuplicateConcepts cList =
+    [ "Duplicate concept definition: " ++ name
+    | (name, count) <- countOccurrences (map fst cList)
+    , count > 1
+    ]
+
+checkDuplicateProperties :: [Property] -> [String]
+checkDuplicateProperties pList =
+    [ "Duplicate property definition: " ++ p ++ " on concept " ++ d
+    | ((p, d), count) <- countOccurrences [ (propName prop, domain prop) | prop <- pList ]
+    , count > 1
+    ]
+
+checkUndeclaredParents :: [(Name, Maybe Name)] -> [String]
+checkUndeclaredParents cList =
+    let knownConcepts = Set.fromList (map fst cList)
+    in [ "Undeclared parent concept: " ++ parent ++ " referenced by " ++ name
+       | (name, Just parent) <- cList
+       , not (Set.member parent knownConcepts)
+       ]
+
+checkUndeclaredDomains :: [(Name, Maybe Name)] -> [Property] -> [String]
+checkUndeclaredDomains cList pList =
+    let knownConcepts = Set.fromList (map fst cList)
+    in [ "Undeclared domain concept: " ++ domain p ++ " in property " ++ propName p
+       | p <- pList
+       , not (Set.member (domain p) knownConcepts)
+       ]
+
+countOccurrences :: Ord a => [a] -> [(a, Int)]
+countOccurrences xs = Map.toList (Map.fromListWith (+) [ (x, 1) | x <- xs ])
 
 checkCircularInheritance :: Map.Map Name (Maybe Name) -> [String]
 checkCircularInheritance conceptMap = 
