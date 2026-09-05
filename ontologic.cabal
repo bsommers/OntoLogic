@@ -84,6 +84,7 @@ test-suite ontologic-test
   other-modules:
       JavaSpec
       Neo4jSpec
+      OwlSpec
       ParserSpec
       PythonSpec
       Paths_ontologic
