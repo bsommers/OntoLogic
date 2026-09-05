@@ -15,7 +15,7 @@ emitCypher reg =
 emitNode :: (Name, Maybe Name) -> String
 emitNode (name, parent) = 
     "MERGE (n:OntologyClass {name: '" ++ name ++ "'})\n" ++
-    maybe "" (\p -> "MERGE (n)-[:SUBCLASS_OF]->(p:OntologyClass {name: '" ++ p ++ "'})\n") parent
+    maybe "" (\p -> "MERGE (p:OntologyClass {name: '" ++ p ++ "'})\nMERGE (n)-[:SUBCLASS_OF]->(p)\n") parent
 
 emitConstraint :: Property -> String
 emitConstraint p = 

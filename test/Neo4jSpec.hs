@@ -21,7 +21,8 @@ spec = do
         "// Nodes and Hierarchy\n\
         \MERGE (n:OntologyClass {name: 'Asset'})\n\
         \MERGE (n:OntologyClass {name: 'Device'})\n\
-        \MERGE (n)-[:SUBCLASS_OF]->(p:OntologyClass {name: 'Asset'})\n\
+        \MERGE (p:OntologyClass {name: 'Asset'})\n\
+        \MERGE (n)-[:SUBCLASS_OF]->(p)\n\
         \// Constraints\n\
         \CREATE CONSTRAINT IF NOT EXISTS FOR (n:Asset) REQUIRE n.serial_number IS NOT NULL;\n\
         \CREATE CONSTRAINT IF NOT EXISTS FOR (n:Device) REQUIRE n.firmware_ver IS NOT NULL;\n"
@@ -61,6 +62,7 @@ spec = do
           content = emitCypher reg
       content `shouldContain` "MERGE (n:OntologyClass {name: 'Asset'})"
       content `shouldContain` "MERGE (n:OntologyClass {name: 'Device'})"
-      content `shouldContain` "MERGE (n)-[:SUBCLASS_OF]->(p:OntologyClass {name: 'Asset'})"
+      content `shouldContain` "MERGE (p:OntologyClass {name: 'Asset'})"
+      content `shouldContain` "MERGE (n)-[:SUBCLASS_OF]->(p)"
       content `shouldContain` "CREATE CONSTRAINT IF NOT EXISTS FOR (n:Device) REQUIRE n.connections IS NOT NULL;"
       content `shouldContain` "RETURN elementId(n) AS invalid_node_id;"
