@@ -82,7 +82,9 @@ test-suite ontologic-test
   type: exitcode-stdio-1.0
   main-is: Spec.hs
   other-modules:
+      D2Spec
       JavaSpec
+      MermaidSpec
       Neo4jSpec
       OwlSpec
       ParserSpec
