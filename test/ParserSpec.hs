@@ -17,6 +17,10 @@ spec = do
       parse parseTerm "" "123" `shouldBe` Right (Constant "123")
       parse parseTerm "" "45.67" `shouldBe` Right (Constant "45.67")
 
+    it "parses signed negative numbers" $ do
+      parse parseTerm "" "-42" `shouldBe` Right (Constant "-42")
+      parse parseTerm "" "-15.5" `shouldBe` Right (Constant "-15.5")
+
     it "parses variables" $ do
       parse parseTerm "" "x" `shouldBe` Right (Var "x")
 

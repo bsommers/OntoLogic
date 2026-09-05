@@ -22,8 +22,8 @@ emitPython reg =
 emitPythonClass :: [(Name, Maybe Name)] -> [FOL] -> [Property] -> (Name, Maybe Name) -> String
 emitPythonClass conceptsList axs allProps (name, parent) = 
     let consts = getLocalConstraints name axs
-        -- We emit properties that either belong directly to this concept OR are inherited by this concept, have constraints, and are of Integer type
-        propertiesToEmit = filter (\p -> domain p == name || (domain p /= name && isInherited name p conceptsList && any (\(prop, _, _) -> prop == propName p) consts && rangeType p == "Integer")) allProps
+        -- We emit properties that either belong directly to this concept OR are inherited by this concept, have constraints, and are of numeric type
+        propertiesToEmit = filter (\p -> domain p == name || (domain p /= name && isInherited name p conceptsList && any (\(prop, _, _) -> prop == propName p) consts && rangeType p `elem` ["Integer", "Float", "Double"])) allProps
     in "class " ++ name ++ "(" ++ maybe "BaseModel" id parent ++ "):\n" ++
        (if null propertiesToEmit
         then "    pass\n\n"
@@ -47,7 +47,7 @@ isNumeric val =
 
 mapConstraintToPydantic :: String -> [(String, String, String)] -> String
 mapConstraintToPydantic rType constraints = 
-    if rType /= "Integer"
+    if not (rType `elem` ["Integer", "Float", "Double"])
     then ""
     else let args = filter (not . null) (map mapOpt constraints)
           in intercalate ", " args
@@ -60,6 +60,8 @@ mapConstraintToPydantic rType constraints =
 
 mapType :: String -> String
 mapType "Integer" = "int"
+mapType "Float"   = "float"
+mapType "Double"  = "float"
 mapType "Boolean" = "bool"
 mapType _         = "str"
 

@@ -95,11 +95,33 @@ spec = do
                   , properties = []
                   }
           content = emitPython reg
-          posAsset = head [i | (i, s) <- zip [0..] (lines content), "class Asset" `isInfixOf` s]
-          posDevice = head [i | (i, s) <- zip [0..] (lines content), "class Device" `isInfixOf` s]
-          posSensor = head [i | (i, s) <- zip [0..] (lines content), "class Sensor" `isInfixOf` s]
+          posAsset = head [i | (i, s) <- zip [(0 :: Int)..] (lines content), "class Asset" `isInfixOf` s]
+          posDevice = head [i | (i, s) <- zip [(0 :: Int)..] (lines content), "class Device" `isInfixOf` s]
+          posSensor = head [i | (i, s) <- zip [(0 :: Int)..] (lines content), "class Sensor" `isInfixOf` s]
       posAsset < posDevice `shouldBe` True
       posDevice < posSensor `shouldBe` True
+
+    it "generates range bounds for Float properties" $ do
+      let reg = Registry
+                  { concepts = [("Freezer", Nothing)]
+                  , axioms = [ForAll "f" (Implies (Predicate "Freezer" [Var "f"])
+                                (And (Predicate "gte" [Var "temperature", Constant "-20.5"])
+                                     (Predicate "lt" [Var "temperature", Constant "0.0"])))]
+                  , properties = [Property "temperature" "Freezer" "Float"]
+                  }
+          code = emitPython reg
+      code `shouldContain` "temperature: float = Field(ge=-20.5, lt=0.0)"
+ 
+    it "generates range bounds for Double properties" $ do
+      let reg = Registry
+                  { concepts = [("Freezer", Nothing)]
+                  , axioms = [ForAll "f" (Implies (Predicate "Freezer" [Var "f"])
+                                (And (Predicate "gt" [Var "temperature", Constant "-20.5"])
+                                     (Predicate "lte" [Var "temperature", Constant "0.0"])))]
+                  , properties = [Property "temperature" "Freezer" "Double"]
+                  }
+          code = emitPython reg
+      code `shouldContain` "temperature: float = Field(gt=-20.5, le=0.0)"
 
 
 

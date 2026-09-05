@@ -73,6 +73,34 @@ spec = do
         , ("Device", "package com.hivemq.generated;\nimport jakarta.validation.constraints.*;\n\npublic class Device extends Asset {\n    // Overridden inherited property with subclass constraints\n    @Override\n    @NotNull\n    @Max(99)\n    public Integer getSerial_number() {\n        return super.getSerial_number();\n    }\n\n    private String firmware_ver;\n\n    @NotNull\n    public String getFirmware_ver() {\n        return this.firmware_ver;\n    }\n\n    public void setFirmware_ver(String val) {\n        this.firmware_ver = val;\n    }\n\n}\n")
         ]
 
+    it "generates @DecimalMin and @DecimalMax for Double/Float properties" $ do
+      let reg = Registry
+                  { concepts = [("Freezer", Nothing)]
+                  , axioms = [ForAll "f" (Implies (Predicate "Freezer" [Var "f"])
+                                (And (Predicate "gt" [Var "temperature", Constant "-20.5"])
+                                     (Predicate "lte" [Var "temperature", Constant "0.0"])))]
+                  , properties = [Property "temperature" "Freezer" "Double"]
+                  }
+          files = emitJava reg
+          (_, code) = head files
+      code `shouldContain` "private Double temperature;"
+      code `shouldContain` "@DecimalMin(value = \"-20.5\", inclusive = false)"
+      code `shouldContain` "@DecimalMax(\"0.0\")"
+
+    it "generates @DecimalMin and @DecimalMax for Float properties" $ do
+      let reg = Registry
+                  { concepts = [("Freezer", Nothing)]
+                  , axioms = [ForAll "f" (Implies (Predicate "Freezer" [Var "f"])
+                                (And (Predicate "gte" [Var "temperature", Constant "-20.5"])
+                                     (Predicate "lt" [Var "temperature", Constant "0.0"])))]
+                  , properties = [Property "temperature" "Freezer" "Float"]
+                  }
+          files = emitJava reg
+          (_, code) = head files
+      code `shouldContain` "private Float temperature;"
+      code `shouldContain` "@DecimalMin(\"-20.5\")"
+      code `shouldContain` "@DecimalMax(value = \"0.0\", inclusive = false)"
+
 
 
 
