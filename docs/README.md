@@ -10,6 +10,8 @@ Welcome to the OntoLogic documentation folder. This directory contains detailed 
 2.  **[Compiler Architecture](file:///home/bill/src/grok/OntoLogic/docs/architecture.md)**: Details the parser frontend, FOL intermediate representation (AST), validation linter, and multi-target compilation emitters.
 3.  **[User Guide](file:///home/bill/src/grok/OntoLogic/docs/using.md)**: Provides S-expression syntax specifications, CLI flags, build configurations, and diagram rendering instructions.
 4.  **[Suggested Improvements](file:///home/bill/src/grok/OntoLogic/docs/SUGGESTED_IMPROVEMENTS.md)**: Critical architectural review, bug audits, semantic gaps, and prioritized modernization roadmap.
+5.  **[Replay Playbook & Learnings](file:///home/bill/src/grok/OntoLogic/docs/superpowers/REPLAY_PLAYBOOK.md)**: Complete central manual of architecture learnings, edge cases, and runbook to replay and rebuild the entire compiler and test suite cleanly from scratch.
+6.  **[Superpowers Plans](file:///home/bill/src/grok/OntoLogic/docs/superpowers/plans/)**: Formal implementation plans for Milestone 1 (Core Improvements) and Milestone 2 (Robust Testing Suite).
 
 ---
 

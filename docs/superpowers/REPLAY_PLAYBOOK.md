@@ -1,0 +1,208 @@
+# OntoLogic: Autonomous Replay Playbook & Architectural Learnings
+
+This document is the **central master reference** for OntoLogic. It consolidates all implementation plans, architectural decisions, discovered bugs, edge cases, and step-by-step execution procedures so that the entire modern OntoLogic pipeline and test suite can be replayed, validated, and extended autonomously in a clean session.
+
+---
+
+## 📑 Central Plans Index
+
+All formal implementation plans are preserved under `docs/superpowers/plans/`:
+
+1. **[Milestone 1: OntoLogic Core Improvements](file:///home/bill/src/grok/OntoLogic/docs/superpowers/plans/2026-09-05-ontologic-core-improvements.md)**  
+   *Scope:* Fixes OWL XML emitter syntax, introduces topological sorting for Python class definitions, decouples Neo4j TBox/ABox metamodel nodes, adds signed number Megaparsec support, supports Float/Double constraints in Java & Python, implements semantic symbol table validation in the linter, and adds cross-axiom interval contradiction checking.  
+   *Pull Request:* [#2 on GitHub](https://github.com/bsommers/OntoLogic/pull/2)
+
+2. **[Milestone 2: Robust Testing Suite](file:///home/bill/src/grok/OntoLogic/docs/superpowers/plans/2026-09-05-robust-test-suite.md)**  
+   *Scope:* Fixes latent semantic defects in example domain models, adds unit tests for visualizer emitters (Mermaid & D2), adds an integration test suite validating all 12 example `.logic` models against all emitters, validates target code syntax (Python `ast.parse`, OWL XML well-formedness, `javac`), implements runtime validation behavior tests (Pydantic instantiation, Java Bean validation), and adds CLI ergonomic driver tests.
+
+3. **[Initial Recommendations Implementation Plan](file:///home/bill/src/grok/OntoLogic/docs/superpowers/plans/2026-07-18-implement-ontologic-recommendations.md)**  
+   *Scope:* Baseline implementation of early emitters and architectural recommendations.
+
+4. **[Critical Architectural Audit & Suggested Improvements](file:///home/bill/src/grok/OntoLogic/docs/SUGGESTED_IMPROVEMENTS.md)**  
+   *Scope:* Deep-dive evaluation of the original codebase, analyzing intent versus implementation reality across grammar, AST, linter, emitters, and ecosystem integration.
+
+---
+
+## 🧠 Key Learnings & Architectural Gotchas
+
+During the modernization and testing of OntoLogic, critical subtleties and bugs were identified and solved across Haskell, Python, Cypher, OWL XML, Java, and Gradle. When replaying or extending the codebase, follow these established invariants:
+
+### 1. OWL XML Emitter: Well-Formedness & Root Tag Termination
+- **Gotcha:** In `src/Emitters/Owl.hs`, early versions omitted the closing `</rdf:RDF>` root tag and standard XML namespaces. This produced invalid XML that failed downstream RDF/OWL tooling (Protégé, Apache Jena).
+- **Solution:** Always wrap OWL XML output in `<rdf:RDF ...> ... </rdf:RDF>` with standard namespaces (`xmlns:rdf`, `xmlns:rdfs`, `xmlns:owl`, `xmlns:xsd`). Ensure `test/OwlSpec.hs` asserts closing tags and namespace declarations.
+
+### 2. Python Class Ordering: Topological Sorting via `Data.Graph`
+- **Gotcha:** Python classes in a single module are evaluated imperatively at import time. If subclass `Child(Parent)` appears before `class Parent(BaseModel):`, Python immediately throws a runtime `NameError: name 'Parent' is not defined`.
+- **Solution:** In `src/Emitters/Python.hs`, use `Data.Graph.graphFromEdges` and `Data.Graph.topSort` to sort concepts topologically (parents/ancestors before children) prior to emitting class definitions. If cycles exist, gracefully fall back to the raw concept sequence (the linter catches cycles independently).
+
+### 3. Neo4j Cypher: TBox vs. ABox Metamodel Decoupling
+- **Gotcha:** In early versions of `src/Emitters/Neo4j.hs`, concept taxonomy nodes were emitted with the concept name as the node label: `MERGE (n:Asset {name: 'Asset'})`. When schema constraints and audit queries were run against `:Asset`, this metamodel node collided with actual data instances of `Asset`, triggering false positive constraint violations.
+- **Solution:** Decouple ontology classes from domain instances:
+  - All taxonomy concepts are tagged with the uniform `:OntologyClass` label: `MERGE (n:OntologyClass {name: 'Asset'})`.
+  - Inheritance is expressed as relationships between `:OntologyClass` nodes: `(n)-[:SUBCLASS_OF]->(p)`.
+
+### 4. Cypher Path Merge Node Duplication Bug
+- **Gotcha:** In Neo4j Cypher, running:
+  ```cypher
+  MERGE (n:OntologyClass {name: 'Child'})-[:SUBCLASS_OF]->(p:OntologyClass {name: 'Parent'})
+  ```
+  will create duplicate `Parent` nodes if the relationship does not yet exist! Cypher's `MERGE` on a path treats the entire path as a unit.
+- **Solution:** Explicitly `MERGE` the parent node prior to merging the relationship:
+  ```cypher
+  MERGE (n:OntologyClass {name: 'Child'})
+  MERGE (p:OntologyClass {name: 'Parent'})
+  MERGE (n)-[:SUBCLASS_OF]->(p)
+  ```
+
+### 5. Modern Cypher Compatibility
+- **Gotcha:** `id(n)` is deprecated in Neo4j 5.x and causes warnings or deprecation errors in modern Neo4j Aura/Enterprise.
+- **Solution:** Use `elementId(n)` for node identity in audit queries.
+
+### 6. Megaparsec Numeric Literals: Signed Numbers & GHC Ambiguity
+- **Gotcha:**
+  - Megaparsec's `L.decimal` and `L.float` do NOT parse negative signs (e.g. `-42` or `-15.5`), causing parse failures on negative property constraints.
+  - Adding `L.signed sc` without type signatures triggers ambiguous type warnings in GHC under `-Wall -Werror`.
+- **Solution:** In `src/Parser.hs`:
+  ```haskell
+  L.signed sc (L.decimal :: Parser Integer)
+  L.signed sc (L.float :: Parser Double)
+  ```
+  Explicit type annotations guarantee deterministic parsing and zero compiler warnings.
+
+### 7. Float & Double Semantic Support Across Emitters
+- **Gotcha:** Early Java and Python emitters only mapped `Integer` constraints, silently ignoring numeric bounds on `Float` and `Double` properties.
+- **Solution:**
+  - **Java (`src/Emitters/Java.hs`):** Emit Jakarta `@DecimalMin(value = "...")` and `@DecimalMax(value = "...")` for `Float` and `Double`.
+  - **Python (`src/Emitters/Python.hs`):** Emit Pydantic `Field(gt=..., lt=...)` for float fields, mapping `Float` and `Double` DSL types to Python `float`.
+
+### 8. Linter Symbol Table Validation & Broken Example Domain Models
+- **Gotcha:** Real-world `.logic` files in `examples/` contained latent bugs:
+  - `examples/domain_security_trust.logic` referenced undeclared `SoftwareComponent`.
+  - `examples/hivemq_ecosystem_unified.logic` defined `(def-concept Container ...)` twice.
+  Because the linter originally only checked circular inheritance, these broken files compiled without warnings.
+- **Solution:**
+  - Implement `checkSymbolIntegrity :: Registry -> [String]` in `src/Linter.hs` to catch:
+    1. Undeclared parent concepts
+    2. Undeclared domain concepts in properties
+    3. Duplicate concept definitions
+    4. Duplicate property definitions on the same concept
+  - Fix domain files immediately in `examples/`.
+  - Add an integration test (`test/ExamplesSpec.hs`) that parses and lints every `.logic` file in `examples/`.
+
+### 9. Cross-Axiom Interval Contradiction Checking
+- **Gotcha:** If Axiom 1 states `(gt temp 100)` and Axiom 2 states `(lt temp 50)` on the same concept, intra-axiom checkers miss the conflict because neither axiom is contradictory on its own.
+- **Solution:** Implement `checkGlobalPropertyContradictions :: Registry -> [String]` in `src/Linter.hs` to aggregate bounds across all axioms on each concept and identify mutually exclusive intervals.
+
+### 10. CLI Driver Ergonomics & Gradle Wrapper Hygiene
+- **Gotcha:**
+  - The CLI previously required an output directory flag (`-o`) even when running `-t lint`, forcing users to type `-o /dev/null` or `-o .`.
+  - `gradlew` and wrapper jars were gitignored in early commits, breaking the Java subproject build on fresh clones.
+  - Compiling generated Java models polluted `git status` with generated files under `models-java/src/generated/`.
+- **Solution:**
+  - Make `-o` optional for `-t lint` in `src/Main.hs`.
+  - Commit Gradle wrapper 8.4 (`gradlew`, `gradlew.bat`, `gradle/wrapper/`).
+  - Add `models-java/src/generated/` to `.gitignore`.
+
+---
+
+## 🛠️ Step-by-Step Replay Runbook
+
+To replay and rebuild OntoLogic in a clean environment:
+
+### Step 0: Prerequisites & Worktree Setup
+```bash
+# Clone repository
+git clone https://github.com/bsommers/OntoLogic.git
+cd OntoLogic
+
+# Optional: Create an isolated worktree for feature work
+git worktree add .worktrees/core-improvements -b feature/core-improvements
+cd .worktrees/core-improvements
+
+# Verify GHC and Stack toolchain
+stack --version
+# Verify Python
+python3 --version
+# Verify Java & Gradle
+java -version
+./gradlew --version
+```
+
+### Step 1: Run Baseline Verification
+```bash
+# Verify Haskell builds with zero warnings
+stack clean
+stack build --ghc-options="-Wall -Werror"
+
+# Verify all unit and integration tests pass
+stack test
+```
+
+### Step 2: Validate the Example Models
+```bash
+# Verify semantic linting across all example domain files
+for f in examples/*.logic; do
+  stack exec ontologic-exe -- -i "$f" -t lint
+done
+```
+
+### Step 3: Run Multi-Platform Compilation & Runtime Smoke Tests
+```bash
+# 1. Test Python Pydantic output
+mkdir -p /tmp/ontologic-py
+stack exec ontologic-exe -- -i logic/fleet.logic -t python -o /tmp/ontologic-py/
+python3 -c "import ast; ast.parse(open('/tmp/ontologic-py/models.py').read())"
+
+# 2. Test Java compilation via Gradle
+mkdir -p models-java/src/generated/java/com/ontologic/models
+stack exec ontologic-exe -- -i logic/fleet.logic -t java -o models-java/src/generated/java/com/ontologic/models/
+./gradlew clean build
+./gradlew :app-java:run
+
+# 3. Test Cypher & OWL generation
+mkdir -p /tmp/ontologic-out
+stack exec ontologic-exe -- -i logic/fleet.logic -t neo4j -o /tmp/ontologic-out/
+stack exec ontologic-exe -- -i logic/fleet.logic -t owl -o /tmp/ontologic-out/
+stack exec ontologic-exe -- -i logic/fleet.logic -t mermaid -o /tmp/ontologic-out/
+stack exec ontologic-exe -- -i logic/fleet.logic -t d2 -o /tmp/ontologic-out/
+```
+
+---
+
+## 📂 Architecture Map
+
+```
+OntoLogic/
+├── app/
+│   └── Main.hs                 # CLI entrypoint; optparse-applicative; target routing
+├── src/
+│   ├── OntoLogic.hs            # AST types: Concept, Property, Term, Formula, Axiom, Registry
+│   ├── Parser.hs               # Megaparsec S-expression frontend; signed numbers
+│   ├── Linter.hs               # Static semantic analyzer: symbol integrity, cycle detection, interval contradictions
+│   └── Emitters/
+│       ├── Java.hs             # Jakarta Bean Validation + Java POJO emitter
+│       ├── Python.hs           # Pydantic v2 emitter with topological class sort
+│       ├── Neo4j.hs            # Modern Cypher emitter (:OntologyClass + elementId)
+│       ├── Owl.hs              # W3C OWL XML emitter with namespace validation
+│       ├── Mermaid.hs          # Mermaid class diagram visualizer
+│       └── D2.hs               # D2 declarative diagram visualizer
+├── test/
+│   ├── Spec.hs                 # Hspec test discoverer
+│   ├── ParserSpec.hs           # Parser & Linter unit tests
+│   ├── JavaSpec.hs             # Java emitter tests + javac compilation smoke test
+│   ├── PythonSpec.hs           # Python emitter tests + ast.parse syntax + Pydantic validation
+│   ├── Neo4jSpec.hs            # Cypher syntax & metamodel tests
+│   ├── OwlSpec.hs              # OWL XML structure tests
+│   ├── MermaidSpec.hs          # Mermaid diagram tests
+│   ├── D2Spec.hs               # D2 diagram tests
+│   ├── ExamplesSpec.hs         # Integration tests running all 12 example models against all targets
+│   └── MainSpec.hs             # CLI argument & driver tests
+├── examples/                   # Real-world domain models (.logic)
+├── models-java/                # Java Gradle subproject with Bean Validation & JUnit tests
+├── docs/
+│   ├── SUGGESTED_IMPROVEMENTS.md
+│   └── superpowers/
+│       ├── REPLAY_PLAYBOOK.md  # (This file) Central playbook & learnings
+│       └── plans/              # Master plan documents
+└── gradlew                     # Pinned Gradle 8.4 wrapper
+```
