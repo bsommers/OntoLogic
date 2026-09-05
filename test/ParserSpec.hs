@@ -100,3 +100,30 @@ spec = do
                   , Property "serial" "Asset" "Integer"
                   ]
       lintRegistry reg `shouldContain` ["Duplicate property definition: serial on concept Asset"]
+
+    it "detects contradictions across multiple separate axioms on the same concept" $ do
+      let axiomsList =
+            [ ForAll "s" (Implies (Predicate "Sensor" [Var "s"]) (Predicate "gt" [Var "temp", Constant "100"]))
+            , ForAll "s" (Implies (Predicate "Sensor" [Var "s"]) (Predicate "lt" [Var "temp", Constant "50"]))
+            ]
+          reg = Registry [("Sensor", Nothing)] axiomsList [Property "temp" "Sensor" "Integer"]
+      lintRegistry reg `shouldContain` ["Cross-axiom contradiction on Sensor.temp: gt 100 and lt 50"]
+
+    it "allows non-contradictory separate axioms on the same concept" $ do
+      let axiomsList =
+            [ ForAll "s" (Implies (Predicate "Sensor" [Var "s"]) (Predicate "gt" [Var "temp", Constant "0"]))
+            , ForAll "s" (Implies (Predicate "Sensor" [Var "s"]) (Predicate "lt" [Var "temp", Constant "100"]))
+            ]
+          reg = Registry [("Sensor", Nothing)] axiomsList [Property "temp" "Sensor" "Integer"]
+      lintRegistry reg `shouldBe` []
+
+    it "does not falsely report cross-axiom contradictions across different concepts" $ do
+      let axiomsList =
+            [ ForAll "s" (Implies (Predicate "Sensor" [Var "s"]) (Predicate "gt" [Var "temp", Constant "100"]))
+            , ForAll "a" (Implies (Predicate "Actuator" [Var "a"]) (Predicate "lt" [Var "temp", Constant "50"]))
+            ]
+          reg = Registry [("Sensor", Nothing), ("Actuator", Nothing)] axiomsList 
+                         [ Property "temp" "Sensor" "Integer"
+                         , Property "temp" "Actuator" "Integer"
+                         ]
+      lintRegistry reg `shouldBe` []

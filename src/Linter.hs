@@ -9,7 +9,8 @@ lintRegistry :: Registry -> [String]
 lintRegistry reg = 
     checkSymbolIntegrity reg ++
     checkCircularInheritance (Map.fromList $ concepts reg) ++ 
-    checkContradictoryAxioms (axioms reg)
+    checkContradictoryAxioms (axioms reg) ++
+    checkGlobalPropertyContradictions reg
 
 checkSymbolIntegrity :: Registry -> [String]
 checkSymbolIntegrity reg =
@@ -124,4 +125,40 @@ checkPropConstraints (prop, cs) =
             ("gte", "lte") | v1 > v2 -> ["Property contradiction on " ++ prop ++ ": gte " ++ val1 ++ " and lte " ++ val2]
             _ -> []
         _ -> []
+
+checkGlobalPropertyContradictions :: Registry -> [String]
+checkGlobalPropertyContradictions reg =
+    concatMap (checkConceptAxioms reg) (map fst (concepts reg))
+
+checkConceptAxioms :: Registry -> Name -> [String]
+checkConceptAxioms reg conceptName =
+    let consts = getLocalConstraints conceptName (axioms reg)
+        grouped = Map.fromListWith (++) [ (prop, [(op, val)]) | (prop, op, val) <- consts ]
+    in concatMap (reportCrossContradictions conceptName) (Map.toList grouped)
+
+reportCrossContradictions :: Name -> (String, [(String, String)]) -> [String]
+reportCrossContradictions cName (prop, cs) =
+    [ "Cross-axiom contradiction on " ++ cName ++ "." ++ prop ++ ": " ++ op1 ++ " " ++ v1 ++ " and " ++ op2 ++ " " ++ v2
+    | (op1, v1) <- cs
+    , (op2, v2) <- cs
+    , isContradictoryPair (op1, v1) (op2, v2)
+    ]
+  where
+    isContradictoryPair ("gt", val1) ("lt", val2) =
+      case (readMaybe val1 :: Maybe Double, readMaybe val2 :: Maybe Double) of
+        (Just n1, Just n2) -> n1 >= n2
+        _ -> False
+    isContradictoryPair ("gte", val1) ("lt", val2) =
+      case (readMaybe val1 :: Maybe Double, readMaybe val2 :: Maybe Double) of
+        (Just n1, Just n2) -> n1 >= n2
+        _ -> False
+    isContradictoryPair ("gt", val1) ("lte", val2) =
+      case (readMaybe val1 :: Maybe Double, readMaybe val2 :: Maybe Double) of
+        (Just n1, Just n2) -> n1 >= n2
+        _ -> False
+    isContradictoryPair ("gte", val1) ("lte", val2) =
+      case (readMaybe val1 :: Maybe Double, readMaybe val2 :: Maybe Double) of
+        (Just n1, Just n2) -> n1 > n2
+        _ -> False
+    isContradictoryPair _ _ = False
 
