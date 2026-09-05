@@ -136,5 +136,38 @@ spec = do
       exitCode `shouldBe` ExitSuccess
       stderr `shouldBe` ""
 
+    it "emitted Python model enforces range constraints at runtime via Pydantic" $ do
+      let reg = Registry
+                  { concepts = [("Oven", Nothing)]
+                  , axioms = [ForAll "o" (Implies (Predicate "Oven" [Var "o"]) 
+                                (And (Predicate "gt" [Var "temperature", Constant "100"])
+                                     (Predicate "lt" [Var "temperature", Constant "250"])))]
+                  , properties = [Property "temperature" "Oven" "Integer"]
+                  }
+          code = emitPython reg
+          script = 
+            code ++ "\n" ++
+            "import sys\n" ++
+            "from pydantic import ValidationError\n" ++
+            "# Valid should succeed\n" ++
+            "o1 = Oven(temperature=150)\n" ++
+            "assert o1.temperature == 150\n" ++
+            "# Invalid (< 100) should raise ValidationError\n" ++
+            "try:\n" ++
+            "    Oven(temperature=50)\n" ++
+            "    sys.exit(1)\n" ++
+            "except ValidationError:\n" ++
+            "    pass\n" ++
+            "# Invalid (> 250) should raise ValidationError\n" ++
+            "try:\n" ++
+            "    Oven(temperature=300)\n" ++
+            "    sys.exit(1)\n" ++
+            "except ValidationError:\n" ++
+            "    pass\n"
+      (exitCode, _, stderr) <- readProcessWithExitCode "python3" ["-c", script] ""
+      exitCode `shouldBe` ExitSuccess
+      stderr `shouldBe` ""
+
+
 
 
