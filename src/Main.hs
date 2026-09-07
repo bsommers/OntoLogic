@@ -4,7 +4,7 @@ import Options.Applicative
 import Text.Megaparsec (parse, errorBundlePretty)
 import qualified Data.Text.IO as TIO
 import System.Exit (exitFailure)
-import System.Process (callCommand)
+import System.Process (callProcess)
 import System.Directory (createDirectoryIfMissing)
 import Control.Exception (try, IOException)
 
@@ -100,7 +100,7 @@ renderMermaid :: String -> IO ()
 renderMermaid src = do
     let svg = src ++ ".svg"
     putStrLn $ "Rendering to " ++ svg ++ " using mmdc..."
-    result <- try (callCommand $ "mmdc -i " ++ src ++ " -o " ++ svg) :: IO (Either IOException ())
+    result <- try (callProcess "mmdc" ["-i", src, "-o", svg]) :: IO (Either IOException ())
     case result of
         Left _ -> putStrLn "⚠️  Error: 'mmdc' (Mermaid CLI) not found or failed. Install with 'npm install -g @mermaid-js/mermaid-cli'"
         Right _ -> putStrLn "✅ Rendered SVG successfully."
@@ -109,7 +109,7 @@ renderD2 :: String -> IO ()
 renderD2 src = do
     let svg = src ++ ".svg"
     putStrLn $ "Rendering to " ++ svg ++ " using d2..."
-    result <- try (callCommand $ "d2 " ++ src ++ " " ++ svg) :: IO (Either IOException ())
+    result <- try (callProcess "d2" [src, svg]) :: IO (Either IOException ())
     case result of
         Left _ -> putStrLn "⚠️  Error: 'd2' CLI not found or failed. Install from https://d2lang.com"
         Right _ -> putStrLn "✅ Rendered SVG successfully."
