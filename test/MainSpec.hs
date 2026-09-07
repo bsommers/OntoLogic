@@ -35,3 +35,16 @@ spec = do
       exists <- doesFileExist (outDir </> "models.py")
       exists `shouldBe` True
       removeDirectoryRecursive outDir
+
+    it "fails with exit code 1 when target is unknown" $ do
+      (exitCode, stdout, _) <- readProcessWithExitCode "stack" ["exec", "ontologic-exe", "--", "-i", "logic/fleet.logic", "-t", "unknown_target", "-o", "/tmp"] ""
+      exitCode `shouldBe` ExitFailure 1
+      stdout `shouldContain` "Unknown target: unknown_target"
+
+    it "exits with code 1 cleanly on validation failure" $ do
+      let badFile = "/tmp/bad_model.logic"
+      writeFile badFile "(def-concept A B)\n(def-concept B A)\n"
+      (exitCode, stdout, stderr) <- readProcessWithExitCode "stack" ["exec", "ontologic-exe", "--", "-i", badFile, "-t", "lint"] ""
+      exitCode `shouldBe` ExitFailure 1
+      stdout `shouldContain` "Circular inheritance"
+      stderr `shouldNotContain` "CallStack (from HasCallStack)"

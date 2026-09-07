@@ -46,7 +46,7 @@ main = do
         Right registry -> do
             let errors = lintRegistry registry
             if not (null errors)
-                then mapM_ putStrLn errors >> error "Validation Failed."
+                then mapM_ putStrLn errors >> exitFailure
                 else case (target args, output args) of
                     ("lint", _) -> processTarget "lint" "." (render args) registry
                     (t, Just out) -> processTarget t out (render args) registry
@@ -93,7 +93,7 @@ processTarget "d2" out doRender reg = do
         then renderD2 outFile
         else putStrLn "Skipping render (use --render to generate SVG)."
 
-processTarget t _ _ _ = putStrLn $ "Unknown target: " ++ t
+processTarget t _ _ _ = putStrLn ("Unknown target: " ++ t) >> exitFailure
 
 -- Helpers for rendering
 renderMermaid :: String -> IO ()
