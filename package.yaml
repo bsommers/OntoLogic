@@ -1,9 +1,9 @@
 name:                ontologic
 version:             1.0.0
-github:              "yourusername/ontologic"
+github:              "bsommers/OntoLogic"
 license:             BSD3
 author:              "OntoLogic Team"
-maintainer:          "example@example.com"
+maintainer:          "bsommers"
 copyright:           "2024 OntoLogic"
 
 dependencies:

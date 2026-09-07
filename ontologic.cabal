@@ -6,10 +6,10 @@ cabal-version: 1.12
 
 name:           ontologic
 version:        1.0.0
-homepage:       https://github.com/yourusername/ontologic#readme
-bug-reports:    https://github.com/yourusername/ontologic/issues
+homepage:       https://github.com/bsommers/OntoLogic#readme
+bug-reports:    https://github.com/bsommers/OntoLogic/issues
 author:         OntoLogic Team
-maintainer:     example@example.com
+maintainer:     bsommers
 copyright:      2024 OntoLogic
 license:        BSD3
 license-file:   LICENSE
@@ -17,7 +17,7 @@ build-type:     Simple
 
 source-repository head
   type: git
-  location: https://github.com/yourusername/ontologic
+  location: https://github.com/bsommers/OntoLogic
 
 library
   exposed-modules:
