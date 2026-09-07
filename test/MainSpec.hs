@@ -48,3 +48,13 @@ spec = do
       exitCode `shouldBe` ExitFailure 1
       stdout `shouldContain` "Circular inheritance"
       stderr `shouldNotContain` "CallStack (from HasCallStack)"
+
+    it "supports configurable Java package name via --java-package flag" $ do
+      let outDir = "/tmp/cli_test_java_pkg"
+      createDirectoryIfMissing True outDir
+      (exitCode, stdout, _) <- readProcessWithExitCode "stack" ["exec", "ontologic-exe", "--", "-i", "logic/fleet.logic", "-t", "java", "-o", outDir, "--java-package", "com.custom.pkg"] ""
+      exitCode `shouldBe` ExitSuccess
+      stdout `shouldContain` "Generated Java models"
+      code <- readFile (outDir </> "Asset.java")
+      code `shouldContain` "package com.custom.pkg;"
+      removeDirectoryRecursive outDir

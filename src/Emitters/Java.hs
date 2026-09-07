@@ -5,15 +5,18 @@ import Text.Read (readMaybe)
 import Data.Char (toUpper)
 
 emitJava :: Registry -> [(String, String)]
-emitJava reg = 
-    map (\(name, parent) -> (name, emitJavaClass (concepts reg) (axioms reg) (properties reg) (name, parent))) (concepts reg)
+emitJava = emitJavaWithPackage "com.hivemq.generated"
 
-emitJavaClass :: [(Name, Maybe Name)] -> [FOL] -> [Property] -> (Name, Maybe Name) -> String
-emitJavaClass conceptsList axs allProps (name, parent) = 
+emitJavaWithPackage :: String -> Registry -> [(String, String)]
+emitJavaWithPackage pkg reg = 
+    map (\(name, parent) -> (name, emitJavaClass pkg (concepts reg) (axioms reg) (properties reg) (name, parent))) (concepts reg)
+
+emitJavaClass :: String -> [(Name, Maybe Name)] -> [FOL] -> [Property] -> (Name, Maybe Name) -> String
+emitJavaClass pkg conceptsList axs allProps (name, parent) = 
     let consts = getLocalConstraints name axs
         -- We emit properties that either belong directly to this concept OR are inherited by this concept, have constraints, and are of numeric type
         propertiesToEmit = filter (\p -> domain p == name || (domain p /= name && isInherited name p conceptsList && any (\(prop, _, _) -> prop == propName p) consts && rangeType p `elem` ["Integer", "Float", "Double"])) allProps
-    in "package com.hivemq.generated;\n" ++
+    in "package " ++ pkg ++ ";\n" ++
        "import jakarta.validation.constraints.*;\n\n" ++
        "public class " ++ name ++ maybe "" (\p -> " extends " ++ p) parent ++ " {\n" ++
        concatMap (emitFieldOrGetter name consts) propertiesToEmit ++

@@ -2,7 +2,7 @@ module JavaSpec (spec) where
 
 import Test.Hspec
 import OntoLogic
-import Emitters.Java (emitJava)
+import Emitters.Java (emitJava, emitJavaWithPackage)
 import System.Process (readProcessWithExitCode)
 import System.Exit (ExitCode(..))
 import System.Directory (createDirectoryIfMissing, removeDirectoryRecursive)
@@ -123,6 +123,17 @@ spec = do
       removeDirectoryRecursive tmpDir
       exitCode `shouldBe` ExitSuccess
       stderr `shouldBe` ""
+
+    it "supports custom package name via emitJavaWithPackage" $ do
+      let reg = Registry
+                  { concepts = [("Asset", Nothing)]
+                  , axioms = []
+                  , properties = [Property "serial_number" "Asset" "String"]
+                  }
+          files = emitJavaWithPackage "com.custom.models" reg
+      case files of
+        [("Asset", code)] -> code `shouldContain` "package com.custom.models;\n"
+        _ -> expectationFailure "Expected single Asset file"
 
 
 
