@@ -14,8 +14,14 @@ emitCypher reg =
 
 emitNode :: (Name, Maybe Name) -> String
 emitNode (name, parent) = 
-    "MERGE (n:OntologyClass {name: '" ++ name ++ "'})\n" ++
-    maybe "" (\p -> "MERGE (p:OntologyClass {name: '" ++ p ++ "'})\nMERGE (n)-[:SUBCLASS_OF]->(p)\n") parent
+    "MERGE (n:OntologyClass {name: '" ++ escapeCypherString name ++ "'})\n" ++
+    maybe "" (\p -> "MERGE (p:OntologyClass {name: '" ++ escapeCypherString p ++ "'})\nMERGE (n)-[:SUBCLASS_OF]->(p)\n") parent
+
+escapeCypherString :: String -> String
+escapeCypherString [] = []
+escapeCypherString ('\'':cs) = "\\'" ++ escapeCypherString cs
+escapeCypherString ('\\':cs) = "\\\\" ++ escapeCypherString cs
+escapeCypherString (c:cs) = c : escapeCypherString cs
 
 emitConstraint :: Property -> String
 emitConstraint p = 
@@ -47,7 +53,7 @@ formatCypherValue reg prop val =
         Just p ->
             case rangeType p of
                 "Boolean" -> if val == "True" then "true" else if val == "False" then "false" else val
-                "String"  -> "'" ++ val ++ "'"
+                "String"  -> "'" ++ escapeCypherString val ++ "'"
                 _         -> val
         Nothing -> val
 

@@ -66,3 +66,13 @@ spec = do
       content `shouldContain` "MERGE (n)-[:SUBCLASS_OF]->(p)"
       content `shouldContain` "CREATE CONSTRAINT IF NOT EXISTS FOR (n:Device) REQUIRE n.connections IS NOT NULL;"
       content `shouldContain` "RETURN elementId(n) AS invalid_node_id;"
+
+    it "escapes single quotes and backslashes in node names and string property values" $ do
+      let reg = Registry
+                  { concepts = [("User's Device", Nothing)]
+                  , axioms = [ForAll "u" (Implies (Predicate "User's Device" [Var "u"]) (Predicate "eq" [Var "mode", Constant "it's fast"]))]
+                  , properties = [Property "mode" "User's Device" "String"]
+                  }
+          content = emitCypher reg
+      content `shouldContain` "MERGE (n:OntologyClass {name: 'User\\'s Device'})"
+      content `shouldContain` "n.mode = 'it\\'s fast'"
