@@ -12,7 +12,7 @@ Welcome to the OntoLogic documentation folder. This directory contains detailed 
 4.  **[Suggested Improvements](file:///home/bill/src/grok/OntoLogic/docs/SUGGESTED_IMPROVEMENTS.md)**: Critical architectural review, bug audits, semantic gaps, and prioritized modernization roadmap.
 5.  **[Gemini 3.7 Architectural Review & Strategic Recommendations](file:///home/bill/src/grok/OntoLogic/docs/GEMINI_3_7_REVIEW.md)**: Comprehensive codebase security audit, semantic gap analysis, and phased roadmap by Gemini 3.7 Flash (Medium Reasoning).
 6.  **[Replay Playbook & Learnings](file:///home/bill/src/grok/OntoLogic/docs/superpowers/REPLAY_PLAYBOOK.md)**: Complete central manual of architecture learnings, edge cases, and runbook to replay and rebuild the entire compiler and test suite cleanly from scratch.
-7.  **[Superpowers Plans](file:///home/bill/src/grok/OntoLogic/docs/superpowers/plans/)**: Formal implementation plans for Milestone 1 (Core Improvements) and Milestone 2 (Robust Testing Suite).
+7.  **[Superpowers Plans](file:///home/bill/src/grok/OntoLogic/docs/superpowers/plans/)**: Formal implementation plans for Milestone 1 (Core Improvements), Milestone 2 (Robust Testing Suite), and Milestone 3 (Security Hardening, Error Handling & CI).
 
 ---
 

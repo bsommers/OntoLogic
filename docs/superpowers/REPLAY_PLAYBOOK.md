@@ -15,10 +15,13 @@ All formal implementation plans are preserved under `docs/superpowers/plans/`:
 2. **[Milestone 2: Robust Testing Suite](file:///home/bill/src/grok/OntoLogic/docs/superpowers/plans/2026-09-05-robust-test-suite.md)**  
    *Scope:* Fixes latent semantic defects in example domain models, adds unit tests for visualizer emitters (Mermaid & D2), adds an integration test suite validating all 12 example `.logic` models against all emitters, validates target code syntax (Python `ast.parse`, OWL XML well-formedness, `javac`), implements runtime validation behavior tests (Pydantic instantiation, Java Bean validation), and adds CLI ergonomic driver tests.
 
-3. **[Initial Recommendations Implementation Plan](file:///home/bill/src/grok/OntoLogic/docs/superpowers/plans/2026-07-18-implement-ontologic-recommendations.md)**  
+3. **[Milestone 3: Security Hardening, Error Handling & CI](file:///home/bill/src/grok/OntoLogic/docs/superpowers/plans/2026-09-07-security-and-hardening-fixes.md)**  
+   *Scope:* Eliminates shell command injection via `callProcess`, sanitizes Cypher string values and identifiers, exits cleanly on validation failure and unknown targets without call stacks, supports configurable Java packages via `--java-package`, cleans stale binaries and dead dependencies, and establishes GitHub Actions CI.
+
+4. **[Initial Recommendations Implementation Plan](file:///home/bill/src/grok/OntoLogic/docs/superpowers/plans/2026-07-18-implement-ontologic-recommendations.md)**  
    *Scope:* Baseline implementation of early emitters and architectural recommendations.
 
-4. **[Critical Architectural Audit & Suggested Improvements](file:///home/bill/src/grok/OntoLogic/docs/SUGGESTED_IMPROVEMENTS.md)**  
+5. **[Critical Architectural Audit & Suggested Improvements](file:///home/bill/src/grok/OntoLogic/docs/SUGGESTED_IMPROVEMENTS.md)**  
    *Scope:* Deep-dive evaluation of the original codebase, analyzing intent versus implementation reality across grammar, AST, linter, emitters, and ecosystem integration.
 
 ---
@@ -102,6 +105,18 @@ During the modernization and testing of OntoLogic, critical subtleties and bugs 
   - Make `-o` optional for `-t lint` in `src/Main.hs`.
   - Commit Gradle wrapper 8.4 (`gradlew`, `gradlew.bat`, `gradle/wrapper/`).
   - Add `models-java/src/generated/` to `.gitignore`.
+
+### 11. Process Execution vs. Shell Injection in CLI Rendering
+- **Gotcha:** `System.Process.callCommand` executes arbitrary strings inside the system shell (`/bin/sh -c`). File paths and options containing metacharacters allow arbitrary command execution.
+- **Solution:** Use `System.Process.callProcess`, which directly executes binaries with an argument vector, bypassing shell evaluation entirely.
+
+### 12. Cypher String Literal & Node Name Sanitization
+- **Gotcha:** Directly interpolating names and property string values with single quotes (e.g. `O'Connor` or `it's fast`) into Cypher queries produces malformed Cypher syntax or injection vectors.
+- **Solution:** Implement `escapeCypherString` in `src/Emitters/Neo4j.hs` to escape single quotes (`\'`) and backslashes (`\\\\`).
+
+### 13. Clean CLI Process Exits vs. Runtime Exceptions
+- **Gotcha:** Haskell's `error "..."` throws an unhandled exception that dumps internal call stack traces to stderr on user validation failures.
+- **Solution:** Use `mapM_ putStrLn errors >> exitFailure` to return status code 1 cleanly without ugly runtime stack traces.
 
 ---
 
