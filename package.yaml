@@ -1,7 +1,7 @@
 name:                ontologic
 version:             1.0.0
 github:              "bsommers/OntoLogic"
-license:             BSD3
+license:             Apache-2.0
 author:              "OntoLogic Team"
 maintainer:          "bsommers"
 copyright:           "2024 OntoLogic"

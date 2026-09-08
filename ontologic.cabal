@@ -11,7 +11,7 @@ bug-reports:    https://github.com/bsommers/OntoLogic/issues
 author:         OntoLogic Team
 maintainer:     bsommers
 copyright:      2024 OntoLogic
-license:        BSD3
+license:        Apache-2.0
 license-file:   LICENSE
 build-type:     Simple
 
