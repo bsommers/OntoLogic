@@ -52,8 +52,8 @@ formatCypherValue reg prop val =
     case findProperty prop (properties reg) of
         Just p ->
             case rangeType p of
-                "Boolean" -> if val == "True" then "true" else if val == "False" then "false" else val
-                "String"  -> "'" ++ escapeCypherString val ++ "'"
+                PTBoolean -> if val == "True" then "true" else if val == "False" then "false" else val
+                PTString  -> "'" ++ escapeCypherString val ++ "'"
                 _         -> val
         Nothing -> val
 

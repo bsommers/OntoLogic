@@ -14,7 +14,7 @@ spec = do
       let reg = Registry
                   { concepts = [("Asset", Nothing), ("Device", Just "Asset")]
                   , axioms = []
-                  , properties = [Property "serial_number" "Asset" "String"]
+                  , properties = [Property "serial_number" "Asset" PTString]
                   }
           xml = emitOwl reg
       xml `shouldSatisfy` isInfixOf "xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\""
@@ -29,7 +29,7 @@ spec = do
       let reg = Registry
                   { concepts = [("Machine", Nothing), ("Mixer", Just "Machine")]
                   , axioms = []
-                  , properties = [Property "rpm" "Mixer" "Integer"]
+                  , properties = [Property "rpm" "Mixer" PTInteger]
                   }
           xml = emitOwl reg
       (exitCode, _, stderr) <- readProcessWithExitCode "python3" ["-c", "import xml.etree.ElementTree as ET, sys; ET.fromstring(sys.stdin.read())"] xml

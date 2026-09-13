@@ -15,8 +15,8 @@ spec = do
                   { concepts = [("Asset", Nothing), ("Device", Just "Asset")]
                   , axioms = []
                   , properties = 
-                      [ Property "serial_number" "Asset" "String"
-                      , Property "firmware_ver" "Device" "String"
+                      [ Property "serial_number" "Asset" PTString
+                      , Property "firmware_ver" "Device" PTString
                       ]
                   }
           content = emitPython reg
@@ -35,7 +35,7 @@ spec = do
                       [ ForAll "r" (Implies (Predicate "Refrigerator" [Var "r"]) (And (Predicate "gt" [Var "temperature", Constant "0"]) (Predicate "lt" [Var "temperature", Constant "5"])))
                       ]
                   , properties = 
-                      [ Property "temperature" "Refrigerator" "Integer"
+                      [ Property "temperature" "Refrigerator" PTInteger
                       ]
                   }
           content = emitPython reg
@@ -55,8 +55,8 @@ spec = do
                                           (Predicate "gt" [Var "active_level", Constant "abc"]))))
                       ]
                   , properties = 
-                      [ Property "active_level" "Robot" "Integer"
-                      , Property "name" "Robot" "String"
+                      [ Property "active_level" "Robot" PTInteger
+                      , Property "name" "Robot" PTString
                       ]
                   }
           content = emitPython reg
@@ -74,8 +74,8 @@ spec = do
                       [ ForAll "d" (Implies (Predicate "Device" [Var "d"]) (Predicate "lt" [Var "serial_number", Constant "100"]))
                       ]
                   , properties = 
-                      [ Property "serial_number" "Asset" "Integer"
-                      , Property "firmware_ver" "Device" "String"
+                      [ Property "serial_number" "Asset" PTInteger
+                      , Property "firmware_ver" "Device" PTString
                       ]
                   }
           content = emitPython reg
@@ -109,7 +109,7 @@ spec = do
                   , axioms = [ForAll "f" (Implies (Predicate "Freezer" [Var "f"])
                                 (And (Predicate "gte" [Var "temperature", Constant "-20.5"])
                                      (Predicate "lt" [Var "temperature", Constant "0.0"])))]
-                  , properties = [Property "temperature" "Freezer" "Float"]
+                  , properties = [Property "temperature" "Freezer" PTFloat]
                   }
           code = emitPython reg
       code `shouldContain` "temperature: float = Field(ge=-20.5, lt=0.0)"
@@ -120,7 +120,7 @@ spec = do
                   , axioms = [ForAll "f" (Implies (Predicate "Freezer" [Var "f"])
                                 (And (Predicate "gt" [Var "temperature", Constant "-20.5"])
                                      (Predicate "lte" [Var "temperature", Constant "0.0"])))]
-                  , properties = [Property "temperature" "Freezer" "Double"]
+                  , properties = [Property "temperature" "Freezer" PTDouble]
                   }
           code = emitPython reg
       code `shouldContain` "temperature: float = Field(gt=-20.5, le=0.0)"
@@ -129,7 +129,7 @@ spec = do
       let reg = Registry
                   { concepts = [("Sensor", Just "Device"), ("Device", Just "Asset"), ("Asset", Nothing)]
                   , axioms = [ForAll "s" (Implies (Predicate "Sensor" [Var "s"]) (Predicate "gt" [Var "temp", Constant "25.0"]))]
-                  , properties = [Property "temp" "Sensor" "Float"]
+                  , properties = [Property "temp" "Sensor" PTFloat]
                   }
           code = emitPython reg
       (exitCode, _, stderr) <- readProcessWithExitCode "python3" ["-c", "import ast, sys; ast.parse(sys.stdin.read())"] code
@@ -142,7 +142,7 @@ spec = do
                   , axioms = [ForAll "o" (Implies (Predicate "Oven" [Var "o"]) 
                                 (And (Predicate "gt" [Var "temperature", Constant "100"])
                                      (Predicate "lt" [Var "temperature", Constant "250"])))]
-                  , properties = [Property "temperature" "Oven" "Integer"]
+                  , properties = [Property "temperature" "Oven" PTInteger]
                   }
           code = emitPython reg
           script = 

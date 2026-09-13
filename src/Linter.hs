@@ -108,23 +108,29 @@ checkRangeContradiction conjuncts =
 
 checkPropConstraints :: (String, [(String, String)]) -> [String]
 checkPropConstraints (prop, cs) =
-    concat [ checkPair c1 c2 | c1 <- cs, c2 <- cs ]
-  where
-    checkPair (op1, val1) (op2, val2) =
-      case (readMaybe val1 :: Maybe Double, readMaybe val2 :: Maybe Double) of
+    [ "Property contradiction on " ++ prop ++ ": " ++ op1 ++ " " ++ val1 ++ " and " ++ op2 ++ " " ++ val2
+    | (op1, val1) <- cs
+    , (op2, val2) <- cs
+    , evalPairContradiction (op1, val1) (op2, val2)
+    ]
+
+-- | Shared pairwise contradiction evaluation between two comparison constraints
+evalPairContradiction :: (String, String) -> (String, String) -> Bool
+evalPairContradiction (op1, val1) (op2, val2) =
+    case (readMaybe val1 :: Maybe Double, readMaybe val2 :: Maybe Double) of
         (Just v1, Just v2) ->
-          case (op1, op2) of
-            ("eq", "eq") | v1 /= v2 -> ["Property contradiction on " ++ prop ++ ": eq " ++ val1 ++ " and eq " ++ val2]
-            ("eq", "lt") | v1 >= v2 -> ["Property contradiction on " ++ prop ++ ": eq " ++ val1 ++ " and lt " ++ val2]
-            ("eq", "lte") | v1 > v2 -> ["Property contradiction on " ++ prop ++ ": eq " ++ val1 ++ " and lte " ++ val2]
-            ("eq", "gt") | v1 <= v2 -> ["Property contradiction on " ++ prop ++ ": eq " ++ val1 ++ " and gt " ++ val2]
-            ("eq", "gte") | v1 < v2 -> ["Property contradiction on " ++ prop ++ ": eq " ++ val1 ++ " and gte " ++ val2]
-            ("gt", "lt") | v1 >= v2 -> ["Property contradiction on " ++ prop ++ ": gt " ++ val1 ++ " and lt " ++ val2]
-            ("gte", "lt") | v1 >= v2 -> ["Property contradiction on " ++ prop ++ ": gte " ++ val1 ++ " and lt " ++ val2]
-            ("gt", "lte") | v1 >= v2 -> ["Property contradiction on " ++ prop ++ ": gt " ++ val1 ++ " and lte " ++ val2]
-            ("gte", "lte") | v1 > v2 -> ["Property contradiction on " ++ prop ++ ": gte " ++ val1 ++ " and lte " ++ val2]
-            _ -> []
-        _ -> []
+            case (op1, op2) of
+                ("eq", "eq")   -> v1 /= v2
+                ("eq", "lt")   -> v1 >= v2
+                ("eq", "lte")  -> v1 > v2
+                ("eq", "gt")   -> v1 <= v2
+                ("eq", "gte")  -> v1 < v2
+                ("gt", "lt")   -> v1 >= v2
+                ("gte", "lt")  -> v1 >= v2
+                ("gt", "lte")  -> v1 >= v2
+                ("gte", "lte") -> v1 > v2
+                _              -> False
+        _ -> False
 
 checkGlobalPropertyContradictions :: Registry -> [String]
 checkGlobalPropertyContradictions reg =
@@ -141,24 +147,5 @@ reportCrossContradictions cName (prop, cs) =
     [ "Cross-axiom contradiction on " ++ cName ++ "." ++ prop ++ ": " ++ op1 ++ " " ++ v1 ++ " and " ++ op2 ++ " " ++ v2
     | (op1, v1) <- cs
     , (op2, v2) <- cs
-    , isContradictoryPair (op1, v1) (op2, v2)
+    , evalPairContradiction (op1, v1) (op2, v2)
     ]
-  where
-    isContradictoryPair ("gt", val1) ("lt", val2) =
-      case (readMaybe val1 :: Maybe Double, readMaybe val2 :: Maybe Double) of
-        (Just n1, Just n2) -> n1 >= n2
-        _ -> False
-    isContradictoryPair ("gte", val1) ("lt", val2) =
-      case (readMaybe val1 :: Maybe Double, readMaybe val2 :: Maybe Double) of
-        (Just n1, Just n2) -> n1 >= n2
-        _ -> False
-    isContradictoryPair ("gt", val1) ("lte", val2) =
-      case (readMaybe val1 :: Maybe Double, readMaybe val2 :: Maybe Double) of
-        (Just n1, Just n2) -> n1 >= n2
-        _ -> False
-    isContradictoryPair ("gte", val1) ("lte", val2) =
-      case (readMaybe val1 :: Maybe Double, readMaybe val2 :: Maybe Double) of
-        (Just n1, Just n2) -> n1 > n2
-        _ -> False
-    isContradictoryPair _ _ = False
-

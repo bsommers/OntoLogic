@@ -45,3 +45,4 @@ tests:
     - ontologic
     - hspec
     - megaparsec
+    - QuickCheck

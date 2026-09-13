@@ -12,8 +12,8 @@ spec = do
                   { concepts = [("Asset", Nothing), ("Device", Just "Asset")]
                   , axioms = []
                   , properties =
-                      [ Property "serial_number" "Asset" "String"
-                      , Property "temperature" "Device" "Integer"
+                      [ Property "serial_number" "Asset" PTString
+                      , Property "temperature" "Device" PTInteger
                       ]
                   }
           diagram = emitD2 reg

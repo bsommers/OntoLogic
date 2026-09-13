@@ -1,40 +1,37 @@
 module Emitters.Java where
 
 import OntoLogic
-import Text.Read (readMaybe)
+import IR
 import Data.Char (toUpper)
 
 emitJava :: Registry -> [(String, String)]
 emitJava = emitJavaWithPackage "com.hivemq.generated"
 
 emitJavaWithPackage :: String -> Registry -> [(String, String)]
-emitJavaWithPackage pkg reg = 
-    map (\(name, parent) -> (name, emitJavaClass pkg (concepts reg) (axioms reg) (properties reg) (name, parent))) (concepts reg)
+emitJavaWithPackage pkg reg =
+    let modelIR = compileRegistry reg
+    in map (\cls -> (compClassName cls, emitJavaClass pkg cls)) (irClasses modelIR)
 
-emitJavaClass :: String -> [(Name, Maybe Name)] -> [FOL] -> [Property] -> (Name, Maybe Name) -> String
-emitJavaClass pkg conceptsList axs allProps (name, parent) = 
-    let consts = getLocalConstraints name axs
-        -- We emit properties that either belong directly to this concept OR are inherited by this concept, have constraints, and are of numeric type
-        propertiesToEmit = filter (\p -> domain p == name || (domain p /= name && isInherited name p conceptsList && any (\(prop, _, _) -> prop == propName p) consts && rangeType p `elem` ["Integer", "Float", "Double"])) allProps
-    in "package " ++ pkg ++ ";\n" ++
-       "import jakarta.validation.constraints.*;\n\n" ++
-       "public class " ++ name ++ maybe "" (\p -> " extends " ++ p) parent ++ " {\n" ++
-       concatMap (emitFieldOrGetter name consts) propertiesToEmit ++
-       "}\n"
+emitJavaClass :: String -> CompiledClass -> String
+emitJavaClass pkg cls =
+    "package " ++ pkg ++ ";\n" ++
+    "import jakarta.validation.constraints.*;\n\n" ++
+    "public class " ++ compClassName cls ++ maybe "" (\p -> " extends " ++ p) (compParentClass cls) ++ " {\n" ++
+    concatMap (emitFieldOrGetter (compClassName cls)) (compProperties cls) ++
+    "}\n"
 
 capitalize :: String -> String
 capitalize [] = []
 capitalize (x:xs) = toUpper x : xs
 
-emitFieldOrGetter :: Name -> [(String, String, String)] -> Property -> String
-emitFieldOrGetter currentConcept consts p = 
-    let pConsts = filter (\(name, _, _) -> name == propName p) consts
-        annotations = if rangeType p `elem` ["Integer", "Float", "Double"]
-                      then concatMap (mapConstraintToAnnotation (rangeType p)) pConsts
+emitFieldOrGetter :: Name -> CompiledProperty -> String
+emitFieldOrGetter _ p =
+    let annotations = if compPropType p `elem` [PTInteger, PTFloat, PTDouble]
+                      then concatMap (mapConstraintToAnnotation (compPropType p)) (compConstraints p)
                       else ""
-        pName = propName p
-        pType = mapType (rangeType p)
-    in if domain p == currentConcept 
+        pName = compPropName p
+        pType = mapJavaType (compPropType p)
+    in if not (compIsInherited p)
        then "    private " ++ pType ++ " " ++ pName ++ ";\n\n" ++
             "    @NotNull\n" ++ annotations ++ "    public " ++ pType ++ " get" ++ capitalize pName ++ "() {\n" ++
             "        return this." ++ pName ++ ";\n" ++
@@ -48,40 +45,29 @@ emitFieldOrGetter currentConcept consts p =
             "        return super.get" ++ capitalize pName ++ "();\n" ++
             "    }\n\n"
 
-mapConstraintToAnnotation :: String -> (String, String, String) -> String
-mapConstraintToAnnotation "Integer" (_, "gt", val) = 
-    case readMaybe val :: Maybe Integer of
-        Just n  -> "    @Min(" ++ show (n + 1) ++ ")\n"
-        Nothing -> ""
-mapConstraintToAnnotation "Integer" (_, "gte", val) = 
-    case readMaybe val :: Maybe Integer of
-        Just n  -> "    @Min(" ++ show n ++ ")\n"
-        Nothing -> ""
-mapConstraintToAnnotation "Integer" (_, "lt", val) = 
-    case readMaybe val :: Maybe Integer of
-        Just n  -> "    @Max(" ++ show (n - 1) ++ ")\n"
-        Nothing -> ""
-mapConstraintToAnnotation "Integer" (_, "lte", val) = 
-    case readMaybe val :: Maybe Integer of
-        Just n  -> "    @Max(" ++ show n ++ ")\n"
-        Nothing -> ""
-mapConstraintToAnnotation rType (_, "gt", val) | rType `elem` ["Float", "Double"] =
-    "    @DecimalMin(value = \"" ++ val ++ "\", inclusive = false)\n"
-mapConstraintToAnnotation rType (_, "gte", val) | rType `elem` ["Float", "Double"] =
-    "    @DecimalMin(\"" ++ val ++ "\")\n"
-mapConstraintToAnnotation rType (_, "lt", val) | rType `elem` ["Float", "Double"] =
-    "    @DecimalMax(value = \"" ++ val ++ "\", inclusive = false)\n"
-mapConstraintToAnnotation rType (_, "lte", val) | rType `elem` ["Float", "Double"] =
-    "    @DecimalMax(\"" ++ val ++ "\")\n"
+mapConstraintToAnnotation :: PropertyType -> BoundConstraint -> String
+mapConstraintToAnnotation PTInteger (BoundConstraint OpGt (VInt n)) =
+    "    @Min(" ++ show (n + 1) ++ ")\n"
+mapConstraintToAnnotation PTInteger (BoundConstraint OpGte (VInt n)) =
+    "    @Min(" ++ show n ++ ")\n"
+mapConstraintToAnnotation PTInteger (BoundConstraint OpLt (VInt n)) =
+    "    @Max(" ++ show (n - 1) ++ ")\n"
+mapConstraintToAnnotation PTInteger (BoundConstraint OpLte (VInt n)) =
+    "    @Max(" ++ show n ++ ")\n"
+mapConstraintToAnnotation pType (BoundConstraint OpGt val) | pType `elem` [PTFloat, PTDouble] =
+    "    @DecimalMin(value = \"" ++ valueToString val ++ "\", inclusive = false)\n"
+mapConstraintToAnnotation pType (BoundConstraint OpGte val) | pType `elem` [PTFloat, PTDouble] =
+    "    @DecimalMin(\"" ++ valueToString val ++ "\")\n"
+mapConstraintToAnnotation pType (BoundConstraint OpLt val) | pType `elem` [PTFloat, PTDouble] =
+    "    @DecimalMax(value = \"" ++ valueToString val ++ "\", inclusive = false)\n"
+mapConstraintToAnnotation pType (BoundConstraint OpLte val) | pType `elem` [PTFloat, PTDouble] =
+    "    @DecimalMax(\"" ++ valueToString val ++ "\")\n"
 mapConstraintToAnnotation _ _ = ""
 
-mapType :: String -> String
-mapType "Integer" = "Integer"
-mapType "Float"   = "Float"
-mapType "Double"  = "Double"
-mapType "Boolean" = "boolean"
-mapType _         = "String"
-
-
-
-
+mapJavaType :: PropertyType -> String
+mapJavaType PTInteger = "Integer"
+mapJavaType PTFloat   = "Float"
+mapJavaType PTDouble  = "Double"
+mapJavaType PTBoolean = "boolean"
+mapJavaType PTString  = "String"
+mapJavaType (PTCustom n) = n

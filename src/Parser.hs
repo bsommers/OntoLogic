@@ -53,7 +53,8 @@ parseDefProperty = do
     _ <- symbol "def-property"
     name <- identifier
     dom <- identifier
-    rng <- identifier
+    rngStr <- identifier
+    let rng = parsePropertyType rngStr
     return $ IProperty (Property name dom rng)
 
 parseFOL :: Parser FOL
