@@ -18,10 +18,13 @@ All formal implementation plans are preserved under `docs/superpowers/plans/`:
 3. **[Milestone 3: Security Hardening, Error Handling & CI](file:///home/bill/src/grok/OntoLogic/docs/superpowers/plans/2026-09-07-security-and-hardening-fixes.md)**  
    *Scope:* Eliminates shell command injection via `callProcess`, sanitizes Cypher string values and identifiers, exits cleanly on validation failure and unknown targets without call stacks, supports configurable Java packages via `--java-package`, cleans stale binaries and dead dependencies, and establishes GitHub Actions CI.
 
-4. **[Initial Recommendations Implementation Plan](file:///home/bill/src/grok/OntoLogic/docs/superpowers/plans/2026-07-18-implement-ontologic-recommendations.md)**  
+4. **[Milestone 4: Type System Refactoring & Compiler Intermediate Representation (IR)](file:///home/bill/src/grok/OntoLogic/docs/superpowers/plans/2026-09-13-type-system-and-model-ir.md)**  
+   *Scope:* Replaces stringly-typed attributes with formal Haskell ADTs (`PropertyType`, `CompOp`, `Value`), introduces a formal `ModelIR` compilation layer (`src/IR.hs`), decouples emitters into pure rendering views, handles conditional premise rules, and adds property-based fuzz testing.
+
+5. **[Initial Recommendations Implementation Plan](file:///home/bill/src/grok/OntoLogic/docs/superpowers/plans/2026-07-18-implement-ontologic-recommendations.md)**  
    *Scope:* Baseline implementation of early emitters and architectural recommendations.
 
-5. **[Critical Architectural Audit & Suggested Improvements](file:///home/bill/src/grok/OntoLogic/docs/SUGGESTED_IMPROVEMENTS.md)**  
+6. **[Critical Architectural Audit & Suggested Improvements](file:///home/bill/src/grok/OntoLogic/docs/SUGGESTED_IMPROVEMENTS.md)**  
    *Scope:* Deep-dive evaluation of the original codebase, analyzing intent versus implementation reality across grammar, AST, linter, emitters, and ecosystem integration.
 
 ---
