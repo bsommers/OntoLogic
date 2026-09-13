@@ -1,10 +1,11 @@
 {-# LANGUAGE ScopedTypeVariables #-}
+{-# OPTIONS_GHC -fno-warn-orphans #-}
 module PropertySpec (spec) where
 
 import Test.Hspec
 import Test.QuickCheck
 import OntoLogic
-import IR (compileRegistry, irClasses, compClassName, compParentClass)
+import IR (compileRegistry, irClasses, compClassName)
 import Linter (evalPairContradiction)
 import Data.List (elemIndex)
 
@@ -48,10 +49,11 @@ spec = do
                   { concepts = [("E", Just "D"), ("D", Just "C"), ("C", Just "B"), ("B", Just "A"), ("A", Nothing)]
                   , axioms = []
                   , properties = []
+                  , relations = []
                   }
           modelIR = compileRegistry reg
-          classes = irClasses modelIR
-          names = map compClassName classes
+          compiledClasses = irClasses modelIR
+          names = map compClassName compiledClasses
       
       let posOf n = elemIndex n names
       posOf "A" < posOf "B" `shouldBe` True

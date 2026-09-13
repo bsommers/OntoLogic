@@ -18,6 +18,7 @@ spec = do
                       [ Property "serial_number" "Asset" PTString
                       , Property "firmware_ver" "Device" PTString
                       ]
+                  , relations = []
                   }
           content = emitPython reg
       content `shouldBe` 
@@ -37,6 +38,7 @@ spec = do
                   , properties = 
                       [ Property "temperature" "Refrigerator" PTInteger
                       ]
+                  , relations = []
                   }
           content = emitPython reg
       content `shouldBe` 
@@ -58,6 +60,7 @@ spec = do
                       [ Property "active_level" "Robot" PTInteger
                       , Property "name" "Robot" PTString
                       ]
+                  , relations = []
                   }
           content = emitPython reg
       content `shouldBe` 
@@ -77,6 +80,7 @@ spec = do
                       [ Property "serial_number" "Asset" PTInteger
                       , Property "firmware_ver" "Device" PTString
                       ]
+                  , relations = []
                   }
           content = emitPython reg
       content `shouldBe` 
@@ -95,6 +99,7 @@ spec = do
                   { concepts = [("Sensor", Just "Device"), ("Device", Just "Asset"), ("Asset", Nothing)]
                   , axioms = []
                   , properties = []
+                  , relations = []
                   }
           content = emitPython reg
           posAsset = head [i | (i, s) <- zip [(0 :: Int)..] (lines content), "class Asset" `isInfixOf` s]
@@ -110,6 +115,7 @@ spec = do
                                 (And (Predicate "gte" [Var "temperature", Constant "-20.5"])
                                      (Predicate "lt" [Var "temperature", Constant "0.0"])))]
                   , properties = [Property "temperature" "Freezer" PTFloat]
+                  , relations = []
                   }
           code = emitPython reg
       code `shouldContain` "temperature: float = Field(ge=-20.5, lt=0.0)"
@@ -121,6 +127,7 @@ spec = do
                                 (And (Predicate "gt" [Var "temperature", Constant "-20.5"])
                                      (Predicate "lte" [Var "temperature", Constant "0.0"])))]
                   , properties = [Property "temperature" "Freezer" PTDouble]
+                  , relations = []
                   }
           code = emitPython reg
       code `shouldContain` "temperature: float = Field(gt=-20.5, le=0.0)"
@@ -130,6 +137,7 @@ spec = do
                   { concepts = [("Sensor", Just "Device"), ("Device", Just "Asset"), ("Asset", Nothing)]
                   , axioms = [ForAll "s" (Implies (Predicate "Sensor" [Var "s"]) (Predicate "gt" [Var "temp", Constant "25.0"]))]
                   , properties = [Property "temp" "Sensor" PTFloat]
+                  , relations = []
                   }
           code = emitPython reg
       (exitCode, _, stderr) <- readProcessWithExitCode "python3" ["-c", "import ast, sys; ast.parse(sys.stdin.read())"] code
@@ -143,6 +151,7 @@ spec = do
                                 (And (Predicate "gt" [Var "temperature", Constant "100"])
                                      (Predicate "lt" [Var "temperature", Constant "250"])))]
                   , properties = [Property "temperature" "Oven" PTInteger]
+                  , relations = []
                   }
           code = emitPython reg
           script = 

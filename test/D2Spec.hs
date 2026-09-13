@@ -15,6 +15,7 @@ spec = do
                       [ Property "serial_number" "Asset" PTString
                       , Property "temperature" "Device" PTInteger
                       ]
+                  , relations = []
                   }
           diagram = emitD2 reg
       diagram `shouldContain` "Asset: { shape: class }"

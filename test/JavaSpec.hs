@@ -19,6 +19,7 @@ spec = do
                       [ Property "serial_number" "Asset" PTString
                       , Property "firmware_ver" "Device" PTString
                       ]
+                  , relations = []
                   }
           files = emitJava reg
       files `shouldBe` 
@@ -31,10 +32,11 @@ spec = do
                   { concepts = [("Refrigerator", Nothing)]
                   , axioms = 
                       [ ForAll "r" (Implies (Predicate "Refrigerator" [Var "r"]) (And (Predicate "gt" [Var "temperature", Constant "0"]) (Predicate "lt" [Var "temperature", Constant "5"])))
-                  ]
+                      ]
                   , properties = 
                       [ Property "temperature" "Refrigerator" PTInteger
                       ]
+                  , relations = []
                   }
           files = emitJava reg
       files `shouldBe` 
@@ -54,6 +56,7 @@ spec = do
                   , properties = 
                       [ Property "temperature" "Refrigerator" PTInteger
                       ]
+                  , relations = []
                   }
           files = emitJava reg
       files `shouldBe` 
@@ -70,6 +73,7 @@ spec = do
                       [ Property "serial_number" "Asset" PTInteger
                       , Property "firmware_ver" "Device" PTString
                       ]
+                  , relations = []
                   }
           files = emitJava reg
       files `shouldBe` 
@@ -84,6 +88,7 @@ spec = do
                                 (And (Predicate "gt" [Var "temperature", Constant "-20.5"])
                                      (Predicate "lte" [Var "temperature", Constant "0.0"])))]
                   , properties = [Property "temperature" "Freezer" PTDouble]
+                  , relations = []
                   }
           files = emitJava reg
           (_, code) = head files
@@ -98,6 +103,7 @@ spec = do
                                 (And (Predicate "gte" [Var "temperature", Constant "-20.5"])
                                      (Predicate "lt" [Var "temperature", Constant "0.0"])))]
                   , properties = [Property "temperature" "Freezer" PTFloat]
+                  , relations = []
                   }
           files = emitJava reg
           (_, code) = head files
@@ -110,6 +116,7 @@ spec = do
                   { concepts = [("Sensor", Just "Device"), ("Device", Just "Asset"), ("Asset", Nothing)]
                   , axioms = [ForAll "s" (Implies (Predicate "Sensor" [Var "s"]) (Predicate "gt" [Var "reading", Constant "10"]))]
                   , properties = [Property "reading" "Sensor" PTInteger]
+                  , relations = []
                   }
           files = emitJava reg
           tmpDir = "/tmp/javac_test"
@@ -129,14 +136,9 @@ spec = do
                   { concepts = [("Asset", Nothing)]
                   , axioms = []
                   , properties = [Property "serial_number" "Asset" PTString]
+                  , relations = []
                   }
           files = emitJavaWithPackage "com.custom.models" reg
       case files of
         [("Asset", code)] -> code `shouldContain` "package com.custom.models;\n"
         _ -> expectationFailure "Expected single Asset file"
-
-
-
-
-
-

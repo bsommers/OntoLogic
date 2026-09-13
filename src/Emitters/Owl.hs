@@ -8,6 +8,7 @@ emitOwl reg =
     ontologyHeader ++
     concatMap emitClass (concepts reg) ++
     concatMap emitProperty (properties reg) ++
+    concatMap emitRelation (relations reg) ++
     xmlFooter
 
 xmlHeader :: String
@@ -32,3 +33,9 @@ emitProperty :: Property -> String
 emitProperty p = "    <owl:DatatypeProperty rdf:about=\"#" ++ propName p ++ "\">\n" ++
                  "        <rdfs:domain rdf:resource=\"#" ++ domain p ++ "\"/>\n" ++
                  "    </owl:DatatypeProperty>\n"
+
+emitRelation :: Relation -> String
+emitRelation r = "    <owl:ObjectProperty rdf:about=\"#" ++ relName r ++ "\">\n" ++
+                 "        <rdfs:domain rdf:resource=\"#" ++ relDomain r ++ "\"/>\n" ++
+                 "        <rdfs:range rdf:resource=\"#" ++ relRange r ++ "\"/>\n" ++
+                 "    </owl:ObjectProperty>\n"

@@ -16,8 +16,10 @@ checkSymbolIntegrity :: Registry -> [String]
 checkSymbolIntegrity reg =
     checkDuplicateConcepts (concepts reg) ++
     checkDuplicateProperties (properties reg) ++
+    checkDuplicateRelations (relations reg) ++
     checkUndeclaredParents (concepts reg) ++
-    checkUndeclaredDomains (concepts reg) (properties reg)
+    checkUndeclaredDomains (concepts reg) (properties reg) ++
+    checkUndeclaredRelationEndpoints (concepts reg) (relations reg)
 
 checkDuplicateConcepts :: [(Name, Maybe Name)] -> [String]
 checkDuplicateConcepts cList =
@@ -30,6 +32,13 @@ checkDuplicateProperties :: [Property] -> [String]
 checkDuplicateProperties pList =
     [ "Duplicate property definition: " ++ p ++ " on concept " ++ d
     | ((p, d), count) <- countOccurrences [ (propName prop, domain prop) | prop <- pList ]
+    , count > 1
+    ]
+
+checkDuplicateRelations :: [Relation] -> [String]
+checkDuplicateRelations rList =
+    [ "Duplicate relation definition: " ++ r ++ " from " ++ d ++ " to " ++ rng
+    | ((r, d, rng), count) <- countOccurrences [ (relName rel, relDomain rel, relRange rel) | rel <- rList ]
     , count > 1
     ]
 
@@ -48,6 +57,19 @@ checkUndeclaredDomains cList pList =
        | p <- pList
        , not (Set.member (domain p) knownConcepts)
        ]
+
+checkUndeclaredRelationEndpoints :: [(Name, Maybe Name)] -> [Relation] -> [String]
+checkUndeclaredRelationEndpoints cList rList =
+    let knownConcepts = Set.fromList (map fst cList)
+    in concat
+        [ [ "Undeclared domain concept: " ++ relDomain r ++ " in relation " ++ relName r
+          | not (Set.member (relDomain r) knownConcepts)
+          ] ++
+          [ "Undeclared range concept: " ++ relRange r ++ " in relation " ++ relName r
+          | not (Set.member (relRange r) knownConcepts)
+          ]
+        | r <- rList
+        ]
 
 countOccurrences :: Ord a => [a] -> [(a, Int)]
 countOccurrences xs = Map.toList (Map.fromListWith (+) [ (x, 1) | x <- xs ])

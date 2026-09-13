@@ -6,6 +6,7 @@ emitCypher :: Registry -> String
 emitCypher reg = 
     "// Nodes and Hierarchy\n" ++
     concatMap emitNode (concepts reg) ++
+    (if null (relations reg) then "" else "// Relationships\n" ++ concatMap emitRelation (relations reg)) ++
     "// Constraints\n" ++
     concatMap emitConstraint (properties reg) ++
     (if null auditQueries then "" else "// Axiom Validations\n" ++ auditQueries)
@@ -16,6 +17,12 @@ emitNode :: (Name, Maybe Name) -> String
 emitNode (name, parent) = 
     "MERGE (n:OntologyClass {name: '" ++ escapeCypherString name ++ "'})\n" ++
     maybe "" (\p -> "MERGE (p:OntologyClass {name: '" ++ escapeCypherString p ++ "'})\nMERGE (n)-[:SUBCLASS_OF]->(p)\n") parent
+
+emitRelation :: Relation -> String
+emitRelation rel =
+    "MERGE (s:OntologyClass {name: '" ++ escapeCypherString (relDomain rel) ++ "'})\n" ++
+    "MERGE (t:OntologyClass {name: '" ++ escapeCypherString (relRange rel) ++ "'})\n" ++
+    "MERGE (s)-[:RELATION {name: '" ++ escapeCypherString (relName rel) ++ "'}]->(t)\n"
 
 escapeCypherString :: String -> String
 escapeCypherString [] = []
@@ -62,4 +69,3 @@ findProperty name props =
     case filter (\p -> propName p == name) props of
         (p:_) -> Just p
         []    -> Nothing
-
