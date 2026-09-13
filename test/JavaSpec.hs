@@ -5,7 +5,7 @@ import OntoLogic
 import Emitters.Java (emitJava, emitJavaWithPackage)
 import System.Process (readProcessWithExitCode)
 import System.Exit (ExitCode(..))
-import System.Directory (createDirectoryIfMissing, removeDirectoryRecursive)
+import System.Directory (createDirectoryIfMissing, removeDirectoryRecursive, getHomeDirectory)
 import System.FilePath ((</>))
 
 spec :: Spec
@@ -19,6 +19,7 @@ spec = do
                       [ Property "serial_number" "Asset" PTString
                       , Property "firmware_ver" "Device" PTString
                       ]
+                  , relations = []
                   }
           files = emitJava reg
       files `shouldBe` 
@@ -31,10 +32,11 @@ spec = do
                   { concepts = [("Refrigerator", Nothing)]
                   , axioms = 
                       [ ForAll "r" (Implies (Predicate "Refrigerator" [Var "r"]) (And (Predicate "gt" [Var "temperature", Constant "0"]) (Predicate "lt" [Var "temperature", Constant "5"])))
-                  ]
+                      ]
                   , properties = 
                       [ Property "temperature" "Refrigerator" PTInteger
                       ]
+                  , relations = []
                   }
           files = emitJava reg
       files `shouldBe` 
@@ -54,6 +56,7 @@ spec = do
                   , properties = 
                       [ Property "temperature" "Refrigerator" PTInteger
                       ]
+                  , relations = []
                   }
           files = emitJava reg
       files `shouldBe` 
@@ -70,6 +73,7 @@ spec = do
                       [ Property "serial_number" "Asset" PTInteger
                       , Property "firmware_ver" "Device" PTString
                       ]
+                  , relations = []
                   }
           files = emitJava reg
       files `shouldBe` 
@@ -84,6 +88,7 @@ spec = do
                                 (And (Predicate "gt" [Var "temperature", Constant "-20.5"])
                                      (Predicate "lte" [Var "temperature", Constant "0.0"])))]
                   , properties = [Property "temperature" "Freezer" PTDouble]
+                  , relations = []
                   }
           files = emitJava reg
           (_, code) = head files
@@ -98,6 +103,7 @@ spec = do
                                 (And (Predicate "gte" [Var "temperature", Constant "-20.5"])
                                      (Predicate "lt" [Var "temperature", Constant "0.0"])))]
                   , properties = [Property "temperature" "Freezer" PTFloat]
+                  , relations = []
                   }
           files = emitJava reg
           (_, code) = head files
@@ -110,12 +116,14 @@ spec = do
                   { concepts = [("Sensor", Just "Device"), ("Device", Just "Asset"), ("Asset", Nothing)]
                   , axioms = [ForAll "s" (Implies (Predicate "Sensor" [Var "s"]) (Predicate "gt" [Var "reading", Constant "10"]))]
                   , properties = [Property "reading" "Sensor" PTInteger]
+                  , relations = []
                   }
           files = emitJava reg
           tmpDir = "/tmp/javac_test"
       createDirectoryIfMissing True tmpDir
       mapM_ (\(name, code) -> writeFile (tmpDir </> name ++ ".java") code) files
-      (_, jarOut, _) <- readProcessWithExitCode "find" ["/home/bill/.gradle/caches", "-name", "jakarta.validation-api-*.jar"] ""
+      home <- getHomeDirectory
+      (_, jarOut, _) <- readProcessWithExitCode "find" [home </> ".gradle" </> "caches", "-name", "jakarta.validation-api-*.jar"] ""
       let jarPath = case lines jarOut of
                       (j:_) -> j
                       [] -> ""
@@ -129,14 +137,9 @@ spec = do
                   { concepts = [("Asset", Nothing)]
                   , axioms = []
                   , properties = [Property "serial_number" "Asset" PTString]
+                  , relations = []
                   }
           files = emitJavaWithPackage "com.custom.models" reg
       case files of
         [("Asset", code)] -> code `shouldContain` "package com.custom.models;\n"
         _ -> expectationFailure "Expected single Asset file"
-
-
-
-
-
-

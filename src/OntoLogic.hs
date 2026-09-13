@@ -124,10 +124,19 @@ data Term = Var Name | Constant String deriving (Show, Eq, Generic)
 instance Hashable FOL
 instance Hashable Term
 
+data Relation = Relation
+    { relName   :: Name
+    , relDomain :: Name
+    , relRange  :: Name
+    } deriving (Show, Eq, Ord, Generic)
+
+instance Hashable Relation
+
 data Registry = Registry 
     { concepts   :: [(Name, Maybe Name)]
     , axioms     :: [FOL]
     , properties :: [Property]
+    , relations  :: [Relation]
     } deriving (Show, Generic)
 
 data Property = Property 

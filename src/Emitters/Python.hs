@@ -41,8 +41,9 @@ mapConstraintToPydantic pType constraints =
     mapOpt _ = ""
 
 mapPythonType :: PropertyType -> String
-mapPythonType PTInteger = "int"
-mapPythonType PTFloat   = "float"
-mapPythonType PTDouble  = "float"
-mapPythonType PTBoolean = "bool"
-mapPythonType _         = "str"
+mapPythonType PTInteger    = "int"
+mapPythonType PTFloat      = "float"
+mapPythonType PTDouble     = "float"
+mapPythonType PTBoolean    = "bool"
+mapPythonType PTString     = "str"
+mapPythonType (PTCustom c) = c

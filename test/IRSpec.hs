@@ -12,6 +12,7 @@ spec = do
                   { concepts = [("Sensor", Just "Device"), ("Device", Just "Asset"), ("Asset", Nothing)]
                   , axioms = []
                   , properties = []
+                  , relations = []
                   }
           modelIR = compileRegistry reg
           classNames = map compClassName (irClasses modelIR)
@@ -28,6 +29,7 @@ spec = do
                       [ Property "serial_number" "Asset" PTInteger
                       , Property "firmware_ver" "Device" PTString
                       ]
+                  , relations = []
                   }
           modelIR = compileRegistry reg
           classes = irClasses modelIR
@@ -53,6 +55,7 @@ spec = do
                   { concepts = [("Sensor", Nothing)]
                   , axioms = [conditionalAxiom, simpleAxiom]
                   , properties = [Property "temperature" "Sensor" PTInteger]
+                  , relations = []
                   }
           modelIR = compileRegistry reg
       irUnmappedAxioms modelIR `shouldBe` [conditionalAxiom]

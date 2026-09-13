@@ -15,6 +15,7 @@ spec = do
                       [ Property "serial_number" "Asset" PTString
                       , Property "temperature" "Device" PTInteger
                       ]
+                  , relations = []
                   }
           diagram = emitMermaid reg
       diagram `shouldContain` "classDiagram\n"

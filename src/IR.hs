@@ -23,20 +23,31 @@ data CompiledClass = CompiledClass
     , compProperties  :: [CompiledProperty]
     } deriving (Show, Eq, Generic)
 
+-- | Compiled representation of a relationship connecting two classes
+data CompiledRelation = CompiledRelation
+    { compRelName   :: Name
+    , compRelDomain :: Name
+    , compRelRange  :: Name
+    , compRelAxioms :: [FOL]
+    } deriving (Show, Eq, Generic)
+
 -- | Intermediate Representation for the entire ontology model
 data ModelIR = ModelIR
-    { irClasses        :: [CompiledClass]  -- Topologically sorted (base classes first)
-    , irUnmappedAxioms :: [FOL]            -- Complex, relational, or conditional axioms
+    { irClasses        :: [CompiledClass]     -- Topologically sorted (base classes first)
+    , irRelations      :: [CompiledRelation]  -- Relationships between classes
+    , irUnmappedAxioms :: [FOL]               -- Complex, relational, or conditional axioms
     } deriving (Show, Eq, Generic)
 
 -- | Compile a parsed Registry into the typed ModelIR
 compileRegistry :: Registry -> ModelIR
 compileRegistry reg =
     let sortedConcepts = topologicalSortConcepts (concepts reg)
-        classes = map (compileClass (concepts reg) (axioms reg) (properties reg)) sortedConcepts
-        unmapped = filter (isUnmappedAxiom (concepts reg)) (axioms reg)
+        classes = map (compileClass (concepts reg) (axioms reg) (properties reg) (relations reg)) sortedConcepts
+        compiledRels = map (compileRelation (axioms reg)) (relations reg)
+        unmapped = filter (isUnmappedAxiom (concepts reg) (relations reg)) (axioms reg)
     in ModelIR
         { irClasses = classes
+        , irRelations = compiledRels
         , irUnmappedAxioms = unmapped
         }
 
@@ -49,18 +60,48 @@ topologicalSortConcepts conceptList =
     in map (\v -> let (c, _, _) = nodeFromVertex v in c) sortedVertices
 
 -- | Compile a single concept into its CompiledClass representation
-compileClass :: [(Name, Maybe Name)] -> [FOL] -> [Property] -> (Name, Maybe Name) -> CompiledClass
-compileClass conceptsList axs allProps (name, parent) =
+compileClass :: [(Name, Maybe Name)] -> [FOL] -> [Property] -> [Relation] -> (Name, Maybe Name) -> CompiledClass
+compileClass conceptsList axs allProps allRels (name, parent) =
     let rawConstraints = getLocalConstraints name axs
         boundConstraintsMap = groupConstraints rawConstraints
 
         -- Preserves original definition order from allProps
         resolvedProps = concatMap (resolveProperty name conceptsList boundConstraintsMap) allProps
+        resolvedRelProps = [ CompiledProperty
+                               { compPropName = relName r
+                               , compPropType = PTCustom (relRange r)
+                               , compConstraints = []
+                               , compIsInherited = False
+                               , compOriginClass = relDomain r
+                               }
+                           | r <- allRels
+                           , relDomain r == name
+                           ]
     in CompiledClass
         { compClassName = name
         , compParentClass = parent
-        , compProperties = resolvedProps
+        , compProperties = resolvedProps ++ resolvedRelProps
         }
+
+compileRelation :: [FOL] -> Relation -> CompiledRelation
+compileRelation axs rel =
+    let relAxioms = filter (matchesRelationAxiom (relName rel)) axs
+    in CompiledRelation
+        { compRelName = relName rel
+        , compRelDomain = relDomain rel
+        , compRelRange = relRange rel
+        , compRelAxioms = relAxioms
+        }
+
+matchesRelationAxiom :: Name -> FOL -> Bool
+matchesRelationAxiom rName (ForAll _ body) = matchesRelationAxiom rName body
+matchesRelationAxiom rName (Exists _ body) = matchesRelationAxiom rName body
+matchesRelationAxiom rName (Implies _ body) = matchesRelationAxiom rName body
+matchesRelationAxiom rName (Predicate p _) = p == rName
+matchesRelationAxiom rName (And p1 p2) = matchesRelationAxiom rName p1 || matchesRelationAxiom rName p2
+matchesRelationAxiom rName (Or p1 p2) = matchesRelationAxiom rName p1 || matchesRelationAxiom rName p2
+matchesRelationAxiom rName (Not p) = matchesRelationAxiom rName p
+matchesRelationAxiom _ _ = False
 
 resolveProperty :: Name -> [(Name, Maybe Name)] -> Map.Map Name [BoundConstraint] -> Property -> [CompiledProperty]
 resolveProperty name conceptsList boundConstraintsMap p
@@ -98,12 +139,12 @@ groupConstraints consts =
         ]
 
 -- | Identify whether an axiom contains complex/conditional/relational logic unmapped to simple field bounds
-isUnmappedAxiom :: [(Name, Maybe Name)] -> FOL -> Bool
-isUnmappedAxiom conceptsList ax =
+isUnmappedAxiom :: [(Name, Maybe Name)] -> [Relation] -> FOL -> Bool
+isUnmappedAxiom conceptsList rels ax =
     case ax of
         ForAll var (Implies cond body) ->
             not (isSimpleConceptMembership var conceptsList cond && isSimpleFieldPredicate body)
-        _ -> True
+        _ -> not (isKnownRelationAxiom rels ax)
   where
     knownConceptNames = Set.fromList (map fst conceptsList)
 
@@ -114,3 +155,7 @@ isUnmappedAxiom conceptsList ax =
     isSimpleFieldPredicate (Predicate _ [Var _, Constant _]) = True
     isSimpleFieldPredicate (And p1 p2) = isSimpleFieldPredicate p1 && isSimpleFieldPredicate p2
     isSimpleFieldPredicate _ = False
+
+    isKnownRelationAxiom knownRels (Predicate rName [Var _, Var _]) =
+        any (\r -> relName r == rName) knownRels
+    isKnownRelationAxiom _ _ = False

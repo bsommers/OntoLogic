@@ -95,6 +95,7 @@ test-suite ontologic-test
       ParserSpec
       PropertySpec
       PythonSpec
+      RelationSpec
       Paths_ontologic
   hs-source-dirs:
       test

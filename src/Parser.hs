@@ -32,12 +32,14 @@ parseRegistry = do
 
 data Item = IConcept Name (Maybe Name)
           | IProperty Property
+          | IRelation Relation
           | IAxiom FOL
 
 parseItem :: Parser Item
 parseItem = parens (
         (try parseDefConcept) <|>
         (try parseDefProperty) <|>
+        (try parseDefRelation) <|>
         (IAxiom <$> parseFOL)
     )
 
@@ -57,6 +59,14 @@ parseDefProperty = do
     let rng = parsePropertyType rngStr
     return $ IProperty (Property name dom rng)
 
+parseDefRelation :: Parser Item
+parseDefRelation = do
+    _ <- symbol "def-relation"
+    name <- identifier
+    dom <- identifier
+    rng <- identifier
+    return $ IRelation (Relation name dom rng)
+
 parseFOL :: Parser FOL
 parseFOL = 
     parseForAll <|>
@@ -71,16 +81,16 @@ parseFOL =
 parseForAll :: Parser FOL
 parseForAll = do
     _ <- try (symbol "forall")
-    var <- parens identifier
+    vars <- parens (some identifier)
     body <- parens parseFOL
-    return $ ForAll var body
+    return $ foldr ForAll body vars
 
 parseExists :: Parser FOL
 parseExists = do
     _ <- try (symbol "exists")
-    var <- parens identifier
+    vars <- parens (some identifier)
     body <- parens parseFOL
-    return $ Exists var body
+    return $ foldr Exists body vars
 
 parseImplies :: Parser FOL
 parseImplies = do
@@ -135,9 +145,10 @@ stringLiteral :: Parser String
 stringLiteral = char '"' >> manyTill L.charLiteral (char '"')
 
 emptyRegistry :: Registry
-emptyRegistry = Registry [] [] []
+emptyRegistry = Registry [] [] [] []
 
 addItem :: Item -> Registry -> Registry
 addItem (IConcept n p) r = r { concepts = (n, p) : concepts r }
-addItem (IProperty p) r = r { properties = p : properties r }
-addItem (IAxiom a) r = r { axioms = a : axioms r }
+addItem (IProperty p) r  = r { properties = p : properties r }
+addItem (IRelation rel) r = r { relations = rel : relations r }
+addItem (IAxiom a) r     = r { axioms = a : axioms r }

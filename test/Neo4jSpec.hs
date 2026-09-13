@@ -15,6 +15,7 @@ spec = do
                       [ Property "serial_number" "Asset" PTString
                       , Property "firmware_ver" "Device" PTString
                       ]
+                  , relations = []
                   }
           content = emitCypher reg
       content `shouldBe` 
@@ -38,6 +39,7 @@ spec = do
                       [ Property "temperature" "Refrigerator" PTInteger
                       , Property "safety_status" "Controller" PTBoolean
                       ]
+                  , relations = []
                   }
           content = emitCypher reg
       content `shouldBe` 
@@ -58,6 +60,7 @@ spec = do
                   { concepts = [("Asset", Nothing), ("Device", Just "Asset")]
                   , axioms = [ForAll "d" (Implies (Predicate "Device" [Var "d"]) (Predicate "gt" [Var "connections", Constant "0"]))]
                   , properties = [Property "connections" "Device" PTInteger]
+                  , relations = []
                   }
           content = emitCypher reg
       content `shouldContain` "MERGE (n:OntologyClass {name: 'Asset'})"
@@ -72,6 +75,7 @@ spec = do
                   { concepts = [("User's Device", Nothing)]
                   , axioms = [ForAll "u" (Implies (Predicate "User's Device" [Var "u"]) (Predicate "eq" [Var "mode", Constant "it's fast"]))]
                   , properties = [Property "mode" "User's Device" PTString]
+                  , relations = []
                   }
           content = emitCypher reg
       content `shouldContain` "MERGE (n:OntologyClass {name: 'User\\'s Device'})"
