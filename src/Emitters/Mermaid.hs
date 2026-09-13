@@ -20,4 +20,4 @@ emitRelation _ = ""
 
 -- Emit attributes: Class : +Type name
 emitProperty :: Property -> String
-emitProperty p = "    " ++ domain p ++ " : +" ++ rangeType p ++ " " ++ propName p ++ "\n"
+emitProperty p = "    " ++ domain p ++ " : +" ++ propertyTypeToString (rangeType p) ++ " " ++ propName p ++ "\n"

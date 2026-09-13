@@ -22,4 +22,4 @@ emitRelation _ = ""
 -- Emit attributes: Concept.propName: Type
 -- D2 allows adding fields to the block via dot notation outside
 emitPropertyReference :: Property -> String
-emitPropertyReference p = domain p ++ "." ++ propName p ++ ": " ++ rangeType p
+emitPropertyReference p = domain p ++ "." ++ propName p ++ ": " ++ propertyTypeToString (rangeType p)

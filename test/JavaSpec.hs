@@ -16,8 +16,8 @@ spec = do
                   { concepts = [("Asset", Nothing), ("Device", Just "Asset")]
                   , axioms = []
                   , properties = 
-                      [ Property "serial_number" "Asset" "String"
-                      , Property "firmware_ver" "Device" "String"
+                      [ Property "serial_number" "Asset" PTString
+                      , Property "firmware_ver" "Device" PTString
                       ]
                   }
           files = emitJava reg
@@ -31,9 +31,9 @@ spec = do
                   { concepts = [("Refrigerator", Nothing)]
                   , axioms = 
                       [ ForAll "r" (Implies (Predicate "Refrigerator" [Var "r"]) (And (Predicate "gt" [Var "temperature", Constant "0"]) (Predicate "lt" [Var "temperature", Constant "5"])))
-                      ]
+                  ]
                   , properties = 
-                      [ Property "temperature" "Refrigerator" "Integer"
+                      [ Property "temperature" "Refrigerator" PTInteger
                       ]
                   }
           files = emitJava reg
@@ -52,7 +52,7 @@ spec = do
                                           (Predicate "lte" [Var "temperature", Constant "8.8"])))))
                       ]
                   , properties = 
-                      [ Property "temperature" "Refrigerator" "Integer"
+                      [ Property "temperature" "Refrigerator" PTInteger
                       ]
                   }
           files = emitJava reg
@@ -67,8 +67,8 @@ spec = do
                       [ ForAll "d" (Implies (Predicate "Device" [Var "d"]) (Predicate "lt" [Var "serial_number", Constant "100"]))
                       ]
                   , properties = 
-                      [ Property "serial_number" "Asset" "Integer"
-                      , Property "firmware_ver" "Device" "String"
+                      [ Property "serial_number" "Asset" PTInteger
+                      , Property "firmware_ver" "Device" PTString
                       ]
                   }
           files = emitJava reg
@@ -83,7 +83,7 @@ spec = do
                   , axioms = [ForAll "f" (Implies (Predicate "Freezer" [Var "f"])
                                 (And (Predicate "gt" [Var "temperature", Constant "-20.5"])
                                      (Predicate "lte" [Var "temperature", Constant "0.0"])))]
-                  , properties = [Property "temperature" "Freezer" "Double"]
+                  , properties = [Property "temperature" "Freezer" PTDouble]
                   }
           files = emitJava reg
           (_, code) = head files
@@ -97,7 +97,7 @@ spec = do
                   , axioms = [ForAll "f" (Implies (Predicate "Freezer" [Var "f"])
                                 (And (Predicate "gte" [Var "temperature", Constant "-20.5"])
                                      (Predicate "lt" [Var "temperature", Constant "0.0"])))]
-                  , properties = [Property "temperature" "Freezer" "Float"]
+                  , properties = [Property "temperature" "Freezer" PTFloat]
                   }
           files = emitJava reg
           (_, code) = head files
@@ -109,7 +109,7 @@ spec = do
       let reg = Registry
                   { concepts = [("Sensor", Just "Device"), ("Device", Just "Asset"), ("Asset", Nothing)]
                   , axioms = [ForAll "s" (Implies (Predicate "Sensor" [Var "s"]) (Predicate "gt" [Var "reading", Constant "10"]))]
-                  , properties = [Property "reading" "Sensor" "Integer"]
+                  , properties = [Property "reading" "Sensor" PTInteger]
                   }
           files = emitJava reg
           tmpDir = "/tmp/javac_test"
@@ -128,7 +128,7 @@ spec = do
       let reg = Registry
                   { concepts = [("Asset", Nothing)]
                   , axioms = []
-                  , properties = [Property "serial_number" "Asset" "String"]
+                  , properties = [Property "serial_number" "Asset" PTString]
                   }
           files = emitJavaWithPackage "com.custom.models" reg
       case files of

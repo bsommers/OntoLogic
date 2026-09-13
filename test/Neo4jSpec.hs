@@ -12,8 +12,8 @@ spec = do
                   { concepts = [("Asset", Nothing), ("Device", Just "Asset")]
                   , axioms = []
                   , properties = 
-                      [ Property "serial_number" "Asset" "String"
-                      , Property "firmware_ver" "Device" "String"
+                      [ Property "serial_number" "Asset" PTString
+                      , Property "firmware_ver" "Device" PTString
                       ]
                   }
           content = emitCypher reg
@@ -35,8 +35,8 @@ spec = do
                       , ForAll "c" (Implies (And (Predicate "Controller" [Var "c"]) (Predicate "is_active" [])) (Predicate "eq" [Var "safety_status", Constant "False"]))
                       ]
                   , properties = 
-                      [ Property "temperature" "Refrigerator" "Integer"
-                      , Property "safety_status" "Controller" "Boolean"
+                      [ Property "temperature" "Refrigerator" PTInteger
+                      , Property "safety_status" "Controller" PTBoolean
                       ]
                   }
           content = emitCypher reg
@@ -57,7 +57,7 @@ spec = do
       let reg = Registry
                   { concepts = [("Asset", Nothing), ("Device", Just "Asset")]
                   , axioms = [ForAll "d" (Implies (Predicate "Device" [Var "d"]) (Predicate "gt" [Var "connections", Constant "0"]))]
-                  , properties = [Property "connections" "Device" "Integer"]
+                  , properties = [Property "connections" "Device" PTInteger]
                   }
           content = emitCypher reg
       content `shouldContain` "MERGE (n:OntologyClass {name: 'Asset'})"
@@ -71,7 +71,7 @@ spec = do
       let reg = Registry
                   { concepts = [("User's Device", Nothing)]
                   , axioms = [ForAll "u" (Implies (Predicate "User's Device" [Var "u"]) (Predicate "eq" [Var "mode", Constant "it's fast"]))]
-                  , properties = [Property "mode" "User's Device" "String"]
+                  , properties = [Property "mode" "User's Device" PTString]
                   }
           content = emitCypher reg
       content `shouldContain` "MERGE (n:OntologyClass {name: 'User\\'s Device'})"

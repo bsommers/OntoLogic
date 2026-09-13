@@ -9,6 +9,7 @@ import System.Directory (createDirectoryIfMissing)
 import Control.Exception (try, IOException)
 
 import OntoLogic
+import IR (compileRegistry, irUnmappedAxioms)
 import Parser
 import Linter
 import Emitters.Java (emitJavaWithPackage)
@@ -59,12 +60,14 @@ processTarget "lint" _ _ _ _ = putStrLn "✅ Logic Validated successfully."
 
 processTarget "java" out jPkg _ reg = do
     createDirectoryIfMissing True out
+    warnUnmappedAxioms "Java" reg
     let pkg = maybe "com.hivemq.generated" id jPkg
     mapM_ (\(name, content) -> writeFile (out ++ "/" ++ name ++ ".java") content) (emitJavaWithPackage pkg reg)
     putStrLn $ "Generated Java models in " ++ out
 
 processTarget "python" out _ _ reg = do
     createDirectoryIfMissing True out
+    warnUnmappedAxioms "Python" reg
     writeFile (out ++ "/models.py") (emitPython reg)
     putStrLn $ "Generated Python models in " ++ out
 
@@ -97,6 +100,16 @@ processTarget "d2" out _ doRender reg = do
         else putStrLn "Skipping render (use --render to generate SVG)."
 
 processTarget t _ _ _ _ = putStrLn ("Unknown target: " ++ t) >> exitFailure
+
+warnUnmappedAxioms :: String -> Registry -> IO ()
+warnUnmappedAxioms targetName reg = do
+    let modelIR = compileRegistry reg
+        unmapped = irUnmappedAxioms modelIR
+    if null unmapped
+        then return ()
+        else do
+            putStrLn $ "⚠️  Warning: " ++ show (length unmapped) ++ " complex / conditional axiom(s) could not be mapped to " ++ targetName ++ " field constraints:"
+            mapM_ (\ax -> putStrLn $ "   - " ++ show ax) unmapped
 
 -- Helpers for rendering
 renderMermaid :: String -> IO ()

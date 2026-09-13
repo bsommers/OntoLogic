@@ -3,8 +3,111 @@ module OntoLogic where
 
 import GHC.Generics
 import Data.Hashable
+import Text.Read (readMaybe)
 
 type Name = String
+
+-- | Strongly typed property data types
+data PropertyType
+    = PTInteger
+    | PTFloat
+    | PTDouble
+    | PTBoolean
+    | PTString
+    | PTCustom Name
+    deriving (Show, Eq, Ord, Generic)
+
+instance Hashable PropertyType
+
+parsePropertyType :: String -> PropertyType
+parsePropertyType "Integer" = PTInteger
+parsePropertyType "Float"   = PTFloat
+parsePropertyType "Double"  = PTDouble
+parsePropertyType "Boolean" = PTBoolean
+parsePropertyType "String"  = PTString
+parsePropertyType other     = PTCustom other
+
+propertyTypeToString :: PropertyType -> String
+propertyTypeToString PTInteger   = "Integer"
+propertyTypeToString PTFloat     = "Float"
+propertyTypeToString PTDouble    = "Double"
+propertyTypeToString PTBoolean   = "Boolean"
+propertyTypeToString PTString    = "String"
+propertyTypeToString (PTCustom n) = n
+
+-- | Comparison operators
+data CompOp
+    = OpEq
+    | OpNe
+    | OpGt
+    | OpGte
+    | OpLt
+    | OpLte
+    deriving (Show, Eq, Ord, Generic)
+
+instance Hashable CompOp
+
+parseCompOp :: String -> Maybe CompOp
+parseCompOp "eq"  = Just OpEq
+parseCompOp "ne"  = Just OpNe
+parseCompOp "gt"  = Just OpGt
+parseCompOp "gte" = Just OpGte
+parseCompOp "lt"  = Just OpLt
+parseCompOp "lte" = Just OpLte
+parseCompOp _     = Nothing
+
+compOpToString :: CompOp -> String
+compOpToString OpEq  = "eq"
+compOpToString OpNe  = "ne"
+compOpToString OpGt  = "gt"
+compOpToString OpGte = "gte"
+compOpToString OpLt  = "lt"
+compOpToString OpLte = "lte"
+
+-- | Strongly typed scalar values
+data Value
+    = VInt Integer
+    | VDouble Double
+    | VString String
+    | VBool Bool
+    deriving (Show, Eq, Ord, Generic)
+
+instance Hashable Value
+
+parseValue :: String -> Value
+parseValue "True"  = VBool True
+parseValue "False" = VBool False
+parseValue str =
+    case (readMaybe str :: Maybe Integer) of
+        Just n -> VInt n
+        Nothing ->
+            case (readMaybe str :: Maybe Double) of
+                Just d  -> VDouble d
+                Nothing -> VString str
+
+valueToString :: Value -> String
+valueToString (VInt n)    = show n
+valueToString (VDouble d) = show d
+valueToString (VString s) = s
+valueToString (VBool b)   = if b then "True" else "False"
+
+valueToDouble :: Value -> Maybe Double
+valueToDouble (VInt n)    = Just (fromIntegral n)
+valueToDouble (VDouble d) = Just d
+valueToDouble _           = Nothing
+
+isNumericValue :: Value -> Bool
+isNumericValue (VInt _)    = True
+isNumericValue (VDouble _) = True
+isNumericValue _           = False
+
+-- | Bound constraint for numerical and range validations
+data BoundConstraint = BoundConstraint
+    { constraintOp    :: CompOp
+    , constraintValue :: Value
+    } deriving (Show, Eq, Ord, Generic)
+
+instance Hashable BoundConstraint
 
 data FOL = Predicate Name [Term]
          | And FOL FOL
@@ -22,19 +125,15 @@ instance Hashable FOL
 instance Hashable Term
 
 data Registry = Registry 
-    { concepts   :: [(Name, Maybe Name)] -- Simplified for Parsing, normally Map
+    { concepts   :: [(Name, Maybe Name)]
     , axioms     :: [FOL]
     , properties :: [Property]
     } deriving (Show, Generic)
 
--- Helper to convert list to map if needed later
--- conceptsMap :: Registry -> Map.Map Name Name
--- conceptsMap r = Map.fromList (concepts r)
-
 data Property = Property 
     { propName  :: Name
     , domain    :: Name
-    , rangeType :: String 
+    , rangeType :: PropertyType
     } deriving (Show, Generic)
 
 getLocalConstraints :: Name -> [FOL] -> [(Name, String, String)]
@@ -65,5 +164,6 @@ getAncestors name conceptsList =
         Nothing -> []
         Just Nothing -> []
         Just (Just parent) -> parent : getAncestors parent conceptsList
+
 
 

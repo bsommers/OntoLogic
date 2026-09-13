@@ -57,7 +57,7 @@ spec = do
             let prop = head (properties reg)
             propName prop `shouldBe` "is_active"
             domain prop `shouldBe` "Machine"
-            rangeType prop `shouldBe` "Boolean"
+            rangeType prop `shouldBe` PTBoolean
 
     it "detects circular inheritance cycles" $ do
       let cyclicReg = Registry [("A", Just "B"), ("B", Just "A")] [] []
@@ -87,7 +87,7 @@ spec = do
       lintRegistry reg `shouldContain` ["Undeclared parent concept: NonExistentParent referenced by Sensor"]
 
     it "detects undeclared property domain concepts" $ do
-      let reg = Registry [("Sensor", Nothing)] [] [Property "temp" "UnknownConcept" "Integer"]
+      let reg = Registry [("Sensor", Nothing)] [] [Property "temp" "UnknownConcept" PTInteger]
       lintRegistry reg `shouldContain` ["Undeclared domain concept: UnknownConcept in property temp"]
 
     it "detects duplicate concept definitions" $ do
@@ -96,8 +96,8 @@ spec = do
 
     it "detects duplicate property definitions on the same concept" $ do
       let reg = Registry [("Asset", Nothing)] [] 
-                  [ Property "serial" "Asset" "String"
-                  , Property "serial" "Asset" "Integer"
+                  [ Property "serial" "Asset" PTString
+                  , Property "serial" "Asset" PTInteger
                   ]
       lintRegistry reg `shouldContain` ["Duplicate property definition: serial on concept Asset"]
 
@@ -106,7 +106,7 @@ spec = do
             [ ForAll "s" (Implies (Predicate "Sensor" [Var "s"]) (Predicate "gt" [Var "temp", Constant "100"]))
             , ForAll "s" (Implies (Predicate "Sensor" [Var "s"]) (Predicate "lt" [Var "temp", Constant "50"]))
             ]
-          reg = Registry [("Sensor", Nothing)] axiomsList [Property "temp" "Sensor" "Integer"]
+          reg = Registry [("Sensor", Nothing)] axiomsList [Property "temp" "Sensor" PTInteger]
       lintRegistry reg `shouldContain` ["Cross-axiom contradiction on Sensor.temp: gt 100 and lt 50"]
 
     it "allows non-contradictory separate axioms on the same concept" $ do
@@ -114,7 +114,7 @@ spec = do
             [ ForAll "s" (Implies (Predicate "Sensor" [Var "s"]) (Predicate "gt" [Var "temp", Constant "0"]))
             , ForAll "s" (Implies (Predicate "Sensor" [Var "s"]) (Predicate "lt" [Var "temp", Constant "100"]))
             ]
-          reg = Registry [("Sensor", Nothing)] axiomsList [Property "temp" "Sensor" "Integer"]
+          reg = Registry [("Sensor", Nothing)] axiomsList [Property "temp" "Sensor" PTInteger]
       lintRegistry reg `shouldBe` []
 
     it "does not falsely report cross-axiom contradictions across different concepts" $ do
@@ -123,7 +123,7 @@ spec = do
             , ForAll "a" (Implies (Predicate "Actuator" [Var "a"]) (Predicate "lt" [Var "temp", Constant "50"]))
             ]
           reg = Registry [("Sensor", Nothing), ("Actuator", Nothing)] axiomsList 
-                         [ Property "temp" "Sensor" "Integer"
-                         , Property "temp" "Actuator" "Integer"
+                         [ Property "temp" "Sensor" PTInteger
+                         , Property "temp" "Actuator" PTInteger
                          ]
       lintRegistry reg `shouldBe` []
