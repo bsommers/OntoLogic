@@ -1,8 +1,11 @@
 module PythonSpec (spec) where
 
 import Test.Hspec
+import Data.List (isInfixOf)
 import OntoLogic
 import Emitters.Python (emitPython)
+import System.Process (readProcessWithExitCode)
+import System.Exit (ExitCode(..))
 
 spec :: Spec
 spec = do
@@ -85,5 +88,86 @@ spec = do
         \    # Overridden inherited property with subclass constraints\n\
         \    serial_number: int = Field(lt=100)\n\
         \    firmware_ver: str\n\n"
+
+    it "emits classes in topological order so base classes precede subclasses" $ do
+      -- Child "Sensor" appears before parent "Device", which appears before parent "Asset"
+      let reg = Registry
+                  { concepts = [("Sensor", Just "Device"), ("Device", Just "Asset"), ("Asset", Nothing)]
+                  , axioms = []
+                  , properties = []
+                  }
+          content = emitPython reg
+          posAsset = head [i | (i, s) <- zip [(0 :: Int)..] (lines content), "class Asset" `isInfixOf` s]
+          posDevice = head [i | (i, s) <- zip [(0 :: Int)..] (lines content), "class Device" `isInfixOf` s]
+          posSensor = head [i | (i, s) <- zip [(0 :: Int)..] (lines content), "class Sensor" `isInfixOf` s]
+      posAsset < posDevice `shouldBe` True
+      posDevice < posSensor `shouldBe` True
+
+    it "generates range bounds for Float properties" $ do
+      let reg = Registry
+                  { concepts = [("Freezer", Nothing)]
+                  , axioms = [ForAll "f" (Implies (Predicate "Freezer" [Var "f"])
+                                (And (Predicate "gte" [Var "temperature", Constant "-20.5"])
+                                     (Predicate "lt" [Var "temperature", Constant "0.0"])))]
+                  , properties = [Property "temperature" "Freezer" "Float"]
+                  }
+          code = emitPython reg
+      code `shouldContain` "temperature: float = Field(ge=-20.5, lt=0.0)"
+ 
+    it "generates range bounds for Double properties" $ do
+      let reg = Registry
+                  { concepts = [("Freezer", Nothing)]
+                  , axioms = [ForAll "f" (Implies (Predicate "Freezer" [Var "f"])
+                                (And (Predicate "gt" [Var "temperature", Constant "-20.5"])
+                                     (Predicate "lte" [Var "temperature", Constant "0.0"])))]
+                  , properties = [Property "temperature" "Freezer" "Double"]
+                  }
+          code = emitPython reg
+      code `shouldContain` "temperature: float = Field(gt=-20.5, le=0.0)"
+
+    it "emitted Python code passes python3 ast.parse syntax check" $ do
+      let reg = Registry
+                  { concepts = [("Sensor", Just "Device"), ("Device", Just "Asset"), ("Asset", Nothing)]
+                  , axioms = [ForAll "s" (Implies (Predicate "Sensor" [Var "s"]) (Predicate "gt" [Var "temp", Constant "25.0"]))]
+                  , properties = [Property "temp" "Sensor" "Float"]
+                  }
+          code = emitPython reg
+      (exitCode, _, stderr) <- readProcessWithExitCode "python3" ["-c", "import ast, sys; ast.parse(sys.stdin.read())"] code
+      exitCode `shouldBe` ExitSuccess
+      stderr `shouldBe` ""
+
+    it "emitted Python model enforces range constraints at runtime via Pydantic" $ do
+      let reg = Registry
+                  { concepts = [("Oven", Nothing)]
+                  , axioms = [ForAll "o" (Implies (Predicate "Oven" [Var "o"]) 
+                                (And (Predicate "gt" [Var "temperature", Constant "100"])
+                                     (Predicate "lt" [Var "temperature", Constant "250"])))]
+                  , properties = [Property "temperature" "Oven" "Integer"]
+                  }
+          code = emitPython reg
+          script = 
+            code ++ "\n" ++
+            "import sys\n" ++
+            "from pydantic import ValidationError\n" ++
+            "# Valid should succeed\n" ++
+            "o1 = Oven(temperature=150)\n" ++
+            "assert o1.temperature == 150\n" ++
+            "# Invalid (< 100) should raise ValidationError\n" ++
+            "try:\n" ++
+            "    Oven(temperature=50)\n" ++
+            "    sys.exit(1)\n" ++
+            "except ValidationError:\n" ++
+            "    pass\n" ++
+            "# Invalid (> 250) should raise ValidationError\n" ++
+            "try:\n" ++
+            "    Oven(temperature=300)\n" ++
+            "    sys.exit(1)\n" ++
+            "except ValidationError:\n" ++
+            "    pass\n"
+      (exitCode, _, stderr) <- readProcessWithExitCode "python3" ["-c", script] ""
+      exitCode `shouldBe` ExitSuccess
+      stderr `shouldBe` ""
+
+
 
 

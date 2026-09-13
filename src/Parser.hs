@@ -5,7 +5,6 @@ import Text.Megaparsec
 import Text.Megaparsec.Char
 import qualified Text.Megaparsec.Char.Lexer as L
 import Data.Text (Text)
-import qualified Data.Text as T
 import Data.Void
 import OntoLogic
 
@@ -53,9 +52,9 @@ parseDefProperty :: Parser Item
 parseDefProperty = do
     _ <- symbol "def-property"
     name <- identifier
-    domain <- identifier
-    range <- identifier
-    return $ IProperty (Property name domain range)
+    dom <- identifier
+    rng <- identifier
+    return $ IProperty (Property name dom rng)
 
 parseFOL :: Parser FOL
 parseFOL = 
@@ -124,8 +123,8 @@ parsePredicate = do
 
 parseTerm :: Parser Term
 parseTerm = (Constant <$> try stringLiteral) 
-        <|> (try (Constant . show <$> L.float))   -- Parse float (must have . or exp)
-        <|> (try (Constant . show <$> L.decimal)) -- Parse integer
+        <|> (try (Constant . show <$> (L.signed sc L.float :: Parser Double)))
+        <|> (try (Constant . show <$> (L.signed sc L.decimal :: Parser Integer)))
         <|> (Var <$> identifier)
 
 identifier :: Parser String

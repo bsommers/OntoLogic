@@ -12,6 +12,8 @@
 
 ; --- Digital Trust & Security Domain ---
 
+(def-concept SoftwareComponent)
+
 ; Security Artifacts (Information)
 (def-concept SecurityArtifact InformationContentEntity)
 (def-concept DigitalCertificate SecurityArtifact)

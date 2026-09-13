@@ -2,7 +2,11 @@ module JavaSpec (spec) where
 
 import Test.Hspec
 import OntoLogic
-import Emitters.Java (emitJava)
+import Emitters.Java (emitJava, emitJavaWithPackage)
+import System.Process (readProcessWithExitCode)
+import System.Exit (ExitCode(..))
+import System.Directory (createDirectoryIfMissing, removeDirectoryRecursive)
+import System.FilePath ((</>))
 
 spec :: Spec
 spec = do
@@ -72,6 +76,65 @@ spec = do
         [ ("Asset", "package com.hivemq.generated;\nimport jakarta.validation.constraints.*;\n\npublic class Asset {\n    private Integer serial_number;\n\n    @NotNull\n    public Integer getSerial_number() {\n        return this.serial_number;\n    }\n\n    public void setSerial_number(Integer val) {\n        this.serial_number = val;\n    }\n\n}\n")
         , ("Device", "package com.hivemq.generated;\nimport jakarta.validation.constraints.*;\n\npublic class Device extends Asset {\n    // Overridden inherited property with subclass constraints\n    @Override\n    @NotNull\n    @Max(99)\n    public Integer getSerial_number() {\n        return super.getSerial_number();\n    }\n\n    private String firmware_ver;\n\n    @NotNull\n    public String getFirmware_ver() {\n        return this.firmware_ver;\n    }\n\n    public void setFirmware_ver(String val) {\n        this.firmware_ver = val;\n    }\n\n}\n")
         ]
+
+    it "generates @DecimalMin and @DecimalMax for Double/Float properties" $ do
+      let reg = Registry
+                  { concepts = [("Freezer", Nothing)]
+                  , axioms = [ForAll "f" (Implies (Predicate "Freezer" [Var "f"])
+                                (And (Predicate "gt" [Var "temperature", Constant "-20.5"])
+                                     (Predicate "lte" [Var "temperature", Constant "0.0"])))]
+                  , properties = [Property "temperature" "Freezer" "Double"]
+                  }
+          files = emitJava reg
+          (_, code) = head files
+      code `shouldContain` "private Double temperature;"
+      code `shouldContain` "@DecimalMin(value = \"-20.5\", inclusive = false)"
+      code `shouldContain` "@DecimalMax(\"0.0\")"
+
+    it "generates @DecimalMin and @DecimalMax for Float properties" $ do
+      let reg = Registry
+                  { concepts = [("Freezer", Nothing)]
+                  , axioms = [ForAll "f" (Implies (Predicate "Freezer" [Var "f"])
+                                (And (Predicate "gte" [Var "temperature", Constant "-20.5"])
+                                     (Predicate "lt" [Var "temperature", Constant "0.0"])))]
+                  , properties = [Property "temperature" "Freezer" "Float"]
+                  }
+          files = emitJava reg
+          (_, code) = head files
+      code `shouldContain` "private Float temperature;"
+      code `shouldContain` "@DecimalMin(\"-20.5\")"
+      code `shouldContain` "@DecimalMax(value = \"0.0\", inclusive = false)"
+
+    it "emitted Java classes compile successfully with javac" $ do
+      let reg = Registry
+                  { concepts = [("Sensor", Just "Device"), ("Device", Just "Asset"), ("Asset", Nothing)]
+                  , axioms = [ForAll "s" (Implies (Predicate "Sensor" [Var "s"]) (Predicate "gt" [Var "reading", Constant "10"]))]
+                  , properties = [Property "reading" "Sensor" "Integer"]
+                  }
+          files = emitJava reg
+          tmpDir = "/tmp/javac_test"
+      createDirectoryIfMissing True tmpDir
+      mapM_ (\(name, code) -> writeFile (tmpDir </> name ++ ".java") code) files
+      (_, jarOut, _) <- readProcessWithExitCode "find" ["/home/bill/.gradle/caches", "-name", "jakarta.validation-api-*.jar"] ""
+      let jarPath = case lines jarOut of
+                      (j:_) -> j
+                      [] -> ""
+      (exitCode, _, stderr) <- readProcessWithExitCode "javac" ["-cp", jarPath, tmpDir </> "Asset.java", tmpDir </> "Device.java", tmpDir </> "Sensor.java", "-d", tmpDir] ""
+      removeDirectoryRecursive tmpDir
+      exitCode `shouldBe` ExitSuccess
+      stderr `shouldBe` ""
+
+    it "supports custom package name via emitJavaWithPackage" $ do
+      let reg = Registry
+                  { concepts = [("Asset", Nothing)]
+                  , axioms = []
+                  , properties = [Property "serial_number" "Asset" "String"]
+                  }
+          files = emitJavaWithPackage "com.custom.models" reg
+      case files of
+        [("Asset", code)] -> code `shouldContain` "package com.custom.models;\n"
+        _ -> expectationFailure "Expected single Asset file"
+
 
 
 

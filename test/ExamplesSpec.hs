@@ -1,0 +1,58 @@
+module ExamplesSpec (spec) where
+
+import Test.Hspec
+import System.Directory (listDirectory)
+import System.FilePath ((</>), takeExtension)
+import qualified Data.Text.IO as TIO
+import Text.Megaparsec (parse, errorBundlePretty)
+import Data.List (sort)
+
+import OntoLogic
+import Parser (parseRegistry)
+import Linter (lintRegistry)
+import Emitters.Java (emitJava)
+import Emitters.Python (emitPython)
+import Emitters.Neo4j (emitCypher)
+import Emitters.Owl (emitOwl)
+import Emitters.Mermaid (emitMermaid)
+import Emitters.D2 (emitD2)
+
+spec :: Spec
+spec = do
+  describe "Examples Integration Suite" $ do
+    it "successfully parses, lints, and emits code for all domain files in examples/" $ do
+      let dir = "examples"
+      files <- listDirectory dir
+      let logicFiles = sort [ dir </> f | f <- files, takeExtension f == ".logic" ]
+      logicFiles `shouldNotBe` []
+
+      mapM_ testExampleFile logicFiles
+
+testExampleFile :: FilePath -> Expectation
+testExampleFile path = do
+  content <- TIO.readFile path
+  case parse parseRegistry path content of
+    Left err -> expectationFailure $ "Parse error in " ++ path ++ ":\n" ++ errorBundlePretty err
+    Right reg -> do
+      -- 1. Verify semantic linting passes
+      let lintErrors = lintRegistry reg
+      lintErrors `shouldBe` []
+
+      -- 2. Verify all emitters generate non-empty code without exceptions
+      let javaFiles = emitJava reg
+      length javaFiles `shouldBe` length (concepts reg)
+
+      let pyCode = emitPython reg
+      null pyCode `shouldBe` False
+
+      let cypherCode = emitCypher reg
+      null cypherCode `shouldBe` False
+
+      let owlCode = emitOwl reg
+      null owlCode `shouldBe` False
+
+      let mermaidCode = emitMermaid reg
+      null mermaidCode `shouldBe` False
+
+      let d2Code = emitD2 reg
+      null d2Code `shouldBe` False

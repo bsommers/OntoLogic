@@ -17,6 +17,10 @@ spec = do
       parse parseTerm "" "123" `shouldBe` Right (Constant "123")
       parse parseTerm "" "45.67" `shouldBe` Right (Constant "45.67")
 
+    it "parses signed negative numbers" $ do
+      parse parseTerm "" "-42" `shouldBe` Right (Constant "-42")
+      parse parseTerm "" "-15.5" `shouldBe` Right (Constant "-15.5")
+
     it "parses variables" $ do
       parse parseTerm "" "x" `shouldBe` Right (Var "x")
 
@@ -78,5 +82,48 @@ spec = do
           contradictoryReg = Registry [] [axiom] []
       lintRegistry contradictoryReg `shouldContain` ["Property contradiction on temp: gt 50 and lt 0"]
 
+    it "detects undeclared parent concepts" $ do
+      let reg = Registry [("Sensor", Just "NonExistentParent")] [] []
+      lintRegistry reg `shouldContain` ["Undeclared parent concept: NonExistentParent referenced by Sensor"]
 
+    it "detects undeclared property domain concepts" $ do
+      let reg = Registry [("Sensor", Nothing)] [] [Property "temp" "UnknownConcept" "Integer"]
+      lintRegistry reg `shouldContain` ["Undeclared domain concept: UnknownConcept in property temp"]
 
+    it "detects duplicate concept definitions" $ do
+      let reg = Registry [("Asset", Nothing), ("Asset", Nothing)] [] []
+      lintRegistry reg `shouldContain` ["Duplicate concept definition: Asset"]
+
+    it "detects duplicate property definitions on the same concept" $ do
+      let reg = Registry [("Asset", Nothing)] [] 
+                  [ Property "serial" "Asset" "String"
+                  , Property "serial" "Asset" "Integer"
+                  ]
+      lintRegistry reg `shouldContain` ["Duplicate property definition: serial on concept Asset"]
+
+    it "detects contradictions across multiple separate axioms on the same concept" $ do
+      let axiomsList =
+            [ ForAll "s" (Implies (Predicate "Sensor" [Var "s"]) (Predicate "gt" [Var "temp", Constant "100"]))
+            , ForAll "s" (Implies (Predicate "Sensor" [Var "s"]) (Predicate "lt" [Var "temp", Constant "50"]))
+            ]
+          reg = Registry [("Sensor", Nothing)] axiomsList [Property "temp" "Sensor" "Integer"]
+      lintRegistry reg `shouldContain` ["Cross-axiom contradiction on Sensor.temp: gt 100 and lt 50"]
+
+    it "allows non-contradictory separate axioms on the same concept" $ do
+      let axiomsList =
+            [ ForAll "s" (Implies (Predicate "Sensor" [Var "s"]) (Predicate "gt" [Var "temp", Constant "0"]))
+            , ForAll "s" (Implies (Predicate "Sensor" [Var "s"]) (Predicate "lt" [Var "temp", Constant "100"]))
+            ]
+          reg = Registry [("Sensor", Nothing)] axiomsList [Property "temp" "Sensor" "Integer"]
+      lintRegistry reg `shouldBe` []
+
+    it "does not falsely report cross-axiom contradictions across different concepts" $ do
+      let axiomsList =
+            [ ForAll "s" (Implies (Predicate "Sensor" [Var "s"]) (Predicate "gt" [Var "temp", Constant "100"]))
+            , ForAll "a" (Implies (Predicate "Actuator" [Var "a"]) (Predicate "lt" [Var "temp", Constant "50"]))
+            ]
+          reg = Registry [("Sensor", Nothing), ("Actuator", Nothing)] axiomsList 
+                         [ Property "temp" "Sensor" "Integer"
+                         , Property "temp" "Actuator" "Integer"
+                         ]
+      lintRegistry reg `shouldBe` []

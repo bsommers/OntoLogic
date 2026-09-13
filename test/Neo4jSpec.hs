@@ -19,9 +19,10 @@ spec = do
           content = emitCypher reg
       content `shouldBe` 
         "// Nodes and Hierarchy\n\
-        \MERGE (n:Asset {name: 'Asset'})\n\
-        \MERGE (n:Device {name: 'Device'})\n\
-        \MERGE (n)-[:SUBCLASS_OF]->(:Asset {name: 'Asset'})\n\
+        \MERGE (n:OntologyClass {name: 'Asset'})\n\
+        \MERGE (n:OntologyClass {name: 'Device'})\n\
+        \MERGE (p:OntologyClass {name: 'Asset'})\n\
+        \MERGE (n)-[:SUBCLASS_OF]->(p)\n\
         \// Constraints\n\
         \CREATE CONSTRAINT IF NOT EXISTS FOR (n:Asset) REQUIRE n.serial_number IS NOT NULL;\n\
         \CREATE CONSTRAINT IF NOT EXISTS FOR (n:Device) REQUIRE n.firmware_ver IS NOT NULL;\n"
@@ -41,13 +42,37 @@ spec = do
           content = emitCypher reg
       content `shouldBe` 
         "// Nodes and Hierarchy\n\
-        \MERGE (n:Refrigerator {name: 'Refrigerator'})\n\
-        \MERGE (n:Controller {name: 'Controller'})\n\
+        \MERGE (n:OntologyClass {name: 'Refrigerator'})\n\
+        \MERGE (n:OntologyClass {name: 'Controller'})\n\
         \// Constraints\n\
         \CREATE CONSTRAINT IF NOT EXISTS FOR (n:Refrigerator) REQUIRE n.temperature IS NOT NULL;\n\
         \CREATE CONSTRAINT IF NOT EXISTS FOR (n:Controller) REQUIRE n.safety_status IS NOT NULL;\n\
         \// Axiom Validations\n\
         \// Axiom validation: Refrigerator temperature lt 5\n\
-        \MATCH (n:Refrigerator) WHERE NOT (n.temperature < 5) RETURN id(n) AS invalid_node_id;\n\
+        \MATCH (n:Refrigerator) WHERE NOT (n.temperature < 5) RETURN elementId(n) AS invalid_node_id;\n\
         \// Axiom validation: Controller safety_status eq False\n\
-        \MATCH (n:Controller) WHERE NOT (n.safety_status = false) RETURN id(n) AS invalid_node_id;\n"
+        \MATCH (n:Controller) WHERE NOT (n.safety_status = false) RETURN elementId(n) AS invalid_node_id;\n"
+
+    it "generates OntologyClass taxonomy nodes and modern elementId audits" $ do
+      let reg = Registry
+                  { concepts = [("Asset", Nothing), ("Device", Just "Asset")]
+                  , axioms = [ForAll "d" (Implies (Predicate "Device" [Var "d"]) (Predicate "gt" [Var "connections", Constant "0"]))]
+                  , properties = [Property "connections" "Device" "Integer"]
+                  }
+          content = emitCypher reg
+      content `shouldContain` "MERGE (n:OntologyClass {name: 'Asset'})"
+      content `shouldContain` "MERGE (n:OntologyClass {name: 'Device'})"
+      content `shouldContain` "MERGE (p:OntologyClass {name: 'Asset'})"
+      content `shouldContain` "MERGE (n)-[:SUBCLASS_OF]->(p)"
+      content `shouldContain` "CREATE CONSTRAINT IF NOT EXISTS FOR (n:Device) REQUIRE n.connections IS NOT NULL;"
+      content `shouldContain` "RETURN elementId(n) AS invalid_node_id;"
+
+    it "escapes single quotes and backslashes in node names and string property values" $ do
+      let reg = Registry
+                  { concepts = [("User's Device", Nothing)]
+                  , axioms = [ForAll "u" (Implies (Predicate "User's Device" [Var "u"]) (Predicate "eq" [Var "mode", Constant "it's fast"]))]
+                  , properties = [Property "mode" "User's Device" "String"]
+                  }
+          content = emitCypher reg
+      content `shouldContain` "MERGE (n:OntologyClass {name: 'User\\'s Device'})"
+      content `shouldContain` "n.mode = 'it\\'s fast'"

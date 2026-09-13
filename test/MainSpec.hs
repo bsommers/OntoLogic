@@ -1,0 +1,60 @@
+module MainSpec (spec) where
+
+import Test.Hspec
+import System.Process (readProcessWithExitCode)
+import System.Exit (ExitCode(..))
+import System.Directory (removeDirectoryRecursive, doesFileExist, createDirectoryIfMissing)
+import System.FilePath ((</>))
+
+spec :: Spec
+spec = do
+  describe "CLI Driver (ontologic-exe)" $ do
+    it "prints help when --help flag is passed" $ do
+      (exitCode, stdout, _) <- readProcessWithExitCode "stack" ["exec", "ontologic-exe", "--", "--help"] ""
+      exitCode `shouldBe` ExitSuccess
+      stdout `shouldContain` "Usage:"
+      stdout `shouldContain` "--input"
+      stdout `shouldContain` "--target"
+
+    it "runs -t lint successfully without -o flag" $ do
+      (exitCode, stdout, _) <- readProcessWithExitCode "stack" ["exec", "ontologic-exe", "--", "-i", "logic/fleet.logic", "-t", "lint"] ""
+      exitCode `shouldBe` ExitSuccess
+      stdout `shouldContain` "Logic Validated successfully"
+
+    it "fails with exit code 1 when target requires output but -o is missing" $ do
+      (exitCode, stdout, _) <- readProcessWithExitCode "stack" ["exec", "ontologic-exe", "--", "-i", "logic/fleet.logic", "-t", "java"] ""
+      exitCode `shouldBe` ExitFailure 1
+      stdout `shouldContain` "Error: --output is required for target: java"
+
+    it "generates expected Python models in output directory" $ do
+      let outDir = "/tmp/cli_test_py"
+      createDirectoryIfMissing True outDir
+      (exitCode, stdout, _) <- readProcessWithExitCode "stack" ["exec", "ontologic-exe", "--", "-i", "logic/fleet.logic", "-t", "python", "-o", outDir] ""
+      exitCode `shouldBe` ExitSuccess
+      stdout `shouldContain` "Generated Python models"
+      exists <- doesFileExist (outDir </> "models.py")
+      exists `shouldBe` True
+      removeDirectoryRecursive outDir
+
+    it "fails with exit code 1 when target is unknown" $ do
+      (exitCode, stdout, _) <- readProcessWithExitCode "stack" ["exec", "ontologic-exe", "--", "-i", "logic/fleet.logic", "-t", "unknown_target", "-o", "/tmp"] ""
+      exitCode `shouldBe` ExitFailure 1
+      stdout `shouldContain` "Unknown target: unknown_target"
+
+    it "exits with code 1 cleanly on validation failure" $ do
+      let badFile = "/tmp/bad_model.logic"
+      writeFile badFile "(def-concept A B)\n(def-concept B A)\n"
+      (exitCode, stdout, stderr) <- readProcessWithExitCode "stack" ["exec", "ontologic-exe", "--", "-i", badFile, "-t", "lint"] ""
+      exitCode `shouldBe` ExitFailure 1
+      stdout `shouldContain` "Circular inheritance"
+      stderr `shouldNotContain` "CallStack (from HasCallStack)"
+
+    it "supports configurable Java package name via --java-package flag" $ do
+      let outDir = "/tmp/cli_test_java_pkg"
+      createDirectoryIfMissing True outDir
+      (exitCode, stdout, _) <- readProcessWithExitCode "stack" ["exec", "ontologic-exe", "--", "-i", "logic/fleet.logic", "-t", "java", "-o", outDir, "--java-package", "com.custom.pkg"] ""
+      exitCode `shouldBe` ExitSuccess
+      stdout `shouldContain` "Generated Java models"
+      code <- readFile (outDir </> "Asset.java")
+      code `shouldContain` "package com.custom.pkg;"
+      removeDirectoryRecursive outDir

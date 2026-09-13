@@ -9,8 +9,6 @@ dist-newstyle/
 build/
 !src/
 src/Main
-gradlew
-gradlew.bat
-gradle/
+models-java/src/generated/
 .worktrees/
 .superpowers/

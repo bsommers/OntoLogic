@@ -14,8 +14,14 @@ emitCypher reg =
 
 emitNode :: (Name, Maybe Name) -> String
 emitNode (name, parent) = 
-    "MERGE (n:" ++ name ++ " {name: '" ++ name ++ "'})\n" ++
-    maybe "" (\p -> "MERGE (n)-[:SUBCLASS_OF]->(:" ++ p ++ " {name: '" ++ p ++ "'})\n") parent
+    "MERGE (n:OntologyClass {name: '" ++ escapeCypherString name ++ "'})\n" ++
+    maybe "" (\p -> "MERGE (p:OntologyClass {name: '" ++ escapeCypherString p ++ "'})\nMERGE (n)-[:SUBCLASS_OF]->(p)\n") parent
+
+escapeCypherString :: String -> String
+escapeCypherString [] = []
+escapeCypherString ('\'':cs) = "\\'" ++ escapeCypherString cs
+escapeCypherString ('\\':cs) = "\\\\" ++ escapeCypherString cs
+escapeCypherString (c:cs) = c : escapeCypherString cs
 
 emitConstraint :: Property -> String
 emitConstraint p = 
@@ -31,7 +37,7 @@ emitAuditQuery reg conceptName (prop, op, val) =
     let cypherOp = mapCypherOp op
         cypherVal = formatCypherValue reg prop val
     in "// Axiom validation: " ++ conceptName ++ " " ++ prop ++ " " ++ op ++ " " ++ val ++ "\n" ++
-       "MATCH (n:" ++ conceptName ++ ") WHERE NOT (n." ++ prop ++ " " ++ cypherOp ++ " " ++ cypherVal ++ ") RETURN id(n) AS invalid_node_id;\n"
+       "MATCH (n:" ++ conceptName ++ ") WHERE NOT (n." ++ prop ++ " " ++ cypherOp ++ " " ++ cypherVal ++ ") RETURN elementId(n) AS invalid_node_id;\n"
 
 mapCypherOp :: String -> String
 mapCypherOp "gt"  = ">"
@@ -47,7 +53,7 @@ formatCypherValue reg prop val =
         Just p ->
             case rangeType p of
                 "Boolean" -> if val == "True" then "true" else if val == "False" then "false" else val
-                "String"  -> "'" ++ val ++ "'"
+                "String"  -> "'" ++ escapeCypherString val ++ "'"
                 _         -> val
         Nothing -> val
 

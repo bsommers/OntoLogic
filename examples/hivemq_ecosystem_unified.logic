@@ -73,7 +73,6 @@
 (def-concept PhysicalServer ComputeNode)
 (def-concept VirtualMachine ComputeNode)
 (def-concept Container ComputeNode)
-(def-concept Container ComputeNode)
 (def-concept KubernetesCluster Object)
 (def-concept CloudRegion Site) ; e.g. us-east-1
 

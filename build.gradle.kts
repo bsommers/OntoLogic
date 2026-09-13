@@ -15,8 +15,7 @@ tasks.register<Exec>("lintOntology") {
     
     // Calls the Haskell binary with the linter flag
     // Assuming ontologic-exe is in PATH or built via stack
-    // Target 'lint' requires output arg even if ignored
-    commandLine("stack", "exec", "ontologic-exe", "--", "--input", "${rootDir}/logic/fleet.logic", "--target", "lint", "--output", ".")
+    commandLine("stack", "exec", "ontologic-exe", "--", "--input", "${rootDir}/logic/fleet.logic", "--target", "lint")
     
     // Stop the build if the linter finds errors
     isIgnoreExitValue = false 

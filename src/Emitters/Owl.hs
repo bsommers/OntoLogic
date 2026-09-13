@@ -11,13 +11,18 @@ emitOwl reg =
     xmlFooter
 
 xmlHeader :: String
-xmlHeader = "<?xml version=\"1.0\"?>\n<rdf:RDF xmlns=\"http://www.hivemq.com/ontologies/fleet#\"\n"
+xmlHeader = "<?xml version=\"1.0\"?>\n" ++
+            "<rdf:RDF xmlns=\"http://www.hivemq.com/ontologies/fleet#\"\n" ++
+            "         xml:base=\"http://www.hivemq.com/ontologies/fleet\"\n" ++
+            "         xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"\n" ++
+            "         xmlns:rdfs=\"http://www.w3.org/2000/01/rdf-schema#\"\n" ++
+            "         xmlns:owl=\"http://www.w3.org/2002/07/owl#\">\n"
 
 ontologyHeader :: String
 ontologyHeader = "    <owl:Ontology rdf:about=\"http://www.hivemq.com/ontologies/fleet\"/>\n"
 
 xmlFooter :: String
-xmlFooter = "</rdf:RDF>"
+xmlFooter = "</rdf:RDF>\n"
 
 emitClass :: (Name, Maybe Name) -> String
 emitClass (name, Nothing) = "    <owl:Class rdf:about=\"#" ++ name ++ "\"/>\n"
