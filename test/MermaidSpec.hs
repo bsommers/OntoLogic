@@ -16,6 +16,8 @@ spec = do
                       , Property "temperature" "Device" PTInteger
                       ]
                   , relations = []
+                  , imports = []
+                  , namespaces = []
                   }
           diagram = emitMermaid reg
       diagram `shouldContain` "classDiagram\n"

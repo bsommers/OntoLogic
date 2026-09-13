@@ -16,6 +16,8 @@ spec = do
                       , Property "temperature" "Device" PTInteger
                       ]
                   , relations = []
+                  , imports = []
+                  , namespaces = []
                   }
           diagram = emitD2 reg
       diagram `shouldContain` "Asset: { shape: class }"

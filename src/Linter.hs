@@ -17,9 +17,17 @@ checkSymbolIntegrity reg =
     checkDuplicateConcepts (concepts reg) ++
     checkDuplicateProperties (properties reg) ++
     checkDuplicateRelations (relations reg) ++
+    checkDuplicateNamespaces (namespaces reg) ++
     checkUndeclaredParents (concepts reg) ++
     checkUndeclaredDomains (concepts reg) (properties reg) ++
     checkUndeclaredRelationEndpoints (concepts reg) (relations reg)
+
+checkDuplicateNamespaces :: [NamespaceDecl] -> [String]
+checkDuplicateNamespaces nsList =
+    [ "Duplicate namespace prefix declaration: " ++ p
+    | (p, count) <- countOccurrences (map nsPrefix nsList)
+    , count > 1
+    ]
 
 checkDuplicateConcepts :: [(Name, Maybe Name)] -> [String]
 checkDuplicateConcepts cList =

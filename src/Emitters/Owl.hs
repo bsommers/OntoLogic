@@ -4,20 +4,21 @@ import OntoLogic
 
 emitOwl :: Registry -> String
 emitOwl reg = 
-    xmlHeader ++
+    xmlHeader (namespaces reg) ++
     ontologyHeader ++
     concatMap emitClass (concepts reg) ++
     concatMap emitProperty (properties reg) ++
     concatMap emitRelation (relations reg) ++
     xmlFooter
 
-xmlHeader :: String
-xmlHeader = "<?xml version=\"1.0\"?>\n" ++
+xmlHeader :: [NamespaceDecl] -> String
+xmlHeader customNs = "<?xml version=\"1.0\"?>\n" ++
             "<rdf:RDF xmlns=\"http://www.hivemq.com/ontologies/fleet#\"\n" ++
             "         xml:base=\"http://www.hivemq.com/ontologies/fleet\"\n" ++
             "         xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"\n" ++
             "         xmlns:rdfs=\"http://www.w3.org/2000/01/rdf-schema#\"\n" ++
-            "         xmlns:owl=\"http://www.w3.org/2002/07/owl#\">\n"
+            "         xmlns:owl=\"http://www.w3.org/2002/07/owl#\"" ++
+            concatMap (\ns -> "\n         xmlns:" ++ nsPrefix ns ++ "=\"" ++ maybe (nsPrefix ns ++ "#") id (nsUri ns) ++ "\"") customNs ++ ">\n"
 
 ontologyHeader :: String
 ontologyHeader = "    <owl:Ontology rdf:about=\"http://www.hivemq.com/ontologies/fleet\"/>\n"

@@ -132,18 +132,35 @@ data Relation = Relation
 
 instance Hashable Relation
 
+-- | Import declaration for external .logic modules
+data ImportDecl = ImportDecl
+    { importPath :: FilePath
+    } deriving (Show, Eq, Ord, Generic)
+
+instance Hashable ImportDecl
+
+-- | Namespace declaration for module prefixing
+data NamespaceDecl = NamespaceDecl
+    { nsPrefix :: String
+    , nsUri    :: Maybe String
+    } deriving (Show, Eq, Ord, Generic)
+
+instance Hashable NamespaceDecl
+
 data Registry = Registry 
     { concepts   :: [(Name, Maybe Name)]
     , axioms     :: [FOL]
     , properties :: [Property]
     , relations  :: [Relation]
-    } deriving (Show, Generic)
+    , imports    :: [ImportDecl]
+    , namespaces :: [NamespaceDecl]
+    } deriving (Show, Eq, Generic)
 
 data Property = Property 
     { propName  :: Name
     , domain    :: Name
     , rangeType :: PropertyType
-    } deriving (Show, Generic)
+    } deriving (Show, Eq, Generic)
 
 getLocalConstraints :: Name -> [FOL] -> [(Name, String, String)]
 getLocalConstraints conceptName axiomsList = concatMap extract axiomsList

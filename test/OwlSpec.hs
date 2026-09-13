@@ -16,6 +16,8 @@ spec = do
                   , axioms = []
                   , properties = [Property "serial_number" "Asset" PTString]
                   , relations = []
+                  , imports = []
+                  , namespaces = []
                   }
           xml = emitOwl reg
       xml `shouldSatisfy` isInfixOf "xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\""
@@ -32,6 +34,8 @@ spec = do
                   , axioms = []
                   , properties = [Property "rpm" "Mixer" PTInteger]
                   , relations = []
+                  , imports = []
+                  , namespaces = []
                   }
           xml = emitOwl reg
       (exitCode, _, stderr) <- readProcessWithExitCode "python3" ["-c", "import xml.etree.ElementTree as ET, sys; ET.fromstring(sys.stdin.read())"] xml

@@ -60,7 +60,7 @@ spec = do
             rangeType prop `shouldBe` PTBoolean
 
     it "detects circular inheritance cycles" $ do
-      let cyclicReg = Registry [("A", Just "B"), ("B", Just "A")] [] [] []
+      let cyclicReg = Registry [("A", Just "B"), ("B", Just "A")] [] [] [] [] []
       lintRegistry cyclicReg `shouldContain` ["Circular inheritance: [\"A\",\"B\",\"A\"]"]
 
     it "extracts local constraints for a concept" $ do
@@ -74,31 +74,31 @@ spec = do
   describe "Linter validations" $ do
     it "detects propositional contradictions (P and Not P)" $ do
       let p = Predicate "IsActive" [Var "x"]
-          contradictoryReg = Registry [] [And p (Not p)] [] []
+          contradictoryReg = Registry [] [And p (Not p)] [] [] [] []
       lintRegistry contradictoryReg `shouldContain` ["Axiom contradiction: Predicate \"IsActive\" [Var \"x\"] and its negation both exist."]
 
     it "detects range contradictions (gt x 50 and lt x 0)" $ do
       let axiom = And (Predicate "gt" [Var "temp", Constant "50"]) (Predicate "lt" [Var "temp", Constant "0"])
-          contradictoryReg = Registry [] [axiom] [] []
+          contradictoryReg = Registry [] [axiom] [] [] [] []
       lintRegistry contradictoryReg `shouldContain` ["Property contradiction on temp: gt 50 and lt 0"]
 
     it "detects undeclared parent concepts" $ do
-      let reg = Registry [("Sensor", Just "NonExistentParent")] [] [] []
+      let reg = Registry [("Sensor", Just "NonExistentParent")] [] [] [] [] []
       lintRegistry reg `shouldContain` ["Undeclared parent concept: NonExistentParent referenced by Sensor"]
 
     it "detects undeclared property domain concepts" $ do
-      let reg = Registry [("Sensor", Nothing)] [] [Property "temp" "UnknownConcept" PTInteger] []
+      let reg = Registry [("Sensor", Nothing)] [] [Property "temp" "UnknownConcept" PTInteger] [] [] []
       lintRegistry reg `shouldContain` ["Undeclared domain concept: UnknownConcept in property temp"]
 
     it "detects duplicate concept definitions" $ do
-      let reg = Registry [("Asset", Nothing), ("Asset", Nothing)] [] [] []
+      let reg = Registry [("Asset", Nothing), ("Asset", Nothing)] [] [] [] [] []
       lintRegistry reg `shouldContain` ["Duplicate concept definition: Asset"]
 
     it "detects duplicate property definitions on the same concept" $ do
       let reg = Registry [("Asset", Nothing)] [] 
                   [ Property "serial" "Asset" PTString
                   , Property "serial" "Asset" PTInteger
-                  ] []
+                  ] [] [] []
       lintRegistry reg `shouldContain` ["Duplicate property definition: serial on concept Asset"]
 
     it "detects contradictions across multiple separate axioms on the same concept" $ do
@@ -106,7 +106,7 @@ spec = do
             [ ForAll "s" (Implies (Predicate "Sensor" [Var "s"]) (Predicate "gt" [Var "temp", Constant "100"]))
             , ForAll "s" (Implies (Predicate "Sensor" [Var "s"]) (Predicate "lt" [Var "temp", Constant "50"]))
             ]
-          reg = Registry [("Sensor", Nothing)] axiomsList [Property "temp" "Sensor" PTInteger] []
+          reg = Registry [("Sensor", Nothing)] axiomsList [Property "temp" "Sensor" PTInteger] [] [] []
       lintRegistry reg `shouldContain` ["Cross-axiom contradiction on Sensor.temp: gt 100 and lt 50"]
 
     it "allows non-contradictory separate axioms on the same concept" $ do
@@ -114,7 +114,7 @@ spec = do
             [ ForAll "s" (Implies (Predicate "Sensor" [Var "s"]) (Predicate "gt" [Var "temp", Constant "0"]))
             , ForAll "s" (Implies (Predicate "Sensor" [Var "s"]) (Predicate "lt" [Var "temp", Constant "100"]))
             ]
-          reg = Registry [("Sensor", Nothing)] axiomsList [Property "temp" "Sensor" PTInteger] []
+          reg = Registry [("Sensor", Nothing)] axiomsList [Property "temp" "Sensor" PTInteger] [] [] []
       lintRegistry reg `shouldBe` []
 
     it "does not falsely report cross-axiom contradictions across different concepts" $ do
@@ -125,5 +125,5 @@ spec = do
           reg = Registry [("Sensor", Nothing), ("Actuator", Nothing)] axiomsList 
                          [ Property "temp" "Sensor" PTInteger
                          , Property "temp" "Actuator" PTInteger
-                         ] []
+                         ] [] [] []
       lintRegistry reg `shouldBe` []
