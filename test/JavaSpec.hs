@@ -5,7 +5,7 @@ import OntoLogic
 import Emitters.Java (emitJava, emitJavaWithPackage)
 import System.Process (readProcessWithExitCode)
 import System.Exit (ExitCode(..))
-import System.Directory (createDirectoryIfMissing, removeDirectoryRecursive)
+import System.Directory (createDirectoryIfMissing, removeDirectoryRecursive, getHomeDirectory)
 import System.FilePath ((</>))
 
 spec :: Spec
@@ -122,7 +122,8 @@ spec = do
           tmpDir = "/tmp/javac_test"
       createDirectoryIfMissing True tmpDir
       mapM_ (\(name, code) -> writeFile (tmpDir </> name ++ ".java") code) files
-      (_, jarOut, _) <- readProcessWithExitCode "find" ["/home/bill/.gradle/caches", "-name", "jakarta.validation-api-*.jar"] ""
+      home <- getHomeDirectory
+      (_, jarOut, _) <- readProcessWithExitCode "find" [home </> ".gradle" </> "caches", "-name", "jakarta.validation-api-*.jar"] ""
       let jarPath = case lines jarOut of
                       (j:_) -> j
                       [] -> ""
