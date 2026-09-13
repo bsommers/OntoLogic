@@ -23,12 +23,16 @@ All formal implementation plans are preserved under `docs/superpowers/plans/`:
    *Pull Request:* [#3 on GitHub](https://github.com/bsommers/OntoLogic/pull/3)
 
 5. **[Milestone 5: Multi-Entity Relational Axioms & Graph Transpilation](file:///home/bill/src/grok/OntoLogic/docs/superpowers/plans/2026-09-13-relational-axioms-and-graph-transpilation.md)**  
-   *Scope:* Extends AST and parser to support binary relations `(def-relation ...)` and multi-variable logic, introduces `CompiledRelation` to `ModelIR`, emits rich Neo4j relationship schemas, W3C OWL `owl:ObjectProperty`, OOP association fields, and visualizer relationship arrows.
+   *Scope:* Extends AST and parser to support binary relations `(def-relation ...)` and multi-variable logic, introduces `CompiledRelation` to `ModelIR`, emits rich Neo4j relationship schemas, W3C OWL `owl:ObjectProperty`, OOP association fields, and visualizer relationship arrows.  
+   *Pull Request:* [#4 on GitHub](https://github.com/bsommers/OntoLogic/pull/4)
 
-6. **[Initial Recommendations Implementation Plan](file:///home/bill/src/grok/OntoLogic/docs/superpowers/plans/2026-07-18-implement-ontologic-recommendations.md)**  
+6. **[3-Tier Cyber, AI Governance, Threat Modeling & GRC Roadmap (Milestones 6–11)](file:///home/bill/src/grok/OntoLogic/docs/superpowers/plans/2026-09-14-3-tier-cyber-ai-governance-and-grc-roadmap.md)**  
+   *Scope:* Grounding OntoLogic in a rigorous 3-tier ontology architecture (BFO 2020 top-level, CCO & UCO middle-tier, MITRE ATT&CK/D3FEND/ATLAS, NIST AI RMF, NIST SP 800-53 OSCAL, and OCSF telemetry domain models) with multi-file modular imports `(import ...)` and compliance/guardrail transpilation.
+
+7. **[Initial Recommendations Implementation Plan](file:///home/bill/src/grok/OntoLogic/docs/superpowers/plans/2026-07-18-implement-ontologic-recommendations.md)**  
    *Scope:* Baseline implementation of early emitters and architectural recommendations.
 
-7. **[Critical Architectural Audit & Suggested Improvements](file:///home/bill/src/grok/OntoLogic/docs/SUGGESTED_IMPROVEMENTS.md)**  
+8. **[Critical Architectural Audit & Suggested Improvements](file:///home/bill/src/grok/OntoLogic/docs/SUGGESTED_IMPROVEMENTS.md)**  
    *Scope:* Deep-dive evaluation of the original codebase, analyzing intent versus implementation reality across grammar, AST, linter, emitters, and ecosystem integration.
 
 ---
