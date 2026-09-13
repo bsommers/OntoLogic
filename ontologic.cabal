@@ -29,6 +29,7 @@ library
       Emitters.Python
       IR
       Linter
+      Loader
       Main
       OntoLogic
       Parser
@@ -60,6 +61,7 @@ executable ontologic-exe
       Emitters.Python
       IR
       Linter
+      Loader
       OntoLogic
       Parser
       Paths_ontologic
@@ -86,6 +88,7 @@ test-suite ontologic-test
   other-modules:
       D2Spec
       ExamplesSpec
+      ImportSpec
       IRSpec
       JavaSpec
       MainSpec

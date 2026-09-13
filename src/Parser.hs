@@ -33,6 +33,8 @@ parseRegistry = do
 data Item = IConcept Name (Maybe Name)
           | IProperty Property
           | IRelation Relation
+          | IImport ImportDecl
+          | INamespace NamespaceDecl
           | IAxiom FOL
 
 parseItem :: Parser Item
@@ -40,8 +42,23 @@ parseItem = parens (
         (try parseDefConcept) <|>
         (try parseDefProperty) <|>
         (try parseDefRelation) <|>
+        (try parseImport) <|>
+        (try parseNamespace) <|>
         (IAxiom <$> parseFOL)
     )
+
+parseImport :: Parser Item
+parseImport = do
+    _ <- symbol "import"
+    path <- stringLiteral
+    return $ IImport (ImportDecl path)
+
+parseNamespace :: Parser Item
+parseNamespace = do
+    _ <- symbol "namespace"
+    prefix <- identifier
+    uri <- optional (try stringLiteral <|> identifier)
+    return $ INamespace (NamespaceDecl prefix uri)
 
 parseDefConcept :: Parser Item
 parseDefConcept = do
@@ -139,16 +156,18 @@ parseTerm = (Constant <$> try stringLiteral)
         <|> (Var <$> identifier)
 
 identifier :: Parser String
-identifier = lexeme ((:) <$> (letterChar <|> char '_') <*> many (alphaNumChar <|> char '_'))
+identifier = lexeme ((:) <$> (letterChar <|> char '_') <*> many (alphaNumChar <|> char '_' <|> char ':'))
 
 stringLiteral :: Parser String
-stringLiteral = char '"' >> manyTill L.charLiteral (char '"')
+stringLiteral = lexeme (char '"' >> manyTill L.charLiteral (char '"'))
 
 emptyRegistry :: Registry
-emptyRegistry = Registry [] [] [] []
+emptyRegistry = Registry [] [] [] [] [] []
 
 addItem :: Item -> Registry -> Registry
 addItem (IConcept n p) r = r { concepts = (n, p) : concepts r }
 addItem (IProperty p) r  = r { properties = p : properties r }
 addItem (IRelation rel) r = r { relations = rel : relations r }
+addItem (IImport imp) r   = r { imports = imp : imports r }
+addItem (INamespace ns) r = r { namespaces = ns : namespaces r }
 addItem (IAxiom a) r     = r { axioms = a : axioms r }

@@ -50,6 +50,8 @@ spec = do
                   , axioms = []
                   , properties = []
                   , relations = []
+                  , imports = []
+                  , namespaces = []
                   }
           modelIR = compileRegistry reg
           compiledClasses = irClasses modelIR

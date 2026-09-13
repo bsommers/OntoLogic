@@ -20,6 +20,8 @@ spec = do
                       , Property "firmware_ver" "Device" PTString
                       ]
                   , relations = []
+                  , imports = []
+                  , namespaces = []
                   }
           files = emitJava reg
       files `shouldBe` 
@@ -37,6 +39,8 @@ spec = do
                       [ Property "temperature" "Refrigerator" PTInteger
                       ]
                   , relations = []
+                  , imports = []
+                  , namespaces = []
                   }
           files = emitJava reg
       files `shouldBe` 
@@ -57,6 +61,8 @@ spec = do
                       [ Property "temperature" "Refrigerator" PTInteger
                       ]
                   , relations = []
+                  , imports = []
+                  , namespaces = []
                   }
           files = emitJava reg
       files `shouldBe` 
@@ -74,6 +80,8 @@ spec = do
                       , Property "firmware_ver" "Device" PTString
                       ]
                   , relations = []
+                  , imports = []
+                  , namespaces = []
                   }
           files = emitJava reg
       files `shouldBe` 
@@ -89,6 +97,8 @@ spec = do
                                      (Predicate "lte" [Var "temperature", Constant "0.0"])))]
                   , properties = [Property "temperature" "Freezer" PTDouble]
                   , relations = []
+                  , imports = []
+                  , namespaces = []
                   }
           files = emitJava reg
           (_, code) = head files
@@ -104,6 +114,8 @@ spec = do
                                      (Predicate "lt" [Var "temperature", Constant "0.0"])))]
                   , properties = [Property "temperature" "Freezer" PTFloat]
                   , relations = []
+                  , imports = []
+                  , namespaces = []
                   }
           files = emitJava reg
           (_, code) = head files
@@ -117,6 +129,8 @@ spec = do
                   , axioms = [ForAll "s" (Implies (Predicate "Sensor" [Var "s"]) (Predicate "gt" [Var "reading", Constant "10"]))]
                   , properties = [Property "reading" "Sensor" PTInteger]
                   , relations = []
+                  , imports = []
+                  , namespaces = []
                   }
           files = emitJava reg
           tmpDir = "/tmp/javac_test"
@@ -138,6 +152,8 @@ spec = do
                   , axioms = []
                   , properties = [Property "serial_number" "Asset" PTString]
                   , relations = []
+                  , imports = []
+                  , namespaces = []
                   }
           files = emitJavaWithPackage "com.custom.models" reg
       case files of

@@ -1,8 +1,6 @@
 module Main where
 
 import Options.Applicative
-import Text.Megaparsec (parse, errorBundlePretty)
-import qualified Data.Text.IO as TIO
 import System.Exit (exitFailure)
 import System.Process (callProcess)
 import System.Directory (createDirectoryIfMissing)
@@ -10,7 +8,7 @@ import Control.Exception (try, IOException)
 
 import OntoLogic
 import IR (compileRegistry, irUnmappedAxioms)
-import Parser
+import Loader (loadRegistryWithImports)
 import Linter
 import Emitters.Java (emitJavaWithPackage)
 import Emitters.Python (emitPython)
@@ -40,11 +38,11 @@ argsParser = info (helper <*> opts) fullDesc
 main :: IO ()
 main = do
     args <- execParser argsParser
-    content <- TIO.readFile (input args)
+    loadRes <- loadRegistryWithImports (input args)
     
-    case parse parseRegistry (input args) content of
+    case loadRes of
         Left err -> do
-            putStrLn $ errorBundlePretty err
+            putStrLn err
             exitFailure
         Right registry -> do
             let errors = lintRegistry registry
