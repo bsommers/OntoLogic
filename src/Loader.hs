@@ -8,7 +8,7 @@ module Loader
 import qualified Data.Text.IO as TIO
 import Text.Megaparsec (parse, errorBundlePretty)
 import System.FilePath ((</>), takeDirectory, isAbsolute, normalise)
-import System.Directory (doesFileExist, canonicalizePath)
+import System.Directory (doesFileExist, doesDirectoryExist, canonicalizePath)
 import qualified Data.Set as Set
 import Data.List (intercalate, nub)
 
@@ -17,7 +17,10 @@ import Parser (parseRegistry)
 
 -- | Load a .logic file and all its transitive imports relative to file's location
 loadRegistryWithImports :: FilePath -> IO (Either String Registry)
-loadRegistryWithImports rootFile = loadRegistryWithImportsFromSearchPaths [] rootFile
+loadRegistryWithImports rootFile = do
+    hasStdLib <- doesDirectoryExist "ontologic-lib"
+    let defaultPaths = if hasStdLib then [".", "ontologic-lib"] else ["."]
+    loadRegistryWithImportsFromSearchPaths defaultPaths rootFile
 
 -- | Load with additional search paths (e.g. standard library directories)
 loadRegistryWithImportsFromSearchPaths :: [FilePath] -> FilePath -> IO (Either String Registry)

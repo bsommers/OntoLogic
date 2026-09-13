@@ -10,13 +10,13 @@ emitJava = emitJavaWithPackage "com.hivemq.generated"
 emitJavaWithPackage :: String -> Registry -> [(String, String)]
 emitJavaWithPackage pkg reg =
     let modelIR = compileRegistry reg
-    in map (\cls -> (compClassName cls, emitJavaClass pkg cls)) (irClasses modelIR)
+    in map (\cls -> (sanitizeIdent (compClassName cls), emitJavaClass pkg cls)) (irClasses modelIR)
 
 emitJavaClass :: String -> CompiledClass -> String
 emitJavaClass pkg cls =
     "package " ++ pkg ++ ";\n" ++
     "import jakarta.validation.constraints.*;\n\n" ++
-    "public class " ++ compClassName cls ++ maybe "" (\p -> " extends " ++ p) (compParentClass cls) ++ " {\n" ++
+    "public class " ++ sanitizeIdent (compClassName cls) ++ maybe "" (\p -> " extends " ++ sanitizeIdent p) (compParentClass cls) ++ " {\n" ++
     concatMap (emitFieldOrGetter (compClassName cls)) (compProperties cls) ++
     "}\n"
 
@@ -29,7 +29,7 @@ emitFieldOrGetter _ p =
     let annotations = if compPropType p `elem` [PTInteger, PTFloat, PTDouble]
                       then concatMap (mapConstraintToAnnotation (compPropType p)) (compConstraints p)
                       else ""
-        pName = compPropName p
+        pName = sanitizeIdent (compPropName p)
         pType = mapJavaType (compPropType p)
     in if not (compIsInherited p)
        then "    private " ++ pType ++ " " ++ pName ++ ";\n\n" ++
@@ -70,4 +70,4 @@ mapJavaType PTFloat   = "Float"
 mapJavaType PTDouble  = "Double"
 mapJavaType PTBoolean = "boolean"
 mapJavaType PTString  = "String"
-mapJavaType (PTCustom n) = n
+mapJavaType (PTCustom n) = sanitizeIdent n

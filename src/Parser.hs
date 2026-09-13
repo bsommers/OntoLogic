@@ -44,8 +44,16 @@ parseItem = parens (
         (try parseDefRelation) <|>
         (try parseImport) <|>
         (try parseNamespace) <|>
+        (try parseDefAxiom) <|>
         (IAxiom <$> parseFOL)
     )
+
+parseDefAxiom :: Parser Item
+parseDefAxiom = do
+    _ <- symbol "def-axiom"
+    _ <- optional (try stringLiteral)
+    fol <- parens parseFOL <|> parseFOL
+    return $ IAxiom fol
 
 parseImport :: Parser Item
 parseImport = do
@@ -156,7 +164,7 @@ parseTerm = (Constant <$> try stringLiteral)
         <|> (Var <$> identifier)
 
 identifier :: Parser String
-identifier = lexeme ((:) <$> (letterChar <|> char '_') <*> many (alphaNumChar <|> char '_' <|> char ':'))
+identifier = lexeme ((:) <$> (letterChar <|> char '_') <*> many (alphaNumChar <|> char '_' <|> char ':' <|> char '-'))
 
 stringLiteral :: Parser String
 stringLiteral = lexeme (char '"' >> manyTill L.charLiteral (char '"'))
