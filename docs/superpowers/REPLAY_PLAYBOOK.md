@@ -27,16 +27,33 @@ All formal implementation plans are preserved under `docs/superpowers/plans/`:
    *Pull Request:* [#4 on GitHub](https://github.com/bsommers/OntoLogic/pull/4)
 
 6. **[Milestone 6: Modular Namespacing & Multi-File Imports](file:///home/bill/src/grok/OntoLogic/docs/superpowers/plans/2026-09-14-modular-namespacing-and-imports.md)**  
-   *Scope:* Implements `(import "path/to/file.logic")` and `(namespace "prefix")` syntax, recursive file import dependency loader with cycle detection, diamond deduplication, and qualified symbol resolution.
+   *Scope:* Implements `(import "path/to/file.logic")` and `(namespace "prefix")` syntax, recursive file import dependency loader with cycle detection, diamond deduplication, and qualified symbol resolution.  
+   *Pull Request:* [#5 on GitHub](https://github.com/bsommers/OntoLogic/pull/5)
 
-7. **[3-Tier Cyber, AI Governance, Threat Modeling & GRC Roadmap (Milestones 7–11)](file:///home/bill/src/grok/OntoLogic/docs/superpowers/plans/2026-09-14-3-tier-cyber-ai-governance-and-grc-roadmap.md)**  
-   *Scope:* Grounding OntoLogic in a rigorous 3-tier ontology architecture (BFO 2020 top-level, CCO & UCO middle-tier, MITRE ATT&CK/D3FEND/ATLAS, NIST AI RMF, NIST SP 800-53 OSCAL, and OCSF telemetry domain models) with compliance and guardrail transpilation.
+7. **[Milestone 7: 3-Tier Foundation: BFO 2020, CCO & UCO Standard Library](file:///home/bill/src/grok/OntoLogic/docs/superpowers/plans/2026-09-14-3-tier-cyber-ai-governance-and-grc-roadmap.md)**  
+   *Scope:* Establishes standard library foundation in `ontologic-lib/` with Basic Formal Ontology (BFO 2020), Common Core Ontologies (CCO Core), and Unified Cybersecurity Ontology (UCO Observables). Adds identifier sanitization (`sanitizeIdent`) across Java and Python emitters for colon and hyphen namespaces.  
+   *Pull Request:* [#6 on GitHub](https://github.com/bsommers/OntoLogic/pull/6)
 
-8. **[Initial Recommendations Implementation Plan](file:///home/bill/src/grok/OntoLogic/docs/superpowers/plans/2026-07-18-implement-ontologic-recommendations.md)**  
-   *Scope:* Baseline implementation of early emitters and architectural recommendations.
+8. **[Milestone 8: Cyber Threat Intelligence & MITRE Integration](file:///home/bill/src/grok/OntoLogic/docs/superpowers/plans/2026-09-14-3-tier-cyber-ai-governance-and-grc-roadmap.md)**  
+   *Scope:* Formalizes STIX 2.1 / CVE / CWE vulnerability models (`stix_cve.logic`), MITRE ATT&CK Enterprise matrix (`mitre_attack.logic`), and MITRE D3FEND defensive countermeasures (`mitre_d3fend.logic`) with graph transpilation and CVSS / EPSS range constraints.  
+   *Pull Request:* [#7 on GitHub](https://github.com/bsommers/OntoLogic/pull/7)
 
-9. **[Critical Architectural Audit & Suggested Improvements](file:///home/bill/src/grok/OntoLogic/docs/SUGGESTED_IMPROVEMENTS.md)**  
-   *Scope:* Deep-dive evaluation of the original codebase, analyzing intent versus implementation reality across grammar, AST, linter, emitters, and ecosystem integration.
+9. **[Milestone 9: AI Governance, Safety & Adversarial Threat Modeling](file:///home/bill/src/grok/OntoLogic/docs/superpowers/plans/2026-09-14-3-tier-cyber-ai-governance-and-grc-roadmap.md)**  
+   *Scope:* Implements MITRE ATLAS AI attack vectors (`mitre_atlas.logic`), NIST AI RMF 1.0 governance framework (`nist_ai_rmf.logic`), and ISO/IEC 42001 & EU AI Act compliance ontologies (`iso_42001_eu_ai_act.logic`) with quantitative risk and autonomy level constraints.  
+   *Pull Request:* [#8 on GitHub](https://github.com/bsommers/OntoLogic/pull/8)
+
+10. **[Milestone 10: Cyber GRC & Automated Compliance-as-Code](file:///home/bill/src/grok/OntoLogic/docs/superpowers/plans/2026-09-14-3-tier-cyber-ai-governance-and-grc-roadmap.md)**  
+    *Scope:* Encodes NIST CSF 2.0 (`nist_csf.logic`) and NIST SP 800-53 Rev 5 / OSCAL Baselines (`nist_sp800_53.logic`) with control hierarchy, implementation status, satisfaction relationships, and graph compliance checking.  
+    *Pull Request:* [#9 on GitHub](https://github.com/bsommers/OntoLogic/pull/9)
+
+11. **[Milestone 11: Real-Time Security Telemetry & Monitoring (OCSF & SIGMA)](file:///home/bill/src/grok/OntoLogic/docs/superpowers/plans/2026-09-14-3-tier-cyber-ai-governance-and-grc-roadmap.md)**  
+    *Scope:* Encodes OCSF v1.1.0 security telemetry taxonomy (`ocsf_schema.logic`) and SIGMA detection rules with SIEM semantics (`sigma_rules.logic`), enabling full-stack real-time event validation, attack technique correlation, and defensive telemetry graphing.
+
+12. **[Initial Recommendations Implementation Plan](file:///home/bill/src/grok/OntoLogic/docs/superpowers/plans/2026-07-18-implement-ontologic-recommendations.md)**  
+    *Scope:* Baseline implementation of early emitters and architectural recommendations.
+
+13. **[Critical Architectural Audit & Suggested Improvements](file:///home/bill/src/grok/OntoLogic/docs/SUGGESTED_IMPROVEMENTS.md)**  
+    *Scope:* Deep-dive evaluation of the original codebase, analyzing intent versus implementation reality across grammar, AST, linter, emitters, and ecosystem integration.
 
 ---
 
@@ -132,6 +149,14 @@ During the modernization and testing of OntoLogic, critical subtleties and bugs 
 - **Gotcha:** Haskell's `error "..."` throws an unhandled exception that dumps internal call stack traces to stderr on user validation failures.
 - **Solution:** Use `mapM_ putStrLn errors >> exitFailure` to return status code 1 cleanly without ugly runtime stack traces.
 
+### 14. Recursive Module Loading & Diamond Import Deduplication
+- **Gotcha:** When ontologies import shared base modules (e.g. `uco_observables.logic` and `mitre_attack.logic` both importing `cco_core.logic`), a naive loader parses and registers concepts multiple times, causing false positive duplicate concept errors.
+- **Solution:** `src/Loader.hs` maintains a `visited` set of canonical file paths with cycle detection. Standard library lookups resolve against `.` and `ontologic-lib/` automatically.
+
+### 15. Target Language Identifier Sanitization (`sanitizeIdent`)
+- **Gotcha:** Qualified ontology names with colons or hyphens (e.g. `ocsf:FileActivity`, `nist-ai:AISystem`, `attack:T1059`) produce invalid identifiers in Java class/type declarations and Python class names.
+- **Solution:** Java and Python emitters use `sanitizeIdent`, converting colons, hyphens, and periods to underscores (e.g. `ocsf_FileActivity`, `nist_ai_AISystem`).
+
 ---
 
 ## 🛠️ Step-by-Step Replay Runbook
@@ -173,6 +198,11 @@ stack test
 for f in examples/*.logic; do
   stack exec ontologic-exe -- -i "$f" -t lint
 done
+
+# Verify standard library models
+for f in ontologic-lib/*.logic; do
+  stack exec ontologic-exe -- -i "$f" -t lint
+done
 ```
 
 ### Step 3: Run Multi-Platform Compilation & Runtime Smoke Tests
@@ -205,19 +235,44 @@ OntoLogic/
 ├── app/
 │   └── Main.hs                 # CLI entrypoint; optparse-applicative; target routing
 ├── src/
-│   ├── OntoLogic.hs            # AST types: Concept, Property, Term, Formula, Axiom, Registry
-│   ├── Parser.hs               # Megaparsec S-expression frontend; signed numbers
+│   ├── OntoLogic.hs            # AST types: Concept, Property, Term, Formula, Axiom, Registry, Relation
+│   ├── Parser.hs               # Megaparsec S-expression frontend; relations, imports, signed numbers
+│   ├── Loader.hs               # Multi-file dependency graph loader, diamond deduplication, cycle detection
 │   ├── Linter.hs               # Static semantic analyzer: symbol integrity, cycle detection, interval contradictions
+│   ├── IR.hs                   # ModelIR compilation layer with formal ADTs (CompOp, PropertyType, Value)
 │   └── Emitters/
-│       ├── Java.hs             # Jakarta Bean Validation + Java POJO emitter
-│       ├── Python.hs           # Pydantic v2 emitter with topological class sort
-│       ├── Neo4j.hs            # Modern Cypher emitter (:OntologyClass + elementId)
-│       ├── Owl.hs              # W3C OWL XML emitter with namespace validation
+│       ├── Java.hs             # Jakarta Bean Validation + Java POJO emitter (with sanitizeIdent)
+│       ├── Python.hs           # Pydantic v2 emitter with topological class sort (with sanitizeIdent)
+│       ├── Neo4j.hs            # Modern Cypher emitter (:OntologyClass, relations + elementId)
+│       ├── Owl.hs              # W3C OWL XML emitter with namespace validation & owl:ObjectProperty
 │       ├── Mermaid.hs          # Mermaid class diagram visualizer
 │       └── D2.hs               # D2 declarative diagram visualizer
+├── ontologic-lib/              # Standard Library (Milestones 7–11)
+│   ├── bfo_2020.logic          # Top-Level: Basic Formal Ontology 2020 ISO/IEC 21838-2
+│   ├── cco_core.logic          # Middle-Tier: Common Core Ontologies
+│   ├── uco_observables.logic   # Middle-Tier: Unified Cybersecurity Ontology
+│   ├── stix_cve.logic          # CTI: STIX 2.1, CVE, CWE, CVSS/EPSS
+│   ├── mitre_attack.logic      # Adversarial: MITRE ATT&CK Enterprise Matrix (12 tactics)
+│   ├── mitre_d3fend.logic      # Defensive: MITRE D3FEND Countermeasures & Artifacts
+│   ├── mitre_atlas.logic       # AI Security: MITRE ATLAS AI Threat Matrix
+│   ├── nist_ai_rmf.logic       # AI Governance: NIST AI RMF 1.0 (Govern, Map, Measure, Manage)
+│   ├── iso_42001_eu_ai_act.logic # AI Compliance: ISO/IEC 42001 & EU AI Act Risk Tiers
+│   ├── nist_csf.logic          # Cyber GRC: NIST CSF 2.0 (Govern, Identify, Protect, Detect, Respond, Recover)
+│   ├── nist_sp800_53.logic     # Security Controls: NIST SP 800-53 Rev 5 & OSCAL Baselines
+│   ├── ocsf_schema.logic       # Telemetry: OCSF v1.1.0 Security Telemetry Taxonomy
+│   └── sigma_rules.logic       # Detection: SIGMA Detection Rules & SIEM Semantics
 ├── test/
 │   ├── Spec.hs                 # Hspec test discoverer
 │   ├── ParserSpec.hs           # Parser & Linter unit tests
+│   ├── ImportSpec.hs           # Multi-file import, diamond deduplication & cycle tests
+│   ├── IRSpec.hs               # ModelIR compilation & ADT tests
+│   ├── PropertySpec.hs         # QuickCheck property-based fuzz tests
+│   ├── RelationSpec.hs         # Binary relations & multi-target emitter tests
+│   ├── StandardLibrarySpec.hs  # BFO 2020, CCO Core, and UCO Observables tests
+│   ├── ThreatModelingSpec.hs   # STIX 2.1, MITRE ATT&CK, and D3FEND tests
+│   ├── AIGovernanceSpec.hs     # MITRE ATLAS, NIST AI RMF, and ISO 42001 / EU AI Act tests
+│   ├── ComplianceGRCSpec.hs    # NIST CSF 2.0 and NIST SP 800-53 Rev 5 tests
+│   ├── TelemetryMonitoringSpec.hs # OCSF v1.1.0 and SIGMA detection rules tests
 │   ├── JavaSpec.hs             # Java emitter tests + javac compilation smoke test
 │   ├── PythonSpec.hs           # Python emitter tests + ast.parse syntax + Pydantic validation
 │   ├── Neo4jSpec.hs            # Cypher syntax & metamodel tests
