@@ -1,10 +1,21 @@
 module Solver
     ( SolverResult(..)
     , SubsumptionResult(..)
+    , Prover(..)
+    , parseProver
+    , proverName
+    , runProver
     , runZ3
+    , runCVC5
+    , runVampire
     , checkConsistency
+    , checkConsistencyWith
     , proveSubsumption
+    , proveSubsumptionWith
     , findUnsatConcepts
+    , findUnsatConceptsWith
+    , emitSMTForConsistency
+    , emitSMTBase
     ) where
 
 import OntoLogic
@@ -13,6 +24,31 @@ import System.Process (readProcessWithExitCode)
 import System.Exit (ExitCode(..))
 import Control.Exception (try, IOException)
 import Data.List (isPrefixOf)
+import Data.Char (toLower)
+
+-- | Supported automated theorem prover backends
+data Prover
+    = Z3
+    | CVC5
+    | Vampire
+    | AutoProver
+    deriving (Show, Eq, Read)
+
+-- | Parse prover string name into a Prover type
+parseProver :: String -> Maybe Prover
+parseProver s = case map toLower s of
+    "z3"      -> Just Z3
+    "cvc5"    -> Just CVC5
+    "vampire" -> Just Vampire
+    "auto"    -> Just AutoProver
+    _         -> Nothing
+
+-- | Human-readable name for the prover
+proverName :: Prover -> String
+proverName Z3         = "Z3"
+proverName CVC5       = "CVC5"
+proverName Vampire    = "Vampire"
+proverName AutoProver = "Auto (Z3/CVC5/Vampire)"
 
 data SolverResult
     = Sat String
@@ -27,9 +63,9 @@ data SubsumptionResult
     | ProofError String
     deriving (Show, Eq)
 
--- | Run raw SMT-LIB2 code through the Z3 solver via standard input
-runZ3 :: String -> IO (Either String String)
-runZ3 smtInput = do
+-- | Run raw SMT-LIB2 code through the selected SMT solver backend
+runProver :: Prover -> String -> IO (Either String String)
+runProver Z3 smtInput = do
     result <- try (readProcessWithExitCode "z3" ["-in"] smtInput) :: IO (Either IOException (ExitCode, String, String))
     case result of
         Left ex -> return (Left $ "Failed to execute Z3 solver: " ++ show ex ++ "\nEnsure 'z3' is installed and available in PATH.")
@@ -41,11 +77,62 @@ runZ3 smtInput = do
         Right (ExitSuccess, stdout, _) ->
             return (Right stdout)
 
--- | Check consistency and satisfiability of the entire ontology registry
-checkConsistency :: Registry -> IO SolverResult
-checkConsistency reg = do
+runProver CVC5 smtInput = do
+    result <- try (readProcessWithExitCode "cvc5" ["--lang=smt2", "--produce-models", "-"] smtInput) :: IO (Either IOException (ExitCode, String, String))
+    case result of
+        Left ex -> return (Left $ "Failed to execute CVC5 solver: " ++ show ex ++ "\nEnsure 'cvc5' is installed and available in PATH.")
+        Right (ExitFailure code, stdout, stderr) ->
+            let trimmed = dropWhile (`elem` (" \t\r\n" :: String)) stdout
+            in if "unsat" `isPrefixOf` trimmed
+               then return (Right stdout)
+               else return (Left $ "CVC5 exited with error code " ++ show code ++ ": " ++ stderr)
+        Right (ExitSuccess, stdout, _) ->
+            return (Right stdout)
+
+runProver Vampire smtInput = do
+    result <- try (readProcessWithExitCode "vampire" ["--input_syntax", "smtlib2", "--mode", "smtcomp", "-"] smtInput) :: IO (Either IOException (ExitCode, String, String))
+    case result of
+        Left ex -> return (Left $ "Failed to execute Vampire solver: " ++ show ex ++ "\nEnsure 'vampire' is installed and available in PATH.")
+        Right (ExitFailure code, stdout, stderr) ->
+            let trimmed = dropWhile (`elem` (" \t\r\n" :: String)) stdout
+            in if "unsat" `isPrefixOf` trimmed
+               then return (Right stdout)
+               else return (Left $ "Vampire exited with error code " ++ show code ++ ": " ++ stderr)
+        Right (ExitSuccess, stdout, _) ->
+            return (Right stdout)
+
+runProver AutoProver smtInput = do
+    -- Try Z3 first, fallback to CVC5, then Vampire
+    z3Res <- runProver Z3 smtInput
+    case z3Res of
+        Right out -> return (Right out)
+        Left _ -> do
+            cvc5Res <- runProver CVC5 smtInput
+            case cvc5Res of
+                Right out -> return (Right out)
+                Left _ -> do
+                    vampRes <- runProver Vampire smtInput
+                    case vampRes of
+                        Right out -> return (Right out)
+                        Left _ -> return (Left "No compatible SMT solver found in PATH (tried z3, cvc5, vampire). Please install Z3 or CVC5.")
+
+-- | Run raw SMT-LIB2 code through the Z3 solver via standard input
+runZ3 :: String -> IO (Either String String)
+runZ3 = runProver Z3
+
+-- | Run raw SMT-LIB2 code through the CVC5 solver via standard input
+runCVC5 :: String -> IO (Either String String)
+runCVC5 = runProver CVC5
+
+-- | Run raw SMT-LIB2 code through the Vampire prover via standard input
+runVampire :: String -> IO (Either String String)
+runVampire = runProver Vampire
+
+-- | Check consistency and satisfiability of the entire ontology registry with specified prover
+checkConsistencyWith :: Prover -> Registry -> IO SolverResult
+checkConsistencyWith p reg = do
     let smtCode = emitSMTForConsistency reg
-    res <- runZ3 smtCode
+    res <- runProver p smtCode
     case res of
         Left err -> return (SolverError err)
         Right out ->
@@ -56,9 +143,13 @@ checkConsistency reg = do
                then return Unsat
                else return (Unknown out)
 
--- | Prove whether ConceptA is subsumed by ConceptB (A ⊑ B) under the ontology axioms
-proveSubsumption :: Registry -> String -> String -> IO SubsumptionResult
-proveSubsumption reg child parent = do
+-- | Check consistency and satisfiability using automatic prover selection
+checkConsistency :: Registry -> IO SolverResult
+checkConsistency = checkConsistencyWith AutoProver
+
+-- | Prove whether ConceptA is subsumed by ConceptB (A ⊑ B) with specified prover
+proveSubsumptionWith :: Prover -> Registry -> String -> String -> IO SubsumptionResult
+proveSubsumptionWith p reg child parent = do
     let baseSmt = emitSMTBase reg
         transitivityRules =
             "; Transitivity & Reflexivity Axioms for Subsumption Reasoning\n" ++
@@ -74,7 +165,7 @@ proveSubsumption reg child parent = do
             "(check-sat)\n" ++
             "(get-model)\n"
         fullSmt = baseSmt ++ transitivityRules ++ negatedGoal
-    res <- runZ3 fullSmt
+    res <- runProver p fullSmt
     case res of
         Left err -> return (ProofError err)
         Right out ->
@@ -85,16 +176,24 @@ proveSubsumption reg child parent = do
                then return (NotSubsumed out)
                else return (ProofError out)
 
--- | Find all unsatisfiable (logically empty/contradictory) concepts in the registry
-findUnsatConcepts :: Registry -> IO [String]
-findUnsatConcepts reg = do
+-- | Prove whether ConceptA is subsumed by ConceptB (A ⊑ B) using AutoProver
+proveSubsumption :: Registry -> String -> String -> IO SubsumptionResult
+proveSubsumption = proveSubsumptionWith AutoProver
+
+-- | Find all unsatisfiable concepts with specified prover
+findUnsatConceptsWith :: Prover -> Registry -> IO [String]
+findUnsatConceptsWith p reg = do
     let modelIR = compileRegistry reg
         classes = irClasses modelIR
-    unsatResults <- mapM checkSingleClassSatisfiability classes
+    unsatResults <- mapM (checkSingleClassSatisfiability p) classes
     return [ compClassName cls | (cls, isUnsat) <- zip classes unsatResults, isUnsat ]
 
-checkSingleClassSatisfiability :: CompiledClass -> IO Bool
-checkSingleClassSatisfiability cls = do
+-- | Find all unsatisfiable (logically empty/contradictory) concepts using AutoProver
+findUnsatConcepts :: Registry -> IO [String]
+findUnsatConcepts = findUnsatConceptsWith AutoProver
+
+checkSingleClassSatisfiability :: Prover -> CompiledClass -> IO Bool
+checkSingleClassSatisfiability p cls = do
     let cName = sanitizeIdent (compClassName cls)
         props = compProperties cls
         smtCode =
@@ -104,7 +203,7 @@ checkSingleClassSatisfiability cls = do
             "(declare-const " ++ cName ++ " Entity)\n" ++
             concatMap (emitPropertyFunction cName) props ++
             "(check-sat)\n"
-    res <- runZ3 smtCode
+    res <- runProver p smtCode
     case res of
         Right out ->
             let trimmed = dropWhile (`elem` (" \t\r\n" :: String)) out

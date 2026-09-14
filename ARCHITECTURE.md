@@ -71,16 +71,17 @@ graph TD
 - `CompiledRelation`: Normalized binary relationships across classes.
 - `irUnmappedAxioms`: Identifies complex non-ground axioms that cannot be mapped into basic property constraints and raises target-specific warnings.
 
-### 4. Live Z3 SMT Solver & Automated Proof-Checking Engine (`src/Solver.hs`)
-- **Direct SMT Execution:** Bridges the compiled AST to Z3 / CVC5 theorem provers via standard input.
+### 4. Multi-Prover SMT Solver & Automated Proof-Checking Engine (`src/Solver.hs`)
+- **Pluggable Multi-Solver Execution:** Bridges the compiled AST to automated theorem provers (**Z3**, **CVC5**, **Vampire**, or auto-discovery) via stdin streams.
 - **Consistency Verification:** Checks whole-ontology satisfiability without full compilation overhead.
 - **Taxonomic Subsumption Proofs:** Formulates negated subsumption goals $\neg (A \sqsubseteq B)$ with transitivity and reflexivity axioms, proving theorems when `unsat` and returning concrete counterexamples when `sat`.
-- **Empty Concept Detection:** Evaluates isolated concept properties to flag contradictory or unsatisfiable concepts.
+- **Empty Concept Detection:** Evaluates isolated concept properties to flag contradictory or unsatisfiable concepts across any supported prover.
 
-### 5. Language Server Protocol (LSP) Engine (`src/LSP.hs`)
+### 5. Language Server Protocol (LSP) Engine (`src/LSP.hs`) & VS Code Extension (`editors/vscode/`)
 - **JSON-RPC 2.0 Protocol:** Operates over stdio for editor integration with VS Code, Neovim, Emacs, and Helix.
 - **Incremental Document Synchronization:** Processes `textDocument/didOpen`, `didChange`, `didSave`, and publishes real-time diagnostic squiggles.
 - **IDE Features:** Provides contextual autocompletions (keywords, types, declared concepts/properties), Markdown hover tooltips, and jump-to-definition resolution.
+- **VS Code Extension Packaging:** Standalone `.vsix` extension package bundling TextMate syntax grammar (`syntaxes/ontologic.tmLanguage.json`), code snippets, LSP client lifecycle management, and command palette actions for SMT verification.
 
 ### 6. Interactive REPL Subsystem (`src/REPL.hs`)
 - Maintains an in-memory `REPLState` consisting of the active `Registry` and loaded file paths.

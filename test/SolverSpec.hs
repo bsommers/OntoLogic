@@ -5,77 +5,155 @@ import OntoLogic
 import Solver
 
 spec :: Spec
-spec = describe "Z3 SMT Solver & Automated Proof-Checking Engine" $ do
-    it "proves a valid ontology is SMT Satisfiable (SAT) and produces a model" $ do
-        let reg = Registry
-                { concepts = [("Vehicle", Nothing)]
-                , properties = [Property "speed" "Vehicle" PTInteger]
-                , axioms = [ForAll "v" (Implies (Predicate "Vehicle" [Var "v"])
-                                               (And (Predicate "gte" [Var "speed", Constant "0"])
-                                                    (Predicate "lte" [Var "speed", Constant "120"])))]
-                , relations = []
-                , namespaces = []
-                , imports = []
-                }
-        res <- checkConsistency reg
-        case res of
-            Sat model -> model `shouldContain` "Vehicle"
-            _         -> expectationFailure $ "Expected Sat but got: " ++ show res
+spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
+    describe "Prover Configuration & Parsing" $ do
+        it "parses supported prover names correctly" $ do
+            parseProver "z3" `shouldBe` Just Z3
+            parseProver "Z3" `shouldBe` Just Z3
+            parseProver "cvc5" `shouldBe` Just CVC5
+            parseProver "CVC5" `shouldBe` Just CVC5
+            parseProver "vampire" `shouldBe` Just Vampire
+            parseProver "auto" `shouldBe` Just AutoProver
+            parseProver "invalid-prover" `shouldBe` Nothing
 
-    it "detects SMT Unsatisfiability (UNSAT) when contradictory constraints are asserted" $ do
-        let reg = Registry
-                { concepts = [("Sensor", Nothing)]
-                , properties = [Property "temp" "Sensor" PTInteger]
-                , axioms = [ForAll "s" (Implies (Predicate "Sensor" [Var "s"])
-                                               (And (Predicate "gt" [Var "temp", Constant "100"])
-                                                    (Predicate "lt" [Var "temp", Constant "50"])))]
-                , relations = []
-                , namespaces = []
-                , imports = []
-                }
-        res <- checkConsistency reg
-        res `shouldBe` Unsat
+        it "formats human-readable prover names" $ do
+            proverName Z3 `shouldBe` "Z3"
+            proverName CVC5 `shouldBe` "CVC5"
+            proverName Vampire `shouldBe` "Vampire"
+            proverName AutoProver `shouldBe` "Auto (Z3/CVC5/Vampire)"
 
-    it "proves taxonomic subsumption theorem (Car ⊑ Vehicle) when Car inherits from Vehicle" $ do
-        let reg = Registry
-                { concepts = [("Vehicle", Nothing), ("Car", Just "Vehicle")]
-                , properties = [Property "speed" "Vehicle" PTInteger]
-                , axioms = []
-                , relations = []
-                , namespaces = []
-                , imports = []
-                }
-        res <- proveSubsumption reg "Car" "Vehicle"
-        res `shouldBe` Subsumed
+    describe "Z3 Solver Backend" $ do
+        it "proves a valid ontology is SMT Satisfiable (SAT) and produces a model" $ do
+            let reg = Registry
+                    { concepts = [("Vehicle", Nothing)]
+                    , properties = [Property "speed" "Vehicle" PTInteger]
+                    , axioms = [ForAll "v" (Implies (Predicate "Vehicle" [Var "v"])
+                                                   (And (Predicate "gte" [Var "speed", Constant "0"])
+                                                        (Predicate "lte" [Var "speed", Constant "120"])))]
+                    , relations = []
+                    , namespaces = []
+                    , imports = []
+                    }
+            res <- checkConsistencyWith Z3 reg
+            case res of
+                Sat model -> model `shouldContain` "Vehicle"
+                _         -> expectationFailure $ "Expected Sat but got: " ++ show res
 
-    it "disproves subsumption and returns a counterexample when concepts are unrelated" $ do
-        let reg = Registry
-                { concepts = [("Car", Nothing), ("Airplane", Nothing)]
-                , properties = []
-                , axioms = []
-                , relations = []
-                , namespaces = []
-                , imports = []
-                }
-        res <- proveSubsumption reg "Car" "Airplane"
-        case res of
-            NotSubsumed model -> model `shouldContain` "Car"
-            _                 -> expectationFailure $ "Expected NotSubsumed but got: " ++ show res
+        it "detects SMT Unsatisfiability (UNSAT) when contradictory constraints are asserted" $ do
+            let reg = Registry
+                    { concepts = [("Sensor", Nothing)]
+                    , properties = [Property "temp" "Sensor" PTInteger]
+                    , axioms = [ForAll "s" (Implies (Predicate "Sensor" [Var "s"])
+                                                   (And (Predicate "gt" [Var "temp", Constant "100"])
+                                                        (Predicate "lt" [Var "temp", Constant "50"])))]
+                    , relations = []
+                    , namespaces = []
+                    , imports = []
+                    }
+            res <- checkConsistencyWith Z3 reg
+            res `shouldBe` Unsat
 
-    it "identifies unsatisfiable / empty concepts" $ do
-        let reg = Registry
-                { concepts = [("GoodConcept", Nothing), ("BrokenConcept", Nothing)]
-                , properties = [ Property "score" "GoodConcept" PTInteger
-                               , Property "score" "BrokenConcept" PTInteger
+        it "proves taxonomic subsumption theorem (Car ⊑ Vehicle) via Z3" $ do
+            let reg = Registry
+                    { concepts = [("Vehicle", Nothing), ("Car", Just "Vehicle")]
+                    , properties = [Property "speed" "Vehicle" PTInteger]
+                    , axioms = []
+                    , relations = []
+                    , namespaces = []
+                    , imports = []
+                    }
+            res <- proveSubsumptionWith Z3 reg "Car" "Vehicle"
+            res `shouldBe` Subsumed
+
+    describe "CVC5 Solver Backend" $ do
+        it "proves a valid ontology is SMT Satisfiable (SAT) via CVC5" $ do
+            let reg = Registry
+                    { concepts = [("Device", Nothing)]
+                    , properties = [Property "voltage" "Device" PTFloat]
+                    , axioms = [ForAll "d" (Implies (Predicate "Device" [Var "d"])
+                                                   (Predicate "gte" [Var "voltage", Constant "3.3"]))]
+                    , relations = []
+                    , namespaces = []
+                    , imports = []
+                    }
+            res <- checkConsistencyWith CVC5 reg
+            case res of
+                Sat model -> model `shouldContain` "Device"
+                _         -> expectationFailure $ "Expected Sat but got: " ++ show res
+
+        it "detects SMT Unsatisfiability (UNSAT) via CVC5" $ do
+            let reg = Registry
+                    { concepts = [("Alarm", Nothing)]
+                    , properties = [Property "level" "Alarm" PTInteger]
+                    , axioms = [ForAll "a" (Implies (Predicate "Alarm" [Var "a"])
+                                                   (And (Predicate "gt" [Var "level", Constant "10"])
+                                                        (Predicate "lt" [Var "level", Constant "5"])))]
+                    , relations = []
+                    , namespaces = []
+                    , imports = []
+                    }
+            res <- checkConsistencyWith CVC5 reg
+            res `shouldBe` Unsat
+
+        it "proves taxonomic subsumption theorem (Drone ⊑ Aircraft) via CVC5" $ do
+            let reg = Registry
+                    { concepts = [("Aircraft", Nothing), ("Drone", Just "Aircraft")]
+                    , properties = []
+                    , axioms = []
+                    , relations = []
+                    , namespaces = []
+                    , imports = []
+                    }
+            res <- proveSubsumptionWith CVC5 reg "Drone" "Aircraft"
+            res `shouldBe` Subsumed
+
+        it "identifies unsatisfiable / empty concepts via CVC5" $ do
+            let reg = Registry
+                    { concepts = [("ValidNode", Nothing), ("ContradictoryNode", Nothing)]
+                    , properties = [ Property "val" "ValidNode" PTInteger
+                                   , Property "val" "ContradictoryNode" PTInteger
+                                   ]
+                    , axioms = [ ForAll "v" (Implies (Predicate "ValidNode" [Var "v"]) (Predicate "gte" [Var "val", Constant "0"]))
+                               , ForAll "c" (Implies (Predicate "ContradictoryNode" [Var "c"])
+                                                     (And (Predicate "gt" [Var "val", Constant "50"])
+                                                          (Predicate "lt" [Var "val", Constant "20"])))
                                ]
-                , axioms = [ ForAll "g" (Implies (Predicate "GoodConcept" [Var "g"]) (Predicate "gte" [Var "score", Constant "0"]))
-                           , ForAll "b" (Implies (Predicate "BrokenConcept" [Var "b"])
-                                                 (And (Predicate "gt" [Var "score", Constant "100"])
-                                                      (Predicate "lt" [Var "score", Constant "10"])))
-                           ]
-                , relations = []
-                , namespaces = []
-                , imports = []
-                }
-        unsatList <- findUnsatConcepts reg
-        unsatList `shouldBe` ["BrokenConcept"]
+                    , relations = []
+                    , namespaces = []
+                    , imports = []
+                    }
+            unsatList <- findUnsatConceptsWith CVC5 reg
+            unsatList `shouldBe` ["ContradictoryNode"]
+
+    describe "AutoProver Fallback & Subsumption General" $ do
+        it "disproves subsumption and returns a counterexample when concepts are unrelated" $ do
+            let reg = Registry
+                    { concepts = [("Car", Nothing), ("Airplane", Nothing)]
+                    , properties = []
+                    , axioms = []
+                    , relations = []
+                    , namespaces = []
+                    , imports = []
+                    }
+            res <- proveSubsumption reg "Car" "Airplane"
+            case res of
+                NotSubsumed model -> model `shouldContain` "Car"
+                _                 -> expectationFailure $ "Expected NotSubsumed but got: " ++ show res
+
+        it "identifies unsatisfiable / empty concepts using default AutoProver" $ do
+            let reg = Registry
+                    { concepts = [("GoodConcept", Nothing), ("BrokenConcept", Nothing)]
+                    , properties = [ Property "score" "GoodConcept" PTInteger
+                                   , Property "score" "BrokenConcept" PTInteger
+                                   ]
+                    , axioms = [ ForAll "g" (Implies (Predicate "GoodConcept" [Var "g"]) (Predicate "gte" [Var "score", Constant "0"]))
+                               , ForAll "b" (Implies (Predicate "BrokenConcept" [Var "b"])
+                                                     (And (Predicate "gt" [Var "score", Constant "100"])
+                                                          (Predicate "lt" [Var "score", Constant "10"])))
+                               ]
+                    , relations = []
+                    , namespaces = []
+                    , imports = []
+                    }
+            unsatList <- findUnsatConcepts reg
+            unsatList `shouldBe` ["BrokenConcept"]

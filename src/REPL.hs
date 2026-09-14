@@ -21,15 +21,25 @@ import Emitters.TypeScript (emitTypeScript)
 import Emitters.OpenApi (emitOpenApi)
 import Emitters.GraphQL (emitGraphQL)
 import Emitters.SMT (emitSMT)
-import Solver (checkConsistency, proveSubsumption, findUnsatConcepts, SolverResult(..), SubsumptionResult(..))
+import Solver
+    ( checkConsistencyWith
+    , proveSubsumptionWith
+    , findUnsatConceptsWith
+    , Prover(..)
+    , parseProver
+    , proverName
+    , SolverResult(..)
+    , SubsumptionResult(..)
+    )
 
 data REPLState = REPLState
     { replRegistry :: Registry
     , replLoadedFile :: Maybe FilePath
+    , replProver :: Prover
     } deriving (Show, Eq)
 
 initialREPLState :: REPLState
-initialREPLState = REPLState (Registry [] [] [] [] [] []) Nothing
+initialREPLState = REPLState (Registry [] [] [] [] [] []) Nothing AutoProver
 
 -- | Main interactive REPL loop
 runREPL :: IO ()
@@ -63,9 +73,10 @@ evalREPLCommand state input
             , "  :load <file.logic>    Load a .logic file and all its imports"
             , "  :show                 Display active registry concepts, properties, relations"
             , "  :lint                 Run semantic linter checks"
-            , "  :solve / :check       Run Z3 SMT solver to check consistency & satisfiability"
+            , "  :prover [name]        Show or set active SMT prover (z3, cvc5, vampire, auto)"
+            , "  :solve / :check       Run SMT solver to check consistency & satisfiability"
             , "  :prove <A> <B>        Prove whether concept A is subsumed by concept B (A ⊑ B)"
-            , "  :unsat                Detect empty/contradictory concepts using Z3"
+            , "  :unsat                Detect empty/contradictory concepts using SMT solver"
             , "  :ir                   Display compiled ModelIR representation"
             , "  :emit <target>        Emit code (python, java, rust, go, ts, openapi, graphql, smt, json, shacl)"
             , "  :clear                Reset active session registry"
@@ -73,6 +84,14 @@ evalREPLCommand state input
             , "  (def-concept ...)     Add DSL concept, property, relation, or axiom directly"
             ])
 
+    | input == ":prover" =
+        return (state, "Active SMT Prover: " ++ proverName (replProver state))
+
+    | ":prover " `isPrefixOf` input =
+        let pStr = trim (drop 8 input)
+        in case parseProver pStr of
+            Just p  -> return (state { replProver = p }, "✅ SMT Prover switched to: " ++ proverName p)
+            Nothing -> return (state, "❌ Unknown prover backend '" ++ pStr ++ "'. Valid options: z3, cvc5, vampire, auto")
 
     | input == ":show" =
         let reg = replRegistry state
@@ -82,6 +101,7 @@ evalREPLCommand state input
                 , "  Properties: " ++ show (length (properties reg)) ++ " -> " ++ show (map propName (properties reg))
                 , "  Relations:  " ++ show (length (relations reg)) ++ " -> " ++ show (map relName (relations reg))
                 , "  Axioms:     " ++ show (length (axioms reg))
+                , "  Prover:     " ++ proverName (replProver state)
                 , "  Loaded:     " ++ maybe "<none>" id (replLoadedFile state)
                 ]
         in return (state, report)
@@ -97,10 +117,10 @@ evalREPLCommand state input
         in return (state, "Compiled ModelIR:\n" ++ show ir)
 
     | input `elem` [":solve", ":check"] = do
-        res <- checkConsistency (replRegistry state)
+        res <- checkConsistencyWith (replProver state) (replRegistry state)
         case res of
-            Sat model -> return (state, "✅ SMT Satisfiable (SAT) — Consistent Model Found:\n" ++ model)
-            Unsat -> return (state, "❌ SMT Unsatisfiable (UNSAT) — Logical Contradiction Detected!")
+            Sat model -> return (state, "✅ SMT Satisfiable (SAT) via " ++ proverName (replProver state) ++ " — Consistent Model Found:\n" ++ model)
+            Unsat -> return (state, "❌ SMT Unsatisfiable (UNSAT) via " ++ proverName (replProver state) ++ " — Logical Contradiction Detected!")
             Unknown out -> return (state, "⚠️  SMT Solver Result: " ++ out)
             SolverError err -> return (state, "❌ SMT Solver Error:\n" ++ err)
 
@@ -108,21 +128,21 @@ evalREPLCommand state input
         let args = words (trim (drop 7 input))
         case args of
             [child, parent] -> do
-                res <- proveSubsumption (replRegistry state) child parent
+                res <- proveSubsumptionWith (replProver state) (replRegistry state) child parent
                 case res of
-                    Subsumed -> return (state, "✅ Theorem Proved: '" ++ child ++ "' ⊑ '" ++ parent ++ "' (Every instance of " ++ child ++ " is necessarily a " ++ parent ++ ").")
-                    NotSubsumed model -> return (state, "❌ Theorem Disproved: '" ++ child ++ "' is NOT subsumed by '" ++ parent ++ "'. Counterexample model:\n" ++ model)
+                    Subsumed -> return (state, "✅ Theorem Proved via " ++ proverName (replProver state) ++ ": '" ++ child ++ "' ⊑ '" ++ parent ++ "' (Every instance of " ++ child ++ " is necessarily a " ++ parent ++ ").")
+                    NotSubsumed model -> return (state, "❌ Theorem Disproved via " ++ proverName (replProver state) ++ ": '" ++ child ++ "' is NOT subsumed by '" ++ parent ++ "'. Counterexample model:\n" ++ model)
                     ProofError err -> return (state, "❌ Solver Error in Subsumption Proof:\n" ++ err)
             _ -> return (state, "⚠️  Usage: :prove <ConceptA> <ConceptB>")
 
     | input == ":unsat" = do
-        unsatList <- findUnsatConcepts (replRegistry state)
+        unsatList <- findUnsatConceptsWith (replProver state) (replRegistry state)
         if null unsatList
-            then return (state, "✅ All concepts are satisfiable (0 empty concepts).")
-            else return (state, "❌ Unsatisfiable / Contradictory Concepts Found:\n" ++ unlines (map ("  - " ++) unsatList))
+            then return (state, "✅ All concepts are satisfiable (0 empty concepts) via " ++ proverName (replProver state) ++ ".")
+            else return (state, "❌ Unsatisfiable / Contradictory Concepts Found via " ++ proverName (replProver state) ++ ":\n" ++ unlines (map ("  - " ++) unsatList))
 
     | input == ":clear" =
-        return (initialREPLState, "✨ Session registry cleared.")
+        return (initialREPLState { replProver = replProver state }, "✨ Session registry cleared.")
 
     | ":load " `isPrefixOf` input = do
         let path = trim (drop 6 input)
@@ -134,7 +154,7 @@ evalREPLCommand state input
                     msg = if null errs
                           then "✅ Loaded " ++ path ++ " (" ++ show (length (concepts reg)) ++ " concepts, 0 lint errors)."
                           else "⚠️ Loaded " ++ path ++ " with " ++ show (length errs) ++ " lint warnings."
-                return (REPLState reg (Just path), msg)
+                return (REPLState reg (Just path) (replProver state), msg)
 
     | ":emit " `isPrefixOf` input =
         let target = trim (drop 6 input)
