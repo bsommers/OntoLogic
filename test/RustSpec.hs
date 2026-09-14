@@ -1,0 +1,74 @@
+module RustSpec (spec) where
+
+import Test.Hspec
+import OntoLogic
+import Emitters.Rust (emitRust)
+import System.Process (readProcessWithExitCode)
+import System.Exit (ExitCode(..))
+import System.Directory (removeFile, doesFileExist)
+
+spec :: Spec
+spec = describe "Rust Emitter" $ do
+    it "generates basic Rust struct with derives and fields" $ do
+        let reg = Registry
+                { concepts = [("Vehicle", Nothing)]
+                , properties = [Property "speed" "Vehicle" PTInteger]
+                , axioms = [ForAll "v" (Implies (Predicate "Vehicle" [Var "v"])
+                                               (And (Predicate "gte" [Var "speed", Constant "0"])
+                                                    (Predicate "lte" [Var "speed", Constant "120"])))]
+                , relations = []
+                , namespaces = []
+                , imports = []
+                }
+            rustCode = emitRust reg
+        rustCode `shouldContain` "pub struct Vehicle {"
+        rustCode `shouldContain` "pub speed: i64,"
+        rustCode `shouldContain` "impl Vehicle {"
+        rustCode `shouldContain` "pub fn validate(&self) -> Result<(), Vec<String>>"
+        rustCode `shouldContain` "self.speed < 0"
+        rustCode `shouldContain` "self.speed > 120"
+
+    it "handles inheritance and validation delegation" $ do
+        let reg = Registry
+                { concepts = [("Vehicle", Nothing), ("Car", Just "Vehicle")]
+                , properties = [ Property "speed" "Vehicle" PTInteger
+                               , Property "doors" "Car" PTInteger
+                               ]
+                , axioms = [ ForAll "v" (Implies (Predicate "Vehicle" [Var "v"]) (Predicate "gte" [Var "speed", Constant "0"]))
+                           , ForAll "c" (Implies (Predicate "Car" [Var "c"]) (Predicate "gte" [Var "doors", Constant "2"]))
+                           ]
+                , relations = []
+                , namespaces = []
+                , imports = []
+                }
+            rustCode = emitRust reg
+        rustCode `shouldContain` "pub base: Vehicle,"
+        rustCode `shouldContain` "pub doors: i64,"
+        rustCode `shouldContain` "self.base.validate()"
+
+    it "emitted Rust code compiles successfully with rustc" $ do
+        let reg = Registry
+                { concepts = [("Sensor", Nothing), ("TemperatureSensor", Just "Sensor")]
+                , properties = [ Property "reading" "Sensor" PTDouble
+                               , Property "calibrationId" "TemperatureSensor" PTString
+                               ]
+                , axioms = [ForAll "s" (Implies (Predicate "Sensor" [Var "s"])
+                                               (And (Predicate "gt" [Var "reading", Constant "-50.0"])
+                                                    (Predicate "lt" [Var "reading", Constant "150.0"])))]
+                , relations = []
+                , namespaces = []
+                , imports = []
+                }
+            rustCode = emitRust reg
+            tempFile = "/tmp/ontologic_test_model.rs"
+            outFile = "/tmp/libontologic_test_model.rlib"
+        writeFile tempFile rustCode
+        (exitCode, _, stderr) <- readProcessWithExitCode "rustc" ["--crate-type=lib", tempFile, "-o", outFile] ""
+        exitCode `shouldBe` ExitSuccess
+        stderr `shouldBe` ""
+        
+        -- Cleanup
+        rExists <- doesFileExist tempFile
+        if rExists then removeFile tempFile else return ()
+        oExists <- doesFileExist outFile
+        if oExists then removeFile outFile else return ()

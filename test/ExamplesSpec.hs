@@ -18,6 +18,8 @@ import Emitters.Mermaid (emitMermaid)
 import Emitters.D2 (emitD2)
 import Emitters.JsonSchema (emitJsonSchema)
 import Emitters.Shacl (emitShacl)
+import Emitters.Rust (emitRust)
+import Emitters.Go (emitGo)
 
 spec :: Spec
 spec = do
@@ -47,6 +49,12 @@ testExampleFile path = do
       let pyCode = emitPython reg
       null pyCode `shouldBe` False
 
+      let rustCode = emitRust reg
+      null rustCode `shouldBe` False
+
+      let goCode = emitGo reg
+      null goCode `shouldBe` False
+
       let cypherCode = emitCypher reg
       null cypherCode `shouldBe` False
 
@@ -64,4 +72,5 @@ testExampleFile path = do
 
       let d2Code = emitD2 reg
       null d2Code `shouldBe` False
+
 

@@ -22,12 +22,14 @@ source-repository head
 library
   exposed-modules:
       Emitters.D2
+      Emitters.Go
       Emitters.Java
       Emitters.JsonSchema
       Emitters.Mermaid
       Emitters.Neo4j
       Emitters.Owl
       Emitters.Python
+      Emitters.Rust
       Emitters.Shacl
       IR
       Linter
@@ -56,12 +58,14 @@ executable ontologic-exe
   main-is: Main.hs
   other-modules:
       Emitters.D2
+      Emitters.Go
       Emitters.Java
       Emitters.JsonSchema
       Emitters.Mermaid
       Emitters.Neo4j
       Emitters.Owl
       Emitters.Python
+      Emitters.Rust
       Emitters.Shacl
       IR
       Linter
@@ -94,6 +98,7 @@ test-suite ontologic-test
       ComplianceGRCSpec
       D2Spec
       ExamplesSpec
+      GoSpec
       ImportSpec
       IRSpec
       JavaSpec
@@ -106,6 +111,7 @@ test-suite ontologic-test
       PropertySpec
       PythonSpec
       RelationSpec
+      RustSpec
       ShaclSpec
       StandardLibrarySpec
       TelemetryMonitoringSpec

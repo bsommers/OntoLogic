@@ -69,6 +69,26 @@ spec = do
       exists `shouldBe` True
       removeDirectoryRecursive outDir
 
+    it "generates expected Rust models in output directory" $ do
+      let outDir = "/tmp/cli_test_rust"
+      createDirectoryIfMissing True outDir
+      (exitCode, stdout, _) <- readProcessWithExitCode "stack" ["exec", "ontologic-exe", "--", "-i", "logic/fleet.logic", "-t", "rust", "-o", outDir] ""
+      exitCode `shouldBe` ExitSuccess
+      stdout `shouldContain` "Generated Rust models"
+      exists <- doesFileExist (outDir </> "models.rs")
+      exists `shouldBe` True
+      removeDirectoryRecursive outDir
+
+    it "generates expected Go models in output directory" $ do
+      let outDir = "/tmp/cli_test_go"
+      createDirectoryIfMissing True outDir
+      (exitCode, stdout, _) <- readProcessWithExitCode "stack" ["exec", "ontologic-exe", "--", "-i", "logic/fleet.logic", "-t", "go", "-o", outDir] ""
+      exitCode `shouldBe` ExitSuccess
+      stdout `shouldContain` "Generated Go models"
+      exists <- doesFileExist (outDir </> "models.go")
+      exists `shouldBe` True
+      removeDirectoryRecursive outDir
+
     it "supports configurable Java package name via --java-package flag" $ do
       let outDir = "/tmp/cli_test_java_pkg"
       createDirectoryIfMissing True outDir
