@@ -63,10 +63,13 @@ All formal implementation plans are preserved under `docs/superpowers/plans/`:
 15. **[Milestone 15: Multi-Prover SMT Solver Backend (Z3, CVC5, Vampire, Auto)](file:///home/bill/src/grok/OntoLogic/docs/superpowers/REPLAY_PLAYBOOK.md)**  
     *Scope:* Enhances `Solver.hs`, CLI (`--prover` / `-p`), and REPL (`:prover <name>`) with pluggable theorem prover backends supporting **Z3**, **CVC5**, **Vampire**, and automated multi-solver discovery with fallback. Validated against live Z3 and CVC5 binaries with 211 passing tests.
 
-16. **[Initial Recommendations Implementation Plan](file:///home/bill/src/grok/OntoLogic/docs/superpowers/plans/2026-07-18-implement-ontologic-recommendations.md)**  
+16. **[Future Capabilities & Target Emitters Master Plan](file:///home/bill/src/grok/OntoLogic/docs/superpowers/plans/2026-09-14-future-capabilities-and-target-emitters.md)**  
+    *Scope:* Detailed specifications and test plans for SPARQL 1.1 graph query emitter, Protocol Buffers v3 / gRPC contract emitter, SQL DDL relational schema generator with CHECK constraints, and WebAssembly (WASM) interactive browser studio.
+
+17. **[Initial Recommendations Implementation Plan](file:///home/bill/src/grok/OntoLogic/docs/superpowers/plans/2026-07-18-implement-ontologic-recommendations.md)**  
     *Scope:* Baseline implementation of early emitters and architectural recommendations.
 
-17. **[Critical Architectural Audit & Suggested Improvements](file:///home/bill/src/grok/OntoLogic/docs/SUGGESTED_IMPROVEMENTS.md)**  
+18. **[Critical Architectural Audit & Suggested Improvements](file:///home/bill/src/grok/OntoLogic/docs/SUGGESTED_IMPROVEMENTS.md)**  
     *Scope:* Deep-dive evaluation of the original codebase, analyzing intent versus implementation reality across grammar, AST, linter, emitters, and ecosystem integration.
 
 ---
