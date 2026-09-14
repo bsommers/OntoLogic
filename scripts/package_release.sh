@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# OntoLogic Standalone Release Packaging Script
+VERSION="1.0.0"
+DIST_DIR="dist"
+ARCH="$(uname -m)"
+OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
+PACKAGE_NAME="ontologic-v${VERSION}-${OS}-${ARCH}"
+TARGET_DIR="${DIST_DIR}/${PACKAGE_NAME}"
+
+echo "🔨 Building OntoLogic binary via Stack..."
+stack build --ghc-options="-Wall -Werror -O2"
+
+BIN_PATH="$(stack path --local-install-root)/bin/ontologic-exe"
+if [ ! -f "$BIN_PATH" ]; then
+  echo "❌ Error: Binary not found at $BIN_PATH" >&2
+  exit 1
+fi
+
+echo "📦 Preparing release bundle in ${TARGET_DIR}..."
+rm -rf "${TARGET_DIR}" "${TARGET_DIR}.tar.gz"
+mkdir -p "${TARGET_DIR}/bin" "${TARGET_DIR}/ontologic-lib" "${TARGET_DIR}/examples"
+
+cp "$BIN_PATH" "${TARGET_DIR}/bin/ontologic"
+chmod +x "${TARGET_DIR}/bin/ontologic"
+
+cp ontologic-lib/*.logic "${TARGET_DIR}/ontologic-lib/"
+cp examples/*.logic "${TARGET_DIR}/examples/"
+cp README.md LICENSE "${TARGET_DIR}/"
+
+echo "🗜️  Archiving release tarball..."
+tar -czf "${DIST_DIR}/${PACKAGE_NAME}.tar.gz" -C "${DIST_DIR}" "${PACKAGE_NAME}"
+
+echo "🔑 Generating SHA256 checksum..."
+(cd "${DIST_DIR}" && sha256sum "${PACKAGE_NAME}.tar.gz" > "${PACKAGE_NAME}.tar.gz.sha256")
+
+echo "✅ Release package successfully created: ${DIST_DIR}/${PACKAGE_NAME}.tar.gz"
