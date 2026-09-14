@@ -23,10 +23,12 @@ library
   exposed-modules:
       Emitters.D2
       Emitters.Java
+      Emitters.JsonSchema
       Emitters.Mermaid
       Emitters.Neo4j
       Emitters.Owl
       Emitters.Python
+      Emitters.Shacl
       IR
       Linter
       Loader
@@ -55,10 +57,12 @@ executable ontologic-exe
   other-modules:
       Emitters.D2
       Emitters.Java
+      Emitters.JsonSchema
       Emitters.Mermaid
       Emitters.Neo4j
       Emitters.Owl
       Emitters.Python
+      Emitters.Shacl
       IR
       Linter
       Loader
@@ -93,6 +97,7 @@ test-suite ontologic-test
       ImportSpec
       IRSpec
       JavaSpec
+      JsonSchemaSpec
       MainSpec
       MermaidSpec
       Neo4jSpec
@@ -101,6 +106,7 @@ test-suite ontologic-test
       PropertySpec
       PythonSpec
       RelationSpec
+      ShaclSpec
       StandardLibrarySpec
       TelemetryMonitoringSpec
       ThreatModelingSpec

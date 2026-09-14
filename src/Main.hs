@@ -16,6 +16,8 @@ import Emitters.Neo4j (emitCypher)
 import Emitters.Owl (emitOwl)
 import Emitters.Mermaid (emitMermaid)
 import Emitters.D2 (emitD2)
+import Emitters.JsonSchema (emitJsonSchema)
+import Emitters.Shacl (emitShacl)
 
 data Args = Args
   { input       :: String
@@ -30,7 +32,7 @@ argsParser = info (helper <*> opts) fullDesc
   where
     opts = Args
       <$> strOption (long "input" <> short 'i' <> help "Path to .logic file")
-      <*> strOption (long "target" <> short 't' <> help "Target: java, python, neo4j, owl, mermaid, d2, lint")
+      <*> strOption (long "target" <> short 't' <> help "Target: java, python, neo4j, owl, mermaid, d2, jsonschema, shacl, lint")
       <*> optional (strOption (long "output" <> short 'o' <> help "Output directory or file"))
       <*> optional (strOption (long "java-package" <> help "Java package name for generated models (default: com.hivemq.generated)"))
       <*> switch (long "render" <> help "Render output to image (requires mmdc or d2 CLI installed)")
@@ -78,6 +80,23 @@ processTarget "owl" out _ _ reg = do
     createDirectoryIfMissing True out
     writeFile (out ++ "/ontology.owl") (emitOwl reg)
     putStrLn $ "Generated OWL ontology in " ++ out
+
+processTarget "jsonschema" out _ _ reg = do
+    createDirectoryIfMissing True out
+    warnUnmappedAxioms "JSON Schema" reg
+    writeFile (out ++ "/schema.json") (emitJsonSchema reg)
+    putStrLn $ "Generated JSON Schema in " ++ out
+
+processTarget "json" out _ _ reg = do
+    createDirectoryIfMissing True out
+    warnUnmappedAxioms "JSON Schema" reg
+    writeFile (out ++ "/schema.json") (emitJsonSchema reg)
+    putStrLn $ "Generated JSON Schema in " ++ out
+
+processTarget "shacl" out _ _ reg = do
+    createDirectoryIfMissing True out
+    writeFile (out ++ "/shapes.ttl") (emitShacl reg)
+    putStrLn $ "Generated SHACL shapes in " ++ out
 
 processTarget "mermaid" out _ doRender reg = do
     createDirectoryIfMissing True out

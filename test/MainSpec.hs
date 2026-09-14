@@ -49,6 +49,26 @@ spec = do
       stdout `shouldContain` "Circular inheritance"
       stderr `shouldNotContain` "CallStack (from HasCallStack)"
 
+    it "generates expected JSON Schema in output directory" $ do
+      let outDir = "/tmp/cli_test_jsonschema"
+      createDirectoryIfMissing True outDir
+      (exitCode, stdout, _) <- readProcessWithExitCode "stack" ["exec", "ontologic-exe", "--", "-i", "logic/fleet.logic", "-t", "jsonschema", "-o", outDir] ""
+      exitCode `shouldBe` ExitSuccess
+      stdout `shouldContain` "Generated JSON Schema"
+      exists <- doesFileExist (outDir </> "schema.json")
+      exists `shouldBe` True
+      removeDirectoryRecursive outDir
+
+    it "generates expected SHACL shapes in output directory" $ do
+      let outDir = "/tmp/cli_test_shacl"
+      createDirectoryIfMissing True outDir
+      (exitCode, stdout, _) <- readProcessWithExitCode "stack" ["exec", "ontologic-exe", "--", "-i", "logic/fleet.logic", "-t", "shacl", "-o", outDir] ""
+      exitCode `shouldBe` ExitSuccess
+      stdout `shouldContain` "Generated SHACL shapes"
+      exists <- doesFileExist (outDir </> "shapes.ttl")
+      exists `shouldBe` True
+      removeDirectoryRecursive outDir
+
     it "supports configurable Java package name via --java-package flag" $ do
       let outDir = "/tmp/cli_test_java_pkg"
       createDirectoryIfMissing True outDir
@@ -58,3 +78,4 @@ spec = do
       code <- readFile (outDir </> "Asset.java")
       code `shouldContain` "package com.custom.pkg;"
       removeDirectoryRecursive outDir
+
