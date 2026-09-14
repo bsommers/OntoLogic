@@ -81,8 +81,12 @@ stack exec ontologic-exe -- --repl
 | Command | Action |
 | :--- | :--- |
 | `:load <file.logic>` | Ingest an ontology file, resolving all imports and namespaces |
-| `:show` | Print active concepts, properties, relations, and axioms |
+| `:show` | Print active concepts, properties, relations, axioms, and active prover |
 | `:lint` | Run the static semantic linter against the in-memory registry |
+| `:prover [name]` | Show or switch the active SMT prover (`z3`, `cvc5`, `vampire`, `auto`) |
+| `:solve` / `:check` | Run SMT consistency & satisfiability check |
+| `:prove <A> <B>` | Prove subsumption theorem ($A \sqsubseteq B$) |
+| `:unsat` | Identify unsatisfiable/contradictory concepts |
 | `:ir` | Display the compiled `ModelIR` AST structure |
 | `:emit <target>` | Emit code in any of the 14 supported target formats |
 | `:clear` | Reset active in-memory session |
@@ -207,38 +211,43 @@ OntoLogic includes a compile-time static analyzer (`-t lint`) that guarantees lo
 
 ---
 
-## 🔬 Live Z3 SMT Theorem Proving & Subsumption Reasoning
+## 🔬 Multi-Prover SMT Theorem Proving & Subsumption Reasoning
 
-OntoLogic integrates directly with the Z3 SMT solver to perform live formal verification on your ontology models.
+OntoLogic integrates directly with automated SMT theorem provers (**Z3**, **CVC5**, **Vampire**, or auto-discovery) to perform live formal verification on your ontology models.
 
 ### 1. Consistency & Satisfiability Checking
 ```bash
-# Check whole-ontology satisfiability
+# Check whole-ontology satisfiability with default auto-discovery
 stack exec ontologic-exe -- -i ontologic-lib/ocsf_schema.logic -t solve
+
+# Specify SMT solver backend explicitly (z3, cvc5, vampire)
+stack exec ontologic-exe -- -i ontologic-lib/ocsf_schema.logic --solve --prover z3
+stack exec ontologic-exe -- -i ontologic-lib/ocsf_schema.logic --solve -p cvc5
 ```
 
 ### 2. REPL Theorem Proving & Reasoning
 In the interactive REPL (`ontologic --repl`):
-- `:solve` / `:check`: Verify whether the current in-memory ontology is satisfiable and display the satisfying Z3 model.
+- `:prover [name]`: View active prover or switch backend (`:prover cvc5`, `:prover z3`, `:prover auto`).
+- `:solve` / `:check`: Verify whether the current in-memory ontology is satisfiable and display the satisfying model.
 - `:prove <ConceptA> <ConceptB>`: Proves whether $\text{ConceptA} \sqsubseteq \text{ConceptB}$ is a mathematically necessary consequence of the hierarchy and axioms.
 - `:unsat`: Identifies whether any concept has contradictory constraints that make it logically empty.
 
 ---
 
-## 🛠️ Language Server Protocol (LSP) Editor Integration
+## 🛠️ Language Server Protocol (LSP) & VS Code Extension
 
-OntoLogic includes a built-in Language Server Protocol engine (`ontologic-lsp` / `ontologic --lsp`) providing syntax checking, diagnostics squiggles, autocompletion, hover documentation, and jump-to-definition.
+OntoLogic provides both a Language Server Protocol engine (`ontologic-lsp` / `ontologic --lsp`) and a packaged VS Code extension (`.vsix`).
 
-### VS Code Integration
-Add to your VS Code settings or LSP client configuration:
-```json
-{
-  "ontologic.lsp.path": "/usr/local/bin/ontologic-lsp",
-  "files.associations": {
-    "*.logic": "lisp"
-  }
-}
+### Installing the VS Code Extension (.vsix)
+```bash
+# Package or use prebuilt .vsix
+./editors/vscode/scripts/build_extension.sh
+
+# Install extension into VS Code
+code --install-extension dist/ontologic-1.0.0.vsix
 ```
+
+The extension automatically manages `ontologic-lsp`, provides full TextMate syntax highlighting, code snippets, real-time diagnostics, hover types, jump-to-definition, and command palette actions (`OntoLogic: Check SMT Consistency & Satisfiability`, `OntoLogic: Check Concept Satisfiability`).
 
 ### Neovim Integration (`nvim-lspconfig`)
 ```lua

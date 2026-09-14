@@ -25,18 +25,19 @@ import Emitters.OpenApi (emitOpenApi)
 import Emitters.GraphQL (emitGraphQL)
 import Emitters.SMT (emitSMT)
 import REPL (runREPL)
-import Solver (checkConsistency, SolverResult(..))
+import Solver (checkConsistencyWith, parseProver, Prover(..), SolverResult(..))
 import LSP (runLSPServer)
 
 data Args = Args
-  { input       :: Maybe String
-  , target      :: Maybe String
-  , output      :: Maybe String
-  , javaPackage :: Maybe String
-  , render      :: Bool
-  , replMode    :: Bool
-  , lspMode     :: Bool
-  , solveMode   :: Bool
+  { input         :: Maybe String
+  , target        :: Maybe String
+  , output        :: Maybe String
+  , javaPackage   :: Maybe String
+  , proverBackend :: Maybe String
+  , render        :: Bool
+  , replMode      :: Bool
+  , lspMode       :: Bool
+  , solveMode     :: Bool
   }
 
 argsParser :: ParserInfo Args
@@ -47,10 +48,11 @@ argsParser = info (helper <*> opts) fullDesc
       <*> optional (strOption (long "target" <> short 't' <> help "Target: java, python, rust, go, ts, openapi, graphql, smt, jsonschema, shacl, mermaid, d2, lint, solve, repl, lsp"))
       <*> optional (strOption (long "output" <> short 'o' <> help "Output directory or file"))
       <*> optional (strOption (long "java-package" <> help "Java package name for generated models (default: com.hivemq.generated)"))
+      <*> optional (strOption (long "prover" <> short 'p' <> help "SMT Prover backend: z3, cvc5, vampire, auto (default: auto)"))
       <*> switch (long "render" <> help "Render output to image (requires mmdc or d2 CLI installed)")
       <*> switch (long "repl" <> help "Start interactive ontology REPL session")
       <*> switch (long "lsp" <> help "Start Language Server Protocol (LSP) stdio server")
-      <*> switch (long "solve" <> help "Run Z3 SMT solver consistency and satisfiability check")
+      <*> switch (long "solve" <> help "Run SMT solver consistency and satisfiability check")
 
 main :: IO ()
 main = do
@@ -72,15 +74,20 @@ main = do
                         if not (null errors)
                             then mapM_ putStrLn errors >> exitFailure
                             else if solveMode args || target args == Just "solve"
-                                then runSolverCheck registry
+                                then runSolverCheck (proverBackend args) registry
                                 else case (maybe "lint" id (target args), output args) of
                                     ("lint", _) -> processTarget "lint" "." (javaPackage args) (render args) registry
                                     (t, Just out) -> processTarget t out (javaPackage args) (render args) registry
                                     (t, Nothing) -> putStrLn ("Error: --output is required for target: " ++ t) >> exitFailure
 
-runSolverCheck :: Registry -> IO ()
-runSolverCheck reg = do
-    res <- checkConsistency reg
+runSolverCheck :: Maybe String -> Registry -> IO ()
+runSolverCheck maybeP reg = do
+    let prover = case maybeP of
+            Just pStr -> case parseProver pStr of
+                Just p  -> p
+                Nothing -> AutoProver
+            Nothing   -> AutoProver
+    res <- checkConsistencyWith prover reg
     case res of
         Sat _ -> putStrLn "✅ SMT Satisfiable (SAT) — Ontology is logically consistent."
         Unsat -> putStrLn "❌ SMT Unsatisfiable (UNSAT) — Logical contradiction detected!" >> exitFailure
@@ -89,7 +96,7 @@ runSolverCheck reg = do
 
 processTarget :: String -> String -> Maybe String -> Bool -> Registry -> IO ()
 processTarget "lint" _ _ _ _ = putStrLn "✅ Logic Validated successfully."
-processTarget "solve" _ _ _ reg = runSolverCheck reg
+processTarget "solve" _ _ _ reg = runSolverCheck Nothing reg
 
 
 processTarget "java" out jPkg _ reg = do

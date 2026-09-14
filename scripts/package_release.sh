@@ -31,6 +31,14 @@ if [ -f "$LSP_BIN_PATH" ]; then
   chmod +x "${TARGET_DIR}/bin/ontologic-lsp"
 fi
 
+if [ -d "editors/vscode" ]; then
+  echo "🧩 Packaging VS Code Extension (.vsix)..."
+  (cd editors/vscode && npm run compile && npx @vscode/vsce package --no-git-tag-version)
+  mkdir -p "${TARGET_DIR}/editors/vscode"
+  cp editors/vscode/ontologic-1.0.0.vsix "${TARGET_DIR}/editors/vscode/"
+  cp editors/vscode/ontologic-1.0.0.vsix "${DIST_DIR}/"
+fi
+
 cp ontologic-lib/*.logic "${TARGET_DIR}/ontologic-lib/"
 cp examples/*.logic "${TARGET_DIR}/examples/"
 cp README.md LICENSE "${TARGET_DIR}/"
@@ -42,3 +50,4 @@ echo "🔑 Generating SHA256 checksum..."
 (cd "${DIST_DIR}" && sha256sum "${PACKAGE_NAME}.tar.gz" > "${PACKAGE_NAME}.tar.gz.sha256")
 
 echo "✅ Release package successfully created: ${DIST_DIR}/${PACKAGE_NAME}.tar.gz"
+

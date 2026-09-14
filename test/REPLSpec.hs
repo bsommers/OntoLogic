@@ -3,6 +3,7 @@ module REPLSpec (spec) where
 import Test.Hspec
 import REPL
 import OntoLogic
+import Solver (Prover(..))
 
 spec :: Spec
 spec = describe "Interactive REPL Engine" $ do
@@ -89,4 +90,20 @@ spec = describe "Interactive REPL Engine" $ do
         (s1, _) <- evalREPLCommand initialREPLState "(def-concept NormalDevice)"
         (_, unsatOut) <- evalREPLCommand s1 ":unsat"
         unsatOut `shouldContain` "All concepts are satisfiable"
+
+    it "inspects and switches SMT prover backends with :prover" $ do
+        (_, pOut1) <- evalREPLCommand initialREPLState ":prover"
+        pOut1 `shouldContain` "Active SMT Prover: Auto (Z3/CVC5/Vampire)"
+
+        (s2, pOut2) <- evalREPLCommand initialREPLState ":prover cvc5"
+        pOut2 `shouldContain` "SMT Prover switched to: CVC5"
+        replProver s2 `shouldBe` CVC5
+
+        (s3, pOut3) <- evalREPLCommand s2 ":prover z3"
+        pOut3 `shouldContain` "SMT Prover switched to: Z3"
+        replProver s3 `shouldBe` Z3
+
+        (_, pOutErr) <- evalREPLCommand s3 ":prover not-a-prover"
+        pOutErr `shouldContain` "Unknown prover backend 'not-a-prover'"
+
 

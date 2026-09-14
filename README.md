@@ -26,10 +26,11 @@ OntoLogic is a formal First-Order Logic (FOL) domain-specific language (DSL), mu
 * **Formal FOL DSL & Rich Type System**: First-order logic predicates, quantifiers (`forall`, `exists`), implications (`implies`), boolean operators (`and`, `or`, `not`), typed property constraints (`Integer`, `Float`, `Double`, `String`, `Boolean`, custom object concepts), and binary relations (`def-relation`).
 * **Modular Multi-File Namespaces**: Support for `(import "path/file.logic")` and `(namespace "prefix")` with cycle detection, diamond import deduplication, and automatic standard library lookup.
 * **Semantic Static Linter**: Compile-time symbol table resolution, circular inheritance detection, duplicate definitions, intra-axiom propositional contradictions ($P \land \neg P$), and cross-axiom numeric interval contradiction analysis.
-* **Live Z3 SMT Solver & Theorem Prover**: Live automated consistency checking, taxonomic subsumption proofs ($A \sqsubseteq B$), empty/unsatisfiable concept detection, and counterexample generation.
+* **Multi-Prover SMT Solver & Theorem Prover**: Live automated consistency checking, taxonomic subsumption proofs ($A \sqsubseteq B$), empty/unsatisfiable concept detection, and counterexample generation with pluggable SMT backend support (**Z3**, **CVC5**, **Vampire**, or auto-discovery).
 * **Language Server Protocol (LSP) Engine (`ontologic-lsp`)**: Built-in JSON-RPC stdio LSP server with real-time squiggly diagnostics, intelligent autocompletion, hover documentation tooltips, and jump-to-definition.
+* **VS Code Extension (`editors/vscode`)**: Packaged `.vsix` extension providing TextMate syntax highlighting, code snippets, LSP client, and SMT solver commands.
 * **Intermediate Representation (IR)**: Decoupled compilation pipeline (`ModelIR`) separating frontend logic ASTs from backend target renderers.
-* **Interactive Ontology REPL**: Dynamic command-line REPL (`ontologic --repl` or `-t repl`) supporting incremental DSL evaluation, `:load`, `:show`, `:lint`, `:solve`, `:prove`, `:unsat`, `:ir`, `:emit <target>`, and `:clear`.
+* **Interactive Ontology REPL**: Dynamic command-line REPL (`ontologic --repl` or `-t repl`) supporting incremental DSL evaluation, `:load`, `:show`, `:lint`, `:prover <name>`, `:solve`, `:prove`, `:unsat`, `:ir`, `:emit <target>`, and `:clear`.
 * **14 Multi-Target Code & Contract Emitters**:
   * **TypeScript / Zod**: TypeScript type definitions and composable Zod validation schemas (`z.infer`, `.extend()`, `.gte()`, `.lte()`).
   * **OpenAPI 3.1**: OpenAPI YAML component schemas with `allOf` inheritance composition and JSON Schema validation bounds.
@@ -83,8 +84,12 @@ OntoLogic includes a rigorous, multi-tier standard library covering foundational
 # Start Interactive REPL session
 stack exec ontologic-exe -- --repl
 
-# Run Z3 SMT consistency and satisfiability verification
-stack exec ontologic-exe -- -i ontologic-lib/ocsf_schema.logic -t solve
+# Run SMT consistency and satisfiability verification (Z3, CVC5, or auto)
+stack exec ontologic-exe -- -i ontologic-lib/ocsf_schema.logic -t solve --prover z3
+stack exec ontologic-exe -- -i ontologic-lib/ocsf_schema.logic --solve -p cvc5
+
+# Install VS Code Extension
+code --install-extension dist/ontologic-1.0.0.vsix
 
 # Start Language Server Protocol (LSP) stdio server
 stack exec ontologic-lsp
@@ -186,7 +191,7 @@ Goodbye!
 # Compile with all warnings as errors
 stack build --ghc-options="-Wall -Werror"
 
-# Run full Hspec test suite (203 test cases)
+# Run full Hspec test suite (211 test cases)
 stack test
 
 # Package standalone distribution release

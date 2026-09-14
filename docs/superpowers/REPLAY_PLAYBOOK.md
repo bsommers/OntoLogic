@@ -57,10 +57,16 @@ All formal implementation plans are preserved under `docs/superpowers/plans/`:
     *Scope:* Implements live Z3 SMT solver execution (`Solver.hs`), whole-ontology consistency checking, taxonomic subsumption proofs ($A \sqsubseteq B$), empty concept detection, and a full JSON-RPC stdio Language Server Protocol server (`LSP.hs`, `ontologic-lsp`) providing diagnostics, autocompletion, hover docs, and jump-to-definition.  
     *Pull Request:* [#14 on GitHub](https://github.com/bsommers/OntoLogic/pull/14)
 
-14. **[Initial Recommendations Implementation Plan](file:///home/bill/src/grok/OntoLogic/docs/superpowers/plans/2026-07-18-implement-ontologic-recommendations.md)**  
+14. **[Milestone 14: Official VS Code Extension & Marketplace Packaging](file:///home/bill/src/grok/OntoLogic/docs/superpowers/REPLAY_PLAYBOOK.md)**  
+    *Scope:* Implements full Visual Studio Code extension package (`editors/vscode/`) with TextMate syntax grammar (`syntaxes/ontologic.tmLanguage.json`), bracket matching and auto-closing configuration, code snippets for concepts/relations/axioms, Language Server Protocol client activation, and interactive command palette actions for SMT solver checking. Bundles standalone `ontologic-1.0.0.vsix`.
+
+15. **[Milestone 15: Multi-Prover SMT Solver Backend (Z3, CVC5, Vampire, Auto)](file:///home/bill/src/grok/OntoLogic/docs/superpowers/REPLAY_PLAYBOOK.md)**  
+    *Scope:* Enhances `Solver.hs`, CLI (`--prover` / `-p`), and REPL (`:prover <name>`) with pluggable theorem prover backends supporting **Z3**, **CVC5**, **Vampire**, and automated multi-solver discovery with fallback. Validated against live Z3 and CVC5 binaries with 211 passing tests.
+
+16. **[Initial Recommendations Implementation Plan](file:///home/bill/src/grok/OntoLogic/docs/superpowers/plans/2026-07-18-implement-ontologic-recommendations.md)**  
     *Scope:* Baseline implementation of early emitters and architectural recommendations.
 
-15. **[Critical Architectural Audit & Suggested Improvements](file:///home/bill/src/grok/OntoLogic/docs/SUGGESTED_IMPROVEMENTS.md)**  
+17. **[Critical Architectural Audit & Suggested Improvements](file:///home/bill/src/grok/OntoLogic/docs/SUGGESTED_IMPROVEMENTS.md)**  
     *Scope:* Deep-dive evaluation of the original codebase, analyzing intent versus implementation reality across grammar, AST, linter, emitters, and ecosystem integration.
 
 ---
@@ -244,6 +250,12 @@ OntoLogic/
 │   └── Main.hs                 # CLI entrypoint; optparse-applicative; target routing
 ├── app-lsp/
 │   └── Main.hs                 # Dedicated ontologic-lsp binary entrypoint
+├── editors/
+│   └── vscode/                 # VS Code extension package (.vsix)
+│       ├── syntaxes/           # TextMate grammar (ontologic.tmLanguage.json)
+│       ├── snippets/           # DSL snippets (ontologic.json)
+│       ├── src/extension.ts    # TypeScript LSP client & SMT command handlers
+│       └── scripts/            # build_extension.sh VSIX packager
 ├── src/
 │   ├── OntoLogic.hs            # AST types: Concept, Property, Term, Formula, Axiom, Registry, Relation
 │   ├── Parser.hs               # Megaparsec S-expression frontend; relations, imports, signed numbers

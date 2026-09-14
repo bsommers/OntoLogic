@@ -140,9 +140,15 @@ spec = do
       removeDirectoryRecursive outDir
 
     it "runs Z3 solver consistency check with -t solve" $ do
-      (exitCode, stdout, _) <- readProcessWithExitCode "stack" ["exec", "ontologic-exe", "--", "-i", "logic/fleet.logic", "-t", "solve"] ""
+      (exitCode, stdout, _) <- readProcessWithExitCode "stack" ["exec", "ontologic-exe", "--", "-i", "logic/fleet.logic", "-t", "solve", "--prover", "z3"] ""
       exitCode `shouldBe` ExitSuccess
       stdout `shouldContain` "SMT Satisfiable (SAT)"
+
+    it "runs CVC5 solver consistency check with --solve -p cvc5" $ do
+      (exitCode, stdout, _) <- readProcessWithExitCode "stack" ["exec", "ontologic-exe", "--", "-i", "logic/fleet.logic", "--solve", "-p", "cvc5"] ""
+      exitCode `shouldBe` ExitSuccess
+      stdout `shouldContain` "SMT Satisfiable (SAT)"
+
 
 
 
