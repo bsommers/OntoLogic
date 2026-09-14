@@ -245,6 +245,8 @@ OntoLogic/
 │       ├── Python.hs           # Pydantic v2 emitter with topological class sort (with sanitizeIdent)
 │       ├── Neo4j.hs            # Modern Cypher emitter (:OntologyClass, relations + elementId)
 │       ├── Owl.hs              # W3C OWL XML emitter with namespace validation & owl:ObjectProperty
+│       ├── JsonSchema.hs       # JSON Schema (Draft 2020-12) emitter with numeric constraints & refs
+│       ├── Shacl.hs            # W3C SHACL Shapes emitter (Turtle format) for RDF graph validation
 │       ├── Mermaid.hs          # Mermaid class diagram visualizer
 │       └── D2.hs               # D2 declarative diagram visualizer
 ├── ontologic-lib/              # Standard Library (Milestones 7–11)
@@ -275,6 +277,8 @@ OntoLogic/
 │   ├── TelemetryMonitoringSpec.hs # OCSF v1.1.0 and SIGMA detection rules tests
 │   ├── JavaSpec.hs             # Java emitter tests + javac compilation smoke test
 │   ├── PythonSpec.hs           # Python emitter tests + ast.parse syntax + Pydantic validation
+│   ├── JsonSchemaSpec.hs       # JSON Schema structure & Python json.loads syntax tests
+│   ├── ShaclSpec.hs            # W3C SHACL node/property shapes & datatype tests
 │   ├── Neo4jSpec.hs            # Cypher syntax & metamodel tests
 │   ├── OwlSpec.hs              # OWL XML structure tests
 │   ├── MermaidSpec.hs          # Mermaid diagram tests

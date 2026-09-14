@@ -16,6 +16,8 @@ import Emitters.Neo4j (emitCypher)
 import Emitters.Owl (emitOwl)
 import Emitters.Mermaid (emitMermaid)
 import Emitters.D2 (emitD2)
+import Emitters.JsonSchema (emitJsonSchema)
+import Emitters.Shacl (emitShacl)
 
 spec :: Spec
 spec = do
@@ -51,8 +53,15 @@ testExampleFile path = do
       let owlCode = emitOwl reg
       null owlCode `shouldBe` False
 
+      let jsonSchemaCode = emitJsonSchema reg
+      null jsonSchemaCode `shouldBe` False
+
+      let shaclCode = emitShacl reg
+      null shaclCode `shouldBe` False
+
       let mermaidCode = emitMermaid reg
       null mermaidCode `shouldBe` False
 
       let d2Code = emitD2 reg
       null d2Code `shouldBe` False
+
