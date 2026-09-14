@@ -100,6 +100,7 @@ test-suite ontologic-test
       PythonSpec
       RelationSpec
       StandardLibrarySpec
+      ThreatModelingSpec
       Paths_ontologic
   hs-source-dirs:
       test
