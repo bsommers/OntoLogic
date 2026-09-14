@@ -1,107 +1,106 @@
 # Project Architecture: OntoLogic
 
-OntoLogic is a **multi-target logic transpiler** designed for IoT ecosystems. It follows a classic compiler architecture: **Frontend (Parser) → IR (Registry) → Linter → Backend (Emitters).**
+OntoLogic is a **multi-target formal logic transpiler, SMT verification bridge, and interactive REPL**. It follows a classic decoupled compiler architecture:
+
+$$\text{Frontend (Megaparsec DSL / REPL)} \longrightarrow \text{Core Registry AST} \longrightarrow \text{Verification (Linter / Solver)} \longrightarrow \text{ModelIR} \longrightarrow \text{Backend Emitters (14 Targets)}$$
 
 ---
 
-## I. The Logical Pipeline
+## I. Compilation Pipeline
 
-The transpiler treats logic as a data structure, not text. This ensures that a rule defined in a `.logic` file is functionally identical across all targets.
-
-### Transpilation Flow
+The transpiler treats formal logic as a strongly typed data structure, guaranteeing that business rules, numerical bounds, and relational constraints defined in `.logic` files are structurally preserved across all targets.
 
 ```mermaid
 graph TD
     subgraph Frontend
-        A[".logic File (S-Expressions)"] --> B["Parser (Megaparsec)"]
+        A[".logic File(s)"] --> L["Loader (Graph / Diamond Dedup)"]
+        L --> P["Megaparsec Parser"]
+        R["Interactive REPL Shell"] --> P
     end
 
-    subgraph "Core Registry (IR)"
-        B --> C["AST Generation (FOL Types)"]
-        C --> D["The Registry"]
+    subgraph "Core Registry & Linter"
+        P --> AST["FOL AST (OntoLogic.hs)"]
+        AST --> REG["The Registry"]
+        REG --> LINT{"Static Linter (Linter.hs)"}
+        LINT -->|Circular DFS / Contradictions| ERR["Compilation Error"]
     end
 
-    subgraph "Verification (Linter)"
-        D --> E["Cycle Detection (DFS)"]
-        D --> F["Contradiction Check"]
-        E --> G{Valid?}
-        F --> G
+    subgraph "Intermediate Representation (ModelIR)"
+        LINT -->|Passed| IR["ModelIR (IR.hs)"]
+        IR --> C_CLS["CompiledClass"]
+        IR --> C_PROP["CompiledProperty & Bounds"]
+        IR --> C_REL["CompiledRelation"]
     end
 
-    subgraph Backend
-        G -->|Yes| H["Java Emitter"]
-        G -->|Yes| I["Python Emitter"]
-        G -->|Yes| J["Neo4j/Cypher Emitter"]
-        G -->|Yes| K["OWL/Mermaid/D2 Emitters"]
-        G -->|No| L[Compilation Error]
+    subgraph "Backend Multi-Target Emitters"
+        IR --> E_TS["TypeScript / Zod Emitter"]
+        IR --> E_OAS["OpenAPI 3.1 Emitter"]
+        IR --> E_GQL["GraphQL SDL Emitter"]
+        IR --> E_SMT["SMT-LIB2 / Z3 Emitter"]
+        IR --> E_PY["Python Pydantic v2 Emitter"]
+        IR --> E_JV["Java Jakarta Bean Emitter"]
+        IR --> E_RS["Rust Structs Emitter"]
+        IR --> E_GO["Go Structs Emitter"]
+        IR --> E_JSON["JSON Schema Emitter"]
+        IR --> E_SHACL["W3C SHACL Emitter"]
+        IR --> E_NEO["Neo4j Cypher Emitter"]
+        IR --> E_OWL["W3C OWL/RDF XML Emitter"]
+        IR --> E_MMD["Mermaid Visualizer"]
+        IR --> E_D2["D2 Visualizer"]
     end
-```
-
-1. **Parsing (Haskell/Megaparsec):** Converts S-expressions into a First-Order Logic AST. The `Parser.hs` module handles the recursive descent through terms, predicates, and logical operators (`and`, `or`, `implies`, etc.).
-2. **Unified Registry (The IR):** A central repository (`OntoLogic.hs`) that stores all concepts, their inheritance graphs, and their axioms. This registry maintains the "Single Source of Truth."
-3. **The Linter (The Guard):** Performs graph analysis (`Linter.hs`) to detect circular inheritance using a Depth-First Search (DFS) and checks for basic axiom contradictions (e.g., `P and Not P`).
-
----
-
-## II. Inheritance & Dependency Mapping
-
-The linter uses a Directed Acyclic Graph (DAG) to represent the hierarchy. This prevents "Logic Bombs" like circular inheritance.
-
-* **Valid:** `Gateway → Device → Entity`
-* **Invalid:** `Gateway → EdgeDevice → Gateway` (Caught by Haskell DFS Linter).
-
-```mermaid
-graph TD
-    A[Gateway] --> B[Device]
-    B --> C[Entity]
-    D[EdgeDevice] -.->|Invalid| A
 ```
 
 ---
 
-### III. Target Mapping Strategy
+## II. Compiler Components
 
-Each language "interprets" the First-Order Logic according to its own strengths.
+### 1. Frontend & Loader (`src/Loader.hs`, `src/Parser.hs`)
+- **Megaparsec S-Expression Grammar:** Parses definitions (`def-concept`, `def-property`, `def-relation`, `def-axiom`), quantifiers (`forall`, `exists`), logical connectives (`implies`, `iff`, `and`, `or`, `not`), and numeric literals with sign support.
+- **Dependency Graph Loader:** Recursively resolves `(import "...")` directives with cycle detection, diamond import deduplication, and lookup in local and standard library paths (`ontologic-lib/`).
 
-| Component | IR (Haskell) | Python (Pydantic) | Java (Gradle/Jakarta) | Neo4j (Cypher) |
-| :--- | :--- | :--- | :--- | :--- |
-| **Concept** | `Concept` | `class` | `class` | `:Node` |
-| **Axiom** | `Implies` | `@model_validator` | `@Min/@Max/@Assert` | `MATCH ... WHERE` |
-| **Registry** | `Map` | `__init__` logic | `Module` | `Graph Schema` |
+### 2. Static Semantic Linter (`src/Linter.hs`)
+- **Taxonomy DAG Analysis:** Detects circular inheritance using Depth-First Search (DFS).
+- **Symbol Table Resolution:** Validates undeclared parent concepts, invalid property domains, and undeclared relation ranges.
+- **Intra-Axiom Propositional Contradictions:** Flags formulas containing both $P$ and $\neg P$.
+- **Cross-Axiom Numerical Interval Contradictions:** Aggregates all lower and upper bounds across axioms per concept and checks for empty interval intersections ($[x \ge a] \land [x \le b]$ where $a > b$).
+
+### 3. Intermediate Representation (`src/IR.hs`)
+`ModelIR` decouples the AST from backend targets:
+- `CompiledClass`: Fully resolved inheritance hierarchy, topological class sort, direct and inherited properties.
+- `CompiledProperty`: Strong ADT property types (`PropertyType`) and normalized bound constraints (`BoundConstraint`).
+- `CompiledRelation`: Normalized binary relationships across classes.
+- `irUnmappedAxioms`: Identifies complex non-ground axioms that cannot be mapped into basic property constraints and raises target-specific warnings.
+
+### 4. Interactive REPL Subsystem (`src/REPL.hs`)
+- Maintains an in-memory `REPLState` consisting of the active `Registry` and loaded file paths.
+- Provides interactive command dispatch (`:load`, `:show`, `:lint`, `:ir`, `:emit`, `:clear`) and dynamic parsing of live S-expressions into the session registry.
+
+### 5. Backend Emitters (`src/Emitters/`)
+1. **Web & API Formats:**
+   - `TypeScript.hs`: Emits TypeScript types and Zod schemas (`z.object`, `z.number().int().gte()`, `.extend()`).
+   - `OpenApi.hs`: Emits OpenAPI 3.1 YAML specifications with `allOf` and numerical bounds.
+   - `GraphQL.hs`: Emits GraphQL SDL types, scalar fields, and root `Query` fields.
+2. **Formal Verification & Theorem Proving:**
+   - `SMT.hs`: Emits SMT-LIB2 logic definitions (`declare-sort`, `declare-const`, `declare-fun`, `assert`, `check-sat`, `get-model`) for Z3 and CVC5 solvers.
+3. **Enterprise Application Languages:**
+   - `Java.hs`: Jakarta Bean Validation (`@NotNull`, `@Min`, `@Max`, `@DecimalMin`, `@DecimalMax`), typed associations, customizable packages.
+   - `Python.hs`: Pydantic v2 `BaseModel` classes with topological ordering and `Field` validation.
+   - `Rust.hs`: Rust structs with derives and runtime `validate()` methods.
+   - `Go.hs`: Go structs with JSON tags and `Validate()` functions.
+4. **Knowledge Graphs & Semantic Web:**
+   - `Neo4j.hs`: ABox/TBox decoupled schema creation (`:OntologyClass`), typed relationship edges (`-[:REL]->`), and modern audit queries (`elementId(n)`).
+   - `Owl.hs`: W3C OWL/RDF XML (`owl:Class`, `owl:DatatypeProperty`, `owl:ObjectProperty`).
+   - `JsonSchema.hs`: JSON Schema Draft 2020-12 with `$defs` and numerical constraints.
+   - `Shacl.hs`: W3C SHACL Shapes in Turtle syntax (`sh:NodeShape`, `sh:PropertyShape`).
+5. **Visual Architecture & Graphing:**
+   - `Mermaid.hs`: Class diagrams with inheritance and associations.
+   - `D2.hs`: Modern declarative architecture diagrams.
 
 ---
 
-### IV. Build Orchestration
+## III. Security Architecture & Threat Mitigation
 
-The project uses **Gradle** as the top-level orchestrator for the JVM ecosystem and **Docker Compose** for the runtime environment.
-
-```mermaid
-graph LR
-    Logic[.logic file] -->|Lint & Compile| Haskell[Haskell Compiler]
-    Haskell -->|Generate| Java[Java POJOs]
-    Haskell -->|Generate| Python[Python Models]
-    Haskell -->|Generate| Cypher[Neo4j Scripts]
-    
-    Java -->|Compile| Gradle[Gradle Build]
-    Gradle -->|Package| Jar[.jar Artifact]
-```
-
----
-
-### V. IoT Deployment Pattern (HiveMQ)
-
-In a production HiveMQ environment, OntoLogic bridges the gap between the broker and the data lake.
-
-1. **Broker (Java):** Uses generated POJOs to validate packets at the edge.
-2. **Reasoning (Neo4j):** Periodically audits the entire fleet for logical inconsistencies.
-3. **Analysis (Python):** Ingests validated data for ML and reporting.
-
----
-
-### VI. The Validation Feedback Loop
-
-The Batch Loader acts as the runtime enforcement of the First-Order Logic.
-
-1. **Static Validation:** Done at compile-time by the Haskell Linter.
-2. **Dynamic Validation:** Done at ingest-time by the Python/Java models.
-3. **Structural Reasoning:** Done post-ingest by Neo4j Cypher queries.
+- **Zero Shell Command Injection:** CLI rendering calls binaries directly via `System.Process.callProcess` with argument vectors, avoiding `/bin/sh -c` string evaluation.
+- **Identifier Sanitization (`sanitizeIdent`):** Safely translates colon-delimited and hyphen-delimited ontology names (e.g. `ocsf:FileActivity`, `nist-ai:AISystem`) to legal identifiers (`ocsf_FileActivity`, `nist_ai_AISystem`).
+- **Cypher Literal Escaping:** Sanitizes single quotes and backslashes in Cypher generation to prevent injection vectors.
+- **Environment-Driven Secrets:** All integration scripts and Docker configurations leverage environment variables (`NEO4J_AUTH`, `NEO4J_USER`, `NEO4J_PASSWORD`) with secure defaults.

@@ -20,42 +20,53 @@ import Emitters.JsonSchema (emitJsonSchema)
 import Emitters.Shacl (emitShacl)
 import Emitters.Rust (emitRust)
 import Emitters.Go (emitGo)
+import Emitters.TypeScript (emitTypeScript)
+import Emitters.OpenApi (emitOpenApi)
+import Emitters.GraphQL (emitGraphQL)
+import Emitters.SMT (emitSMT)
+import REPL (runREPL)
 
 data Args = Args
-  { input       :: String
-  , target      :: String
+  { input       :: Maybe String
+  , target      :: Maybe String
   , output      :: Maybe String
   , javaPackage :: Maybe String
   , render      :: Bool
+  , replMode    :: Bool
   }
 
 argsParser :: ParserInfo Args
 argsParser = info (helper <*> opts) fullDesc
   where
     opts = Args
-      <$> strOption (long "input" <> short 'i' <> help "Path to .logic file")
-      <*> strOption (long "target" <> short 't' <> help "Target: java, python, rust, go, neo4j, owl, jsonschema, shacl, mermaid, d2, lint")
+      <$> optional (strOption (long "input" <> short 'i' <> help "Path to .logic file"))
+      <*> optional (strOption (long "target" <> short 't' <> help "Target: java, python, rust, go, ts, openapi, graphql, smt, jsonschema, shacl, mermaid, d2, lint, repl"))
       <*> optional (strOption (long "output" <> short 'o' <> help "Output directory or file"))
       <*> optional (strOption (long "java-package" <> help "Java package name for generated models (default: com.hivemq.generated)"))
       <*> switch (long "render" <> help "Render output to image (requires mmdc or d2 CLI installed)")
+      <*> switch (long "repl" <> help "Start interactive ontology REPL session")
 
 main :: IO ()
 main = do
     args <- execParser argsParser
-    loadRes <- loadRegistryWithImports (input args)
-    
-    case loadRes of
-        Left err -> do
-            putStrLn err
-            exitFailure
-        Right registry -> do
-            let errors = lintRegistry registry
-            if not (null errors)
-                then mapM_ putStrLn errors >> exitFailure
-                else case (target args, output args) of
-                    ("lint", _) -> processTarget "lint" "." (javaPackage args) (render args) registry
-                    (t, Just out) -> processTarget t out (javaPackage args) (render args) registry
-                    (t, Nothing) -> putStrLn ("Error: --output is required for target: " ++ t) >> exitFailure
+    if replMode args || target args == Just "repl"
+        then runREPL
+        else case input args of
+            Nothing -> putStrLn "Error: --input is required (or use --repl for interactive mode)" >> exitFailure
+            Just inpFile -> do
+                loadRes <- loadRegistryWithImports inpFile
+                case loadRes of
+                    Left err -> do
+                        putStrLn err
+                        exitFailure
+                    Right registry -> do
+                        let errors = lintRegistry registry
+                        if not (null errors)
+                            then mapM_ putStrLn errors >> exitFailure
+                            else case (maybe "lint" id (target args), output args) of
+                                ("lint", _) -> processTarget "lint" "." (javaPackage args) (render args) registry
+                                (t, Just out) -> processTarget t out (javaPackage args) (render args) registry
+                                (t, Nothing) -> putStrLn ("Error: --output is required for target: " ++ t) >> exitFailure
 
 processTarget :: String -> String -> Maybe String -> Bool -> Registry -> IO ()
 processTarget "lint" _ _ _ _ = putStrLn "✅ Logic Validated successfully."
@@ -90,6 +101,46 @@ processTarget "golang" out _ _ reg = do
     warnUnmappedAxioms "Go" reg
     writeFile (out ++ "/models.go") (emitGo reg)
     putStrLn $ "Generated Go models in " ++ out
+
+processTarget "ts" out _ _ reg = do
+    createDirectoryIfMissing True out
+    writeFile (out ++ "/models.ts") (emitTypeScript reg)
+    putStrLn $ "Generated TypeScript/Zod models in " ++ out
+
+processTarget "typescript" out _ _ reg = do
+    createDirectoryIfMissing True out
+    writeFile (out ++ "/models.ts") (emitTypeScript reg)
+    putStrLn $ "Generated TypeScript/Zod models in " ++ out
+
+processTarget "zod" out _ _ reg = do
+    createDirectoryIfMissing True out
+    writeFile (out ++ "/models.ts") (emitTypeScript reg)
+    putStrLn $ "Generated TypeScript/Zod models in " ++ out
+
+processTarget "openapi" out _ _ reg = do
+    createDirectoryIfMissing True out
+    writeFile (out ++ "/openapi.yaml") (emitOpenApi reg)
+    putStrLn $ "Generated OpenAPI 3.1 schema in " ++ out
+
+processTarget "graphql" out _ _ reg = do
+    createDirectoryIfMissing True out
+    writeFile (out ++ "/schema.graphql") (emitGraphQL reg)
+    putStrLn $ "Generated GraphQL schema in " ++ out
+
+processTarget "gql" out _ _ reg = do
+    createDirectoryIfMissing True out
+    writeFile (out ++ "/schema.graphql") (emitGraphQL reg)
+    putStrLn $ "Generated GraphQL schema in " ++ out
+
+processTarget "smt" out _ _ reg = do
+    createDirectoryIfMissing True out
+    writeFile (out ++ "/spec.smt2") (emitSMT reg)
+    putStrLn $ "Generated SMT-LIB2 specification in " ++ out
+
+processTarget "smtlib" out _ _ reg = do
+    createDirectoryIfMissing True out
+    writeFile (out ++ "/spec.smt2") (emitSMT reg)
+    putStrLn $ "Generated SMT-LIB2 specification in " ++ out
 
 processTarget "neo4j" out _ _ reg = do
     createDirectoryIfMissing True out

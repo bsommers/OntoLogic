@@ -99,3 +99,44 @@ spec = do
       code `shouldContain` "package com.custom.pkg;"
       removeDirectoryRecursive outDir
 
+    it "generates expected TypeScript / Zod models in output directory" $ do
+      let outDir = "/tmp/cli_test_ts"
+      createDirectoryIfMissing True outDir
+      (exitCode, stdout, _) <- readProcessWithExitCode "stack" ["exec", "ontologic-exe", "--", "-i", "logic/fleet.logic", "-t", "ts", "-o", outDir] ""
+      exitCode `shouldBe` ExitSuccess
+      stdout `shouldContain` "Generated TypeScript/Zod models"
+      exists <- doesFileExist (outDir </> "models.ts")
+      exists `shouldBe` True
+      removeDirectoryRecursive outDir
+
+    it "generates expected OpenAPI 3.1 schema in output directory" $ do
+      let outDir = "/tmp/cli_test_openapi"
+      createDirectoryIfMissing True outDir
+      (exitCode, stdout, _) <- readProcessWithExitCode "stack" ["exec", "ontologic-exe", "--", "-i", "logic/fleet.logic", "-t", "openapi", "-o", outDir] ""
+      exitCode `shouldBe` ExitSuccess
+      stdout `shouldContain` "Generated OpenAPI 3.1 schema"
+      exists <- doesFileExist (outDir </> "openapi.yaml")
+      exists `shouldBe` True
+      removeDirectoryRecursive outDir
+
+    it "generates expected GraphQL SDL schema in output directory" $ do
+      let outDir = "/tmp/cli_test_graphql"
+      createDirectoryIfMissing True outDir
+      (exitCode, stdout, _) <- readProcessWithExitCode "stack" ["exec", "ontologic-exe", "--", "-i", "logic/fleet.logic", "-t", "graphql", "-o", outDir] ""
+      exitCode `shouldBe` ExitSuccess
+      stdout `shouldContain` "Generated GraphQL schema"
+      exists <- doesFileExist (outDir </> "schema.graphql")
+      exists `shouldBe` True
+      removeDirectoryRecursive outDir
+
+    it "generates expected SMT-LIB2 logic in output directory" $ do
+      let outDir = "/tmp/cli_test_smt"
+      createDirectoryIfMissing True outDir
+      (exitCode, stdout, _) <- readProcessWithExitCode "stack" ["exec", "ontologic-exe", "--", "-i", "logic/fleet.logic", "-t", "smt", "-o", outDir] ""
+      exitCode `shouldBe` ExitSuccess
+      stdout `shouldContain` "Generated SMT-LIB2 specification"
+      exists <- doesFileExist (outDir </> "spec.smt2")
+      exists `shouldBe` True
+      removeDirectoryRecursive outDir
+
+

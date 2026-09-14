@@ -23,20 +23,25 @@ library
   exposed-modules:
       Emitters.D2
       Emitters.Go
+      Emitters.GraphQL
       Emitters.Java
       Emitters.JsonSchema
       Emitters.Mermaid
       Emitters.Neo4j
+      Emitters.OpenApi
       Emitters.Owl
       Emitters.Python
       Emitters.Rust
       Emitters.Shacl
+      Emitters.SMT
+      Emitters.TypeScript
       IR
       Linter
       Loader
       Main
       OntoLogic
       Parser
+      REPL
   other-modules:
       Paths_ontologic
   hs-source-dirs:
@@ -59,19 +64,24 @@ executable ontologic-exe
   other-modules:
       Emitters.D2
       Emitters.Go
+      Emitters.GraphQL
       Emitters.Java
       Emitters.JsonSchema
       Emitters.Mermaid
       Emitters.Neo4j
+      Emitters.OpenApi
       Emitters.Owl
       Emitters.Python
       Emitters.Rust
       Emitters.Shacl
+      Emitters.SMT
+      Emitters.TypeScript
       IR
       Linter
       Loader
       OntoLogic
       Parser
+      REPL
       Paths_ontologic
   hs-source-dirs:
       src
@@ -99,6 +109,7 @@ test-suite ontologic-test
       D2Spec
       ExamplesSpec
       GoSpec
+      GraphQLSpec
       ImportSpec
       IRSpec
       JavaSpec
@@ -106,16 +117,20 @@ test-suite ontologic-test
       MainSpec
       MermaidSpec
       Neo4jSpec
+      OpenApiSpec
       OwlSpec
       ParserSpec
       PropertySpec
       PythonSpec
       RelationSpec
+      REPLSpec
       RustSpec
       ShaclSpec
+      SMTSpec
       StandardLibrarySpec
       TelemetryMonitoringSpec
       ThreatModelingSpec
+      TypeScriptSpec
       Paths_ontologic
   hs-source-dirs:
       test
