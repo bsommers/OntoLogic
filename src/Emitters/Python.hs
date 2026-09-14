@@ -13,7 +13,7 @@ emitPython reg =
 
 emitPythonClass :: CompiledClass -> String
 emitPythonClass cls =
-    "class " ++ compClassName cls ++ "(" ++ maybe "BaseModel" id (compParentClass cls) ++ "):\n" ++
+    "class " ++ sanitizeIdent (compClassName cls) ++ "(" ++ maybe "BaseModel" sanitizeIdent (compParentClass cls) ++ "):\n" ++
     (if null (compProperties cls)
      then "    pass\n\n"
      else concatMap emitFieldWithConstraints (compProperties cls) ++ "\n")
@@ -25,7 +25,7 @@ emitFieldWithConstraints p =
         comment = if compIsInherited p
                   then "    # Overridden inherited property with subclass constraints\n"
                   else ""
-    in comment ++ "    " ++ compPropName p ++ ": " ++ mapPythonType (compPropType p) ++ fieldStr ++ "\n"
+    in comment ++ "    " ++ sanitizeIdent (compPropName p) ++ ": " ++ mapPythonType (compPropType p) ++ fieldStr ++ "\n"
 
 mapConstraintToPydantic :: PropertyType -> [BoundConstraint] -> String
 mapConstraintToPydantic pType constraints = 
@@ -46,4 +46,4 @@ mapPythonType PTFloat      = "float"
 mapPythonType PTDouble     = "float"
 mapPythonType PTBoolean    = "bool"
 mapPythonType PTString     = "str"
-mapPythonType (PTCustom c) = c
+mapPythonType (PTCustom c) = sanitizeIdent c

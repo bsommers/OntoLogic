@@ -99,6 +99,7 @@ test-suite ontologic-test
       PropertySpec
       PythonSpec
       RelationSpec
+      StandardLibrarySpec
       Paths_ontologic
   hs-source-dirs:
       test

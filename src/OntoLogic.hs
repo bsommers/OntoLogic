@@ -191,5 +191,9 @@ getAncestors name conceptsList =
         Just Nothing -> []
         Just (Just parent) -> parent : getAncestors parent conceptsList
 
+-- | Sanitize qualified/namespaced identifiers for target languages (Java, Python, Mermaid)
+sanitizeIdent :: String -> String
+sanitizeIdent = map (\c -> if c `elem` [':', '-', '.'] then '_' else c)
+
 
 
