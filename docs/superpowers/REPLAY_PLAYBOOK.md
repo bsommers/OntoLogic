@@ -49,10 +49,14 @@ All formal implementation plans are preserved under `docs/superpowers/plans/`:
 11. **[Milestone 11: Real-Time Security Telemetry & Monitoring (OCSF & SIGMA)](file:///home/bill/src/grok/OntoLogic/docs/superpowers/plans/2026-09-14-3-tier-cyber-ai-governance-and-grc-roadmap.md)**  
     *Scope:* Encodes OCSF v1.1.0 security telemetry taxonomy (`ocsf_schema.logic`) and SIGMA detection rules with SIEM semantics (`sigma_rules.logic`), enabling full-stack real-time event validation, attack technique correlation, and defensive telemetry graphing.
 
-12. **[Initial Recommendations Implementation Plan](file:///home/bill/src/grok/OntoLogic/docs/superpowers/plans/2026-07-18-implement-ontologic-recommendations.md)**  
+12. **[Milestone 12: Web/API Emitters, SMT-LIB2 Verification & Interactive REPL](file:///home/bill/src/grok/OntoLogic/docs/superpowers/REPLAY_PLAYBOOK.md)**  
+    *Scope:* Implements TypeScript/Zod runtime schemas, OpenAPI 3.1 YAML component specs, GraphQL SDL types and query schema, SMT-LIB2 / Z3 theorem prover verification backend, interactive command-line REPL (`ontologic --repl`), and patches all security scan findings to achieve Grade A (98/100).  
+    *Pull Request:* [#10 on GitHub](https://github.com/bsommers/OntoLogic/pull/10)
+
+13. **[Initial Recommendations Implementation Plan](file:///home/bill/src/grok/OntoLogic/docs/superpowers/plans/2026-07-18-implement-ontologic-recommendations.md)**  
     *Scope:* Baseline implementation of early emitters and architectural recommendations.
 
-13. **[Critical Architectural Audit & Suggested Improvements](file:///home/bill/src/grok/OntoLogic/docs/SUGGESTED_IMPROVEMENTS.md)**  
+14. **[Critical Architectural Audit & Suggested Improvements](file:///home/bill/src/grok/OntoLogic/docs/SUGGESTED_IMPROVEMENTS.md)**  
     *Scope:* Deep-dive evaluation of the original codebase, analyzing intent versus implementation reality across grammar, AST, linter, emitters, and ecosystem integration.
 
 ---
@@ -240,7 +244,12 @@ OntoLogic/
 │   ├── Loader.hs               # Multi-file dependency graph loader, diamond deduplication, cycle detection
 │   ├── Linter.hs               # Static semantic analyzer: symbol integrity, cycle detection, interval contradictions
 │   ├── IR.hs                   # ModelIR compilation layer with formal ADTs (CompOp, PropertyType, Value)
+│   ├── REPL.hs                 # Interactive Ontology REPL loop and command evaluator
 │   └── Emitters/
+│       ├── TypeScript.hs       # TypeScript interfaces & Zod validation schema emitter
+│       ├── OpenApi.hs          # OpenAPI 3.1 YAML component schemas emitter
+│       ├── GraphQL.hs          # GraphQL SDL types and root Query schema emitter
+│       ├── SMT.hs              # SMT-LIB2 logic emitter for Z3 / CVC5 theorem provers
 │       ├── Java.hs             # Jakarta Bean Validation + Java POJO emitter (with sanitizeIdent)
 │       ├── Python.hs           # Pydantic v2 emitter with topological class sort (with sanitizeIdent)
 │       ├── Rust.hs             # Rust struct emitter with built-in validation methods (with sanitizeIdent)
@@ -277,6 +286,11 @@ OntoLogic/
 │   ├── AIGovernanceSpec.hs     # MITRE ATLAS, NIST AI RMF, and ISO 42001 / EU AI Act tests
 │   ├── ComplianceGRCSpec.hs    # NIST CSF 2.0 and NIST SP 800-53 Rev 5 tests
 │   ├── TelemetryMonitoringSpec.hs # OCSF v1.1.0 and SIGMA detection rules tests
+│   ├── TypeScriptSpec.hs       # TypeScript / Zod emitter tests
+│   ├── OpenApiSpec.hs          # OpenAPI 3.1 YAML emitter tests
+│   ├── GraphQLSpec.hs          # GraphQL SDL schema emitter tests
+│   ├── SMTSpec.hs              # SMT-LIB2 logic & constraint emitter tests
+│   ├── REPLSpec.hs             # Interactive REPL command and evaluation tests
 │   ├── JavaSpec.hs             # Java emitter tests + javac compilation smoke test
 │   ├── PythonSpec.hs           # Python emitter tests + ast.parse syntax + Pydantic validation
 │   ├── RustSpec.hs             # Rust emitter tests + rustc compilation smoke test

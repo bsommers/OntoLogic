@@ -1,0 +1,72 @@
+module REPLSpec (spec) where
+
+import Test.Hspec
+import REPL
+import OntoLogic
+
+spec :: Spec
+spec = describe "Interactive REPL Engine" $ do
+    it "handles :help command" $ do
+        (_, out) <- evalREPLCommand initialREPLState ":help"
+        out `shouldContain` "Available REPL Commands:"
+        out `shouldContain` ":load"
+        out `shouldContain` ":emit"
+        out `shouldContain` ":lint"
+        out `shouldContain` ":ir"
+
+    it "handles :show on empty state" $ do
+        (_, out) <- evalREPLCommand initialREPLState ":show"
+        out `shouldContain` "Active Registry State:"
+        out `shouldContain` "Concepts:   0"
+
+    it "allows defining concepts and properties interactively" $ do
+        (s1, out1) <- evalREPLCommand initialREPLState "(def-concept Robot)"
+        out1 `shouldContain` "Added to registry."
+        length (concepts (replRegistry s1)) `shouldBe` 1
+
+        (s2, out2) <- evalREPLCommand s1 "(def-property batteryLevel Robot Integer)"
+        out2 `shouldContain` "Added to registry."
+        length (properties (replRegistry s2)) `shouldBe` 1
+
+        (_, outShow) <- evalREPLCommand s2 ":show"
+        outShow `shouldContain` "Robot"
+        outShow `shouldContain` "batteryLevel"
+
+    it "runs :lint and :ir on interactive state" $ do
+        (s1, _) <- evalREPLCommand initialREPLState "(def-concept Server)"
+        (s2, _) <- evalREPLCommand s1 "(def-property cpu Server Integer)"
+        
+        (_, lintOut) <- evalREPLCommand s2 ":lint"
+        lintOut `shouldContain` "Semantic Linting Passed"
+
+        (_, irOut) <- evalREPLCommand s2 ":ir"
+        irOut `shouldContain` "Compiled ModelIR:"
+        irOut `shouldContain` "Server"
+
+    it "emits multiple target formats from REPL state" $ do
+        (s1, _) <- evalREPLCommand initialREPLState "(def-concept Node)"
+        (s2, _) <- evalREPLCommand s1 "(def-property ip Node String)"
+
+        (_, tsOut) <- evalREPLCommand s2 ":emit ts"
+        tsOut `shouldContain` "NodeSchema = z.object({"
+        tsOut `shouldContain` "ip: z.string()"
+
+        (_, openapiOut) <- evalREPLCommand s2 ":emit openapi"
+        openapiOut `shouldContain` "openapi: 3.1.0"
+        openapiOut `shouldContain` "Node:"
+
+        (_, gqlOut) <- evalREPLCommand s2 ":emit graphql"
+        gqlOut `shouldContain` "type Node {"
+        gqlOut `shouldContain` "ip: String!"
+
+        (_, smtOut) <- evalREPLCommand s2 ":emit smt"
+        smtOut `shouldContain` "(declare-const Node Entity)"
+
+    it "loads external ontology file and resets state on :clear" $ do
+        (loadedState, loadOut) <- evalREPLCommand initialREPLState ":load examples/smart_factory.logic"
+        loadOut `shouldContain` "Loaded examples/smart_factory.logic"
+        length (concepts (replRegistry loadedState)) `shouldSatisfy` (> 0)
+
+        (clearedState, clearOut) <- evalREPLCommand loadedState ":clear"
+        clearOut `shouldContain` "Session registry cleared."
+        length (concepts (replRegistry clearedState)) `shouldBe` 0

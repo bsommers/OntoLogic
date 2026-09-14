@@ -1,69 +1,53 @@
-# Logic Visualizer
+# Logic Visualizer & Architecture Diagramming
 
-OntoLogic includes a built-in visualizer that converts your `.logic` files into standard diagram formats (Mermaid, D2 Lang) and can automatically render them to images.
+OntoLogic includes built-in visualizers that transpile your `.logic` First-Order Logic specifications into standard diagram formats (Mermaid and D2 Lang) and can automatically render them to SVG/PNG images.
 
-## Prerequisites
+---
 
-To render images (convert text to SVG/PNG), you need the following CLI tools installed:
+## 🛠️ Prerequisites
 
-### Mermaid (for Class Diagrams)
+To render images directly from the CLI, install the rendering toolchains:
 
-Install the Mermaid CLI (`mmdc`):
-
+### 1. Mermaid CLI (`mmdc`)
 ```bash
 npm install -g @mermaid-js/mermaid-cli
 ```
 
-### D2 Lang (for Structural Diagrams)
-
-Install D2:
-
+### 2. D2 CLI
 ```bash
 curl -fsSL https://d2lang.com/install.sh | sh -s --
 ```
 
-*Note: If you don't have these tools, OntoLogic will still generate the source code files (`.mmd`, `.d2`) which you can paste into online editors.*
+*Note: If these tools are not installed, OntoLogic will still generate the `.mmd` and `.d2` source files for online visualizer editing.*
 
-## Usage
+---
 
-Build the tool first:
-
-```bash
-stack build
-```
+## 💻 CLI Usage
 
 ### Generate Mermaid Class Diagram
-
 ```bash
-stack exec ontologic-exe -- --input examples/hivemq_ecosystem_unified.logic --target mermaid --output .
-# Generates: class_diagram.mmd
+# Generate .mmd text file
+stack exec ontologic-exe -- -i ontologic-lib/ocsf_schema.logic -t mermaid -o ./diagrams
+
+# Generate .mmd and render to SVG
+stack exec ontologic-exe -- -i ontologic-lib/ocsf_schema.logic -t mermaid -o ./diagrams --render
 ```
 
-To render automatically (requires `mmdc`):
-
+### Generate D2 Declarative Diagram
 ```bash
-stack exec ontologic-exe -- --input examples/hivemq_ecosystem_unified.logic --target mermaid --output . --render
-# Generates: class_diagram.mmd.svg
+# Generate .d2 text file
+stack exec ontologic-exe -- -i ontologic-lib/mitre_attack.logic -t d2 -o ./diagrams
+
+# Generate .d2 and render to SVG
+stack exec ontologic-exe -- -i ontologic-lib/mitre_attack.logic -t d2 -o ./diagrams --render
 ```
 
-### Generate D2 Diagram
+---
 
-```bash
-stack exec ontologic-exe -- --input examples/hivemq_ecosystem_unified.logic --target d2 --output .
-# Generates: diagram.d2
-```
+## 📊 Supported Diagram Output Formats
 
-To render automatically (requires `d2`):
-
-```bash
-stack exec ontologic-exe -- --input examples/hivemq_ecosystem_unified.logic --target d2 --output . --render
-# Generates: diagram.d2.svg
-```
-
-## Supported Visualizations
-
-| Format | Description | File Extension |
+| Format | File Extension | Features |
 | :--- | :--- | :--- |
-| **Mermaid** | Standard UML Class Diagram showing inheritance (`<|--`) and properties. | `.mmd` |
-| **D2**      | Modern diagramming language showing structural relationships and nested properties. | `.d2`  |
-| **Neo4j**   | Cypher query language to populate a graph database. | `.cypher` |
+| **Mermaid** | `.mmd` / `.svg` | Standard UML Class Diagrams showing inheritance (`<|--`), typed fields, and association arrows (`-->`). |
+| **D2** | `.d2` / `.svg` | Modern declarative structural diagrams with container nesting, typed properties, and directed relationship links. |
+| **Neo4j** | `.cypher` | Graph database schema and relationship graph queries. |

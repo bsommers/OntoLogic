@@ -15,19 +15,24 @@ $$    $$/ $$ |  $$ |$$ |$$    $$/ $$ |$$    $$/ $$    $$ |$$ |$$       |
                                                  $$$$$$/              
 ```
 
-## Logic-as-Code Compiler & Ontology Transpiler
+## Logic-as-Code Compiler, Ontology Transpiler & SMT Solver Engine
 
-OntoLogic is a formal First-Order Logic (FOL) domain-specific language (DSL) and multi-target compiler implemented in Haskell. It compiles high-integrity formal ontological specifications into production software artifacts, graph database schemas, knowledge graphs, and visual architecture diagrams.
+OntoLogic is a formal First-Order Logic (FOL) domain-specific language (DSL), multi-target compiler, theorem prover bridge, and interactive REPL implemented in Haskell. It compiles high-integrity formal ontological specifications into production software artifacts, API contracts, graph database schemas, knowledge graphs, SMT-LIB2 theorem prover specifications, and visual architecture diagrams.
 
 ---
 
 ## 🚀 Key Features
 
-* **Formal FOL DSL & Type System**: First-order logic predicates, quantifiers (`forall`, `exists`), implications (`implies`), boolean operators (`and`, `or`, `not`), typed property constraints (`Integer`, `Float`, `Double`, `String`, `Boolean`), and binary relations (`def-relation`).
+* **Formal FOL DSL & Rich Type System**: First-order logic predicates, quantifiers (`forall`, `exists`), implications (`implies`), boolean operators (`and`, `or`, `not`), typed property constraints (`Integer`, `Float`, `Double`, `String`, `Boolean`, custom object concepts), and binary relations (`def-relation`).
 * **Modular Multi-File Namespaces**: Support for `(import "path/file.logic")` and `(namespace "prefix")` with cycle detection, diamond import deduplication, and automatic standard library lookup.
 * **Semantic Static Linter**: Compile-time symbol table resolution, circular inheritance detection, duplicate definitions, intra-axiom propositional contradictions ($P \land \neg P$), and cross-axiom numeric interval contradiction analysis.
 * **Intermediate Representation (IR)**: Decoupled compilation pipeline (`ModelIR`) separating frontend logic ASTs from backend target renderers.
-* **Rich Multi-Target Emitters**:
+* **Interactive Ontology REPL**: Dynamic command-line REPL (`ontologic --repl` or `-t repl`) supporting incremental DSL evaluation, `:load`, `:show`, `:lint`, `:ir`, `:emit <target>`, and `:clear`.
+* **14 Multi-Target Code & Contract Emitters**:
+  * **TypeScript / Zod**: TypeScript type definitions and composable Zod validation schemas (`z.infer`, `.extend()`, `.gte()`, `.lte()`).
+  * **OpenAPI 3.1**: OpenAPI YAML component schemas with `allOf` inheritance composition and JSON Schema validation bounds.
+  * **GraphQL SDL**: GraphQL types, scalar mappings, and query roots (`type Query`).
+  * **SMT-LIB2 / Z3**: Automated consistency verification and satisfiability checking (`check-sat`, `get-model`) for Z3 / CVC5 theorem provers.
   * **Java POJOs**: Jakarta Bean Validation (`@NotNull`, `@Min`, `@Max`, `@DecimalMin`, `@DecimalMax`), typed association fields, and customizable packages (`--java-package`).
   * **Python Pydantic v2**: Pydantic `BaseModel` classes, `Field(ge=..., le=...)` constraints, topological sort for clean runtime resolution, and typed association fields.
   * **Rust Structs**: Idiomatic Rust structs with derives (`Debug, Clone, PartialEq`), field composition, and `validate(&self) -> Result<(), Vec<String>>` methods.
@@ -72,8 +77,23 @@ OntoLogic includes a rigorous, multi-tier standard library covering foundational
 ## 💻 CLI Usage
 
 ```bash
+# Start Interactive REPL session
+stack exec ontologic-exe -- --repl
+
 # Lint ontology model
 stack exec ontologic-exe -- -i ontologic-lib/ocsf_schema.logic -t lint
+
+# Generate TypeScript / Zod validation schemas
+stack exec ontologic-exe -- -i ontologic-lib/ocsf_schema.logic -t ts -o ./generated/ts
+
+# Generate OpenAPI 3.1 specification (YAML)
+stack exec ontologic-exe -- -i ontologic-lib/ocsf_schema.logic -t openapi -o ./generated/openapi
+
+# Generate GraphQL SDL schema
+stack exec ontologic-exe -- -i ontologic-lib/ocsf_schema.logic -t graphql -o ./generated/graphql
+
+# Generate SMT-LIB2 logic for Z3 / CVC5 theorem proving
+stack exec ontologic-exe -- -i ontologic-lib/ocsf_schema.logic -t smt -o ./generated/smt
 
 # Generate Java models with Jakarta Bean Validation
 stack exec ontologic-exe -- -i ontologic-lib/ocsf_schema.logic -t java -o ./generated/java --java-package com.soc.telemetry
@@ -106,13 +126,59 @@ stack exec ontologic-exe -- -i examples/smart_grid_relational.logic -t d2 -o ./g
 
 ---
 
+## ⚡ Interactive REPL Session Example
+
+```text
+$ stack exec ontologic-exe -- --repl
+╔════════════════════════════════════════════════════════════╗
+║              OntoLogic Interactive REPL v1.0               ║
+║   Type ':help' for commands or enter DSL expressions       ║
+╚════════════════════════════════════════════════════════════╝
+ontologic> :load examples/smart_factory.logic
+✅ Loaded examples/smart_factory.logic (4 concepts, 0 lint errors).
+
+ontologic> :show
+Active Registry State:
+  Concepts:   4 -> ["Asset","RoboticArm","ConveyorBelt","Sensor"]
+  Properties: 4 -> ["id","maxPayload","speed","reading"]
+  Relations:  0 -> []
+  Axioms:     3
+  Loaded:     examples/smart_factory.logic
+
+ontologic> :emit ts
+import { z } from "zod";
+
+export const AssetSchema = z.object({
+  id: z.string(),
+});
+export type Asset = z.infer<typeof AssetSchema>;
+
+export const RoboticArmSchema = AssetSchema.extend({
+  maxPayload: z.number().int().gte(1).lte(500),
+});
+export type RoboticArm = z.infer<typeof RoboticArmSchema>;
+
+ontologic> :emit smt
+; SMT-LIB2 Logic Specification generated by OntoLogic
+(set-logic ALL)
+(set-option :produce-models true)
+...
+(check-sat)
+(get-model)
+
+ontologic> :quit
+Goodbye!
+```
+
+---
+
 ## 🛠️ Building & Testing
 
 ```bash
 # Compile with all warnings as errors
 stack build --ghc-options="-Wall -Werror"
 
-# Run full Hspec test suite (149+ test cases)
+# Run full Hspec test suite (187 test cases)
 stack test
 
 # Package standalone distribution release

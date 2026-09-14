@@ -20,6 +20,10 @@ import Emitters.JsonSchema (emitJsonSchema)
 import Emitters.Shacl (emitShacl)
 import Emitters.Rust (emitRust)
 import Emitters.Go (emitGo)
+import Emitters.TypeScript (emitTypeScript)
+import Emitters.OpenApi (emitOpenApi)
+import Emitters.GraphQL (emitGraphQL)
+import Emitters.SMT (emitSMT)
 
 spec :: Spec
 spec = do
@@ -55,6 +59,18 @@ testExampleFile path = do
       let goCode = emitGo reg
       null goCode `shouldBe` False
 
+      let tsCode = emitTypeScript reg
+      null tsCode `shouldBe` False
+
+      let openApiCode = emitOpenApi reg
+      null openApiCode `shouldBe` False
+
+      let graphQLCode = emitGraphQL reg
+      null graphQLCode `shouldBe` False
+
+      let smtCode = emitSMT reg
+      null smtCode `shouldBe` False
+
       let cypherCode = emitCypher reg
       null cypherCode `shouldBe` False
 
@@ -72,5 +88,6 @@ testExampleFile path = do
 
       let d2Code = emitD2 reg
       null d2Code `shouldBe` False
+
 
 
