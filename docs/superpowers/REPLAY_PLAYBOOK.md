@@ -51,12 +51,16 @@ All formal implementation plans are preserved under `docs/superpowers/plans/`:
 
 12. **[Milestone 12: Web/API Emitters, SMT-LIB2 Verification & Interactive REPL](file:///home/bill/src/grok/OntoLogic/docs/superpowers/REPLAY_PLAYBOOK.md)**  
     *Scope:* Implements TypeScript/Zod runtime schemas, OpenAPI 3.1 YAML component specs, GraphQL SDL types and query schema, SMT-LIB2 / Z3 theorem prover verification backend, interactive command-line REPL (`ontologic --repl`), and patches all security scan findings to achieve Grade A (98/100).  
-    *Pull Request:* [#10 on GitHub](https://github.com/bsommers/OntoLogic/pull/10)
+    *Pull Request:* [#13 on GitHub](https://github.com/bsommers/OntoLogic/pull/13)
 
-13. **[Initial Recommendations Implementation Plan](file:///home/bill/src/grok/OntoLogic/docs/superpowers/plans/2026-07-18-implement-ontologic-recommendations.md)**  
+13. **[Milestone 13: Live Z3 SMT Theorem Prover & Language Server Protocol (LSP) Engine](file:///home/bill/src/grok/OntoLogic/docs/superpowers/REPLAY_PLAYBOOK.md)**  
+    *Scope:* Implements live Z3 SMT solver execution (`Solver.hs`), whole-ontology consistency checking, taxonomic subsumption proofs ($A \sqsubseteq B$), empty concept detection, and a full JSON-RPC stdio Language Server Protocol server (`LSP.hs`, `ontologic-lsp`) providing diagnostics, autocompletion, hover docs, and jump-to-definition.  
+    *Pull Request:* [#14 on GitHub](https://github.com/bsommers/OntoLogic/pull/14)
+
+14. **[Initial Recommendations Implementation Plan](file:///home/bill/src/grok/OntoLogic/docs/superpowers/plans/2026-07-18-implement-ontologic-recommendations.md)**  
     *Scope:* Baseline implementation of early emitters and architectural recommendations.
 
-14. **[Critical Architectural Audit & Suggested Improvements](file:///home/bill/src/grok/OntoLogic/docs/SUGGESTED_IMPROVEMENTS.md)**  
+15. **[Critical Architectural Audit & Suggested Improvements](file:///home/bill/src/grok/OntoLogic/docs/SUGGESTED_IMPROVEMENTS.md)**  
     *Scope:* Deep-dive evaluation of the original codebase, analyzing intent versus implementation reality across grammar, AST, linter, emitters, and ecosystem integration.
 
 ---
@@ -238,6 +242,8 @@ stack exec ontologic-exe -- -i logic/fleet.logic -t d2 -o /tmp/ontologic-out/
 OntoLogic/
 ├── app/
 │   └── Main.hs                 # CLI entrypoint; optparse-applicative; target routing
+├── app-lsp/
+│   └── Main.hs                 # Dedicated ontologic-lsp binary entrypoint
 ├── src/
 │   ├── OntoLogic.hs            # AST types: Concept, Property, Term, Formula, Axiom, Registry, Relation
 │   ├── Parser.hs               # Megaparsec S-expression frontend; relations, imports, signed numbers
@@ -245,6 +251,8 @@ OntoLogic/
 │   ├── Linter.hs               # Static semantic analyzer: symbol integrity, cycle detection, interval contradictions
 │   ├── IR.hs                   # ModelIR compilation layer with formal ADTs (CompOp, PropertyType, Value)
 │   ├── REPL.hs                 # Interactive Ontology REPL loop and command evaluator
+│   ├── Solver.hs               # Live Z3 SMT solver runner, subsumption checker, unsatisfiable concept finder
+│   ├── LSP.hs                  # JSON-RPC Language Server Protocol engine (diagnostics, completion, hover, def)
 │   └── Emitters/
 │       ├── TypeScript.hs       # TypeScript interfaces & Zod validation schema emitter
 │       ├── OpenApi.hs          # OpenAPI 3.1 YAML component schemas emitter
@@ -290,6 +298,8 @@ OntoLogic/
 │   ├── OpenApiSpec.hs          # OpenAPI 3.1 YAML emitter tests
 │   ├── GraphQLSpec.hs          # GraphQL SDL schema emitter tests
 │   ├── SMTSpec.hs              # SMT-LIB2 logic & constraint emitter tests
+│   ├── SolverSpec.hs           # Live Z3 SMT solver & subsumption reasoning tests
+│   ├── LSPSpec.hs              # Language Server Protocol JSON-RPC tests
 │   ├── REPLSpec.hs             # Interactive REPL command and evaluation tests
 │   ├── JavaSpec.hs             # Java emitter tests + javac compilation smoke test
 │   ├── PythonSpec.hs           # Python emitter tests + ast.parse syntax + Pydantic validation

@@ -21,6 +21,7 @@ import Emitters.TypeScript (emitTypeScript)
 import Emitters.OpenApi (emitOpenApi)
 import Emitters.GraphQL (emitGraphQL)
 import Emitters.SMT (emitSMT)
+import Solver (checkConsistency, proveSubsumption, findUnsatConcepts, SolverResult(..), SubsumptionResult(..))
 
 data REPLState = REPLState
     { replRegistry :: Registry
@@ -59,15 +60,19 @@ evalREPLCommand state input
     | input `elem` [":help", ":?"] =
         return (state, unlines
             [ "Available REPL Commands:"
-            , "  :load <file.logic>   Load a .logic file and all its imports"
-            , "  :show                Display active registry concepts, properties, relations"
-            , "  :lint                Run semantic linter checks"
-            , "  :ir                  Display compiled ModelIR representation"
-            , "  :emit <target>       Emit code (python, java, rust, go, ts, openapi, graphql, smt, json, shacl)"
-            , "  :clear               Reset active session registry"
-            , "  :quit / :q           Exit the REPL"
-            , "  (def-concept ...)    Add DSL concept, property, relation, or axiom directly"
+            , "  :load <file.logic>    Load a .logic file and all its imports"
+            , "  :show                 Display active registry concepts, properties, relations"
+            , "  :lint                 Run semantic linter checks"
+            , "  :solve / :check       Run Z3 SMT solver to check consistency & satisfiability"
+            , "  :prove <A> <B>        Prove whether concept A is subsumed by concept B (A ⊑ B)"
+            , "  :unsat                Detect empty/contradictory concepts using Z3"
+            , "  :ir                   Display compiled ModelIR representation"
+            , "  :emit <target>        Emit code (python, java, rust, go, ts, openapi, graphql, smt, json, shacl)"
+            , "  :clear                Reset active session registry"
+            , "  :quit / :q            Exit the REPL"
+            , "  (def-concept ...)     Add DSL concept, property, relation, or axiom directly"
             ])
+
 
     | input == ":show" =
         let reg = replRegistry state
@@ -90,6 +95,31 @@ evalREPLCommand state input
     | input == ":ir" =
         let ir = compileRegistry (replRegistry state)
         in return (state, "Compiled ModelIR:\n" ++ show ir)
+
+    | input `elem` [":solve", ":check"] = do
+        res <- checkConsistency (replRegistry state)
+        case res of
+            Sat model -> return (state, "✅ SMT Satisfiable (SAT) — Consistent Model Found:\n" ++ model)
+            Unsat -> return (state, "❌ SMT Unsatisfiable (UNSAT) — Logical Contradiction Detected!")
+            Unknown out -> return (state, "⚠️  SMT Solver Result: " ++ out)
+            SolverError err -> return (state, "❌ SMT Solver Error:\n" ++ err)
+
+    | ":prove " `isPrefixOf` input = do
+        let args = words (trim (drop 7 input))
+        case args of
+            [child, parent] -> do
+                res <- proveSubsumption (replRegistry state) child parent
+                case res of
+                    Subsumed -> return (state, "✅ Theorem Proved: '" ++ child ++ "' ⊑ '" ++ parent ++ "' (Every instance of " ++ child ++ " is necessarily a " ++ parent ++ ").")
+                    NotSubsumed model -> return (state, "❌ Theorem Disproved: '" ++ child ++ "' is NOT subsumed by '" ++ parent ++ "'. Counterexample model:\n" ++ model)
+                    ProofError err -> return (state, "❌ Solver Error in Subsumption Proof:\n" ++ err)
+            _ -> return (state, "⚠️  Usage: :prove <ConceptA> <ConceptB>")
+
+    | input == ":unsat" = do
+        unsatList <- findUnsatConcepts (replRegistry state)
+        if null unsatList
+            then return (state, "✅ All concepts are satisfiable (0 empty concepts).")
+            else return (state, "❌ Unsatisfiable / Contradictory Concepts Found:\n" ++ unlines (map ("  - " ++) unsatList))
 
     | input == ":clear" =
         return (initialREPLState, "✨ Session registry cleared.")

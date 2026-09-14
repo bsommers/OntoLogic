@@ -70,3 +70,23 @@ spec = describe "Interactive REPL Engine" $ do
         (clearedState, clearOut) <- evalREPLCommand loadedState ":clear"
         clearOut `shouldContain` "Session registry cleared."
         length (concepts (replRegistry clearedState)) `shouldBe` 0
+
+    it "runs Z3 solver consistency check (:solve) from REPL" $ do
+        (s1, _) <- evalREPLCommand initialREPLState "(def-concept Device)"
+        (s2, _) <- evalREPLCommand s1 "(def-property battery Device Integer)"
+        (_, solveOut) <- evalREPLCommand s2 ":solve"
+        solveOut `shouldContain` "SMT Satisfiable (SAT)"
+
+    it "runs taxonomic subsumption proof (:prove) from REPL" $ do
+        (s1, _) <- evalREPLCommand initialREPLState "(def-concept Vehicle)"
+        (s2, _) <- evalREPLCommand s1 "(def-concept Car Vehicle)"
+        (_, proveOut) <- evalREPLCommand s2 ":prove Car Vehicle"
+        proveOut `shouldContain` "Theorem Proved"
+        proveOut `shouldContain` "Car"
+        proveOut `shouldContain` "Vehicle"
+
+    it "runs concept unsatisfiability check (:unsat) from REPL" $ do
+        (s1, _) <- evalREPLCommand initialREPLState "(def-concept NormalDevice)"
+        (_, unsatOut) <- evalREPLCommand s1 ":unsat"
+        unsatOut `shouldContain` "All concepts are satisfiable"
+

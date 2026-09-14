@@ -1,0 +1,189 @@
+module Solver
+    ( SolverResult(..)
+    , SubsumptionResult(..)
+    , runZ3
+    , checkConsistency
+    , proveSubsumption
+    , findUnsatConcepts
+    ) where
+
+import OntoLogic
+import IR
+import System.Process (readProcessWithExitCode)
+import System.Exit (ExitCode(..))
+import Control.Exception (try, IOException)
+import Data.List (isPrefixOf)
+
+data SolverResult
+    = Sat String
+    | Unsat
+    | Unknown String
+    | SolverError String
+    deriving (Show, Eq)
+
+data SubsumptionResult
+    = Subsumed
+    | NotSubsumed String
+    | ProofError String
+    deriving (Show, Eq)
+
+-- | Run raw SMT-LIB2 code through the Z3 solver via standard input
+runZ3 :: String -> IO (Either String String)
+runZ3 smtInput = do
+    result <- try (readProcessWithExitCode "z3" ["-in"] smtInput) :: IO (Either IOException (ExitCode, String, String))
+    case result of
+        Left ex -> return (Left $ "Failed to execute Z3 solver: " ++ show ex ++ "\nEnsure 'z3' is installed and available in PATH.")
+        Right (ExitFailure code, stdout, stderr) ->
+            let trimmed = dropWhile (`elem` (" \t\r\n" :: String)) stdout
+            in if "unsat" `isPrefixOf` trimmed
+               then return (Right stdout)
+               else return (Left $ "Z3 exited with error code " ++ show code ++ ": " ++ stderr)
+        Right (ExitSuccess, stdout, _) ->
+            return (Right stdout)
+
+-- | Check consistency and satisfiability of the entire ontology registry
+checkConsistency :: Registry -> IO SolverResult
+checkConsistency reg = do
+    let smtCode = emitSMTForConsistency reg
+    res <- runZ3 smtCode
+    case res of
+        Left err -> return (SolverError err)
+        Right out ->
+            let trimmed = dropWhile (`elem` (" \t\r\n" :: String)) out
+            in if "sat" `isPrefixOf` trimmed
+               then return (Sat out)
+               else if "unsat" `isPrefixOf` trimmed
+               then return Unsat
+               else return (Unknown out)
+
+-- | Prove whether ConceptA is subsumed by ConceptB (A ⊑ B) under the ontology axioms
+proveSubsumption :: Registry -> String -> String -> IO SubsumptionResult
+proveSubsumption reg child parent = do
+    let baseSmt = emitSMTBase reg
+        transitivityRules =
+            "; Transitivity & Reflexivity Axioms for Subsumption Reasoning\n" ++
+            "(assert (forall ((x Entity)) (subClassOf x x)))\n" ++
+            "(assert (forall ((x Entity) (y Entity) (z Entity))\n" ++
+            "  (=> (and (subClassOf x y) (subClassOf y z))\n" ++
+            "      (subClassOf x z))))\n\n"
+        childId = sanitizeIdent child
+        parentId = sanitizeIdent parent
+        negatedGoal =
+            "; Negation of Subsumption Goal: NOT (subClassOf " ++ childId ++ " " ++ parentId ++ ")\n" ++
+            "(assert (not (subClassOf " ++ childId ++ " " ++ parentId ++ ")))\n" ++
+            "(check-sat)\n" ++
+            "(get-model)\n"
+        fullSmt = baseSmt ++ transitivityRules ++ negatedGoal
+    res <- runZ3 fullSmt
+    case res of
+        Left err -> return (ProofError err)
+        Right out ->
+            let trimmed = dropWhile (`elem` (" \t\r\n" :: String)) out
+            in if "unsat" `isPrefixOf` trimmed
+               then return Subsumed
+               else if "sat" `isPrefixOf` trimmed
+               then return (NotSubsumed out)
+               else return (ProofError out)
+
+-- | Find all unsatisfiable (logically empty/contradictory) concepts in the registry
+findUnsatConcepts :: Registry -> IO [String]
+findUnsatConcepts reg = do
+    let modelIR = compileRegistry reg
+        classes = irClasses modelIR
+    unsatResults <- mapM checkSingleClassSatisfiability classes
+    return [ compClassName cls | (cls, isUnsat) <- zip classes unsatResults, isUnsat ]
+
+checkSingleClassSatisfiability :: CompiledClass -> IO Bool
+checkSingleClassSatisfiability cls = do
+    let cName = sanitizeIdent (compClassName cls)
+        props = compProperties cls
+        smtCode =
+            "; SMT check for concept " ++ cName ++ "\n" ++
+            "(set-logic ALL)\n" ++
+            "(declare-sort Entity 0)\n" ++
+            "(declare-const " ++ cName ++ " Entity)\n" ++
+            concatMap (emitPropertyFunction cName) props ++
+            "(check-sat)\n"
+    res <- runZ3 smtCode
+    case res of
+        Right out ->
+            let trimmed = dropWhile (`elem` (" \t\r\n" :: String)) out
+            in return ("unsat" `isPrefixOf` trimmed)
+        Left _ -> return False
+
+-- | Emit SMT-LIB2 for consistency checking
+emitSMTForConsistency :: Registry -> String
+emitSMTForConsistency reg =
+    emitSMTBase reg ++ "(check-sat)\n(get-model)\n"
+
+-- | Emit base SMT declarations without check-sat
+emitSMTBase :: Registry -> String
+emitSMTBase reg =
+    let modelIR = compileRegistry reg
+        classes = irClasses modelIR
+        rels = irRelations modelIR
+    in "; SMT-LIB2 Base Declarations generated by OntoLogic Solver\n" ++
+       "(set-logic ALL)\n\n" ++
+       "(declare-sort Entity 0)\n\n" ++
+       concatMap emitConceptConst classes ++ "\n" ++
+       "(declare-fun subClassOf (Entity Entity) Bool)\n" ++
+       concatMap emitHierarchy classes ++ "\n" ++
+       concatMap emitClassProperties classes ++ "\n" ++
+       concatMap emitRelationDeclaration rels ++ "\n"
+
+emitConceptConst :: CompiledClass -> String
+emitConceptConst cls =
+    "(declare-const " ++ sanitizeIdent (compClassName cls) ++ " Entity)\n"
+
+emitHierarchy :: CompiledClass -> String
+emitHierarchy cls =
+    case compParentClass cls of
+        Just p  -> "(assert (subClassOf " ++ sanitizeIdent (compClassName cls) ++ " " ++ sanitizeIdent p ++ "))\n"
+        Nothing -> ""
+
+emitClassProperties :: CompiledClass -> String
+emitClassProperties cls =
+    let cName = sanitizeIdent (compClassName cls)
+        props = compProperties cls
+    in concatMap (emitPropertyFunction cName) props
+
+emitPropertyFunction :: String -> CompiledProperty -> String
+emitPropertyFunction cName p =
+    let fName = cName ++ "_" ++ sanitizeIdent (compPropName p)
+        pType = compPropType p
+        smtType = mapSmtType pType
+        decl = "(declare-fun " ++ fName ++ " (Entity) " ++ smtType ++ ")\n"
+        constraints = compConstraints p
+        assertions = concatMap (emitPropertyAssertion cName fName pType) constraints
+    in decl ++ assertions
+
+emitPropertyAssertion :: String -> String -> PropertyType -> BoundConstraint -> String
+emitPropertyAssertion cName fName pType (BoundConstraint op val) =
+    let valStr = if pType `elem` [PTFloat, PTDouble] && not ('.' `elem` valueToString val)
+                 then valueToString val ++ ".0"
+                 else valueToString val
+        app = "(" ++ fName ++ " " ++ cName ++ ")"
+        opStr = case op of
+            OpGt  -> ">"
+            OpGte -> ">="
+            OpLt  -> "<"
+            OpLte -> "<="
+            OpEq  -> "="
+            OpNe  -> "distinct"
+    in "(assert (" ++ opStr ++ " " ++ app ++ " " ++ valStr ++ "))\n"
+
+emitRelationDeclaration :: CompiledRelation -> String
+emitRelationDeclaration rel =
+    let rName = sanitizeIdent (compRelName rel)
+        dName = sanitizeIdent (compRelDomain rel)
+        rngName = sanitizeIdent (compRelRange rel)
+    in "(declare-fun " ++ rName ++ " (Entity Entity) Bool)\n" ++
+       "(assert (" ++ rName ++ " " ++ dName ++ " " ++ rngName ++ "))\n"
+
+mapSmtType :: PropertyType -> String
+mapSmtType PTInteger    = "Int"
+mapSmtType PTFloat      = "Real"
+mapSmtType PTDouble     = "Real"
+mapSmtType PTBoolean    = "Bool"
+mapSmtType PTString     = "String"
+mapSmtType (PTCustom _) = "Entity"

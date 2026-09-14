@@ -25,6 +25,8 @@ import Emitters.OpenApi (emitOpenApi)
 import Emitters.GraphQL (emitGraphQL)
 import Emitters.SMT (emitSMT)
 import REPL (runREPL)
+import Solver (checkConsistency, SolverResult(..))
+import LSP (runLSPServer)
 
 data Args = Args
   { input       :: Maybe String
@@ -33,6 +35,8 @@ data Args = Args
   , javaPackage :: Maybe String
   , render      :: Bool
   , replMode    :: Bool
+  , lspMode     :: Bool
+  , solveMode   :: Bool
   }
 
 argsParser :: ParserInfo Args
@@ -40,19 +44,23 @@ argsParser = info (helper <*> opts) fullDesc
   where
     opts = Args
       <$> optional (strOption (long "input" <> short 'i' <> help "Path to .logic file"))
-      <*> optional (strOption (long "target" <> short 't' <> help "Target: java, python, rust, go, ts, openapi, graphql, smt, jsonschema, shacl, mermaid, d2, lint, repl"))
+      <*> optional (strOption (long "target" <> short 't' <> help "Target: java, python, rust, go, ts, openapi, graphql, smt, jsonschema, shacl, mermaid, d2, lint, solve, repl, lsp"))
       <*> optional (strOption (long "output" <> short 'o' <> help "Output directory or file"))
       <*> optional (strOption (long "java-package" <> help "Java package name for generated models (default: com.hivemq.generated)"))
       <*> switch (long "render" <> help "Render output to image (requires mmdc or d2 CLI installed)")
       <*> switch (long "repl" <> help "Start interactive ontology REPL session")
+      <*> switch (long "lsp" <> help "Start Language Server Protocol (LSP) stdio server")
+      <*> switch (long "solve" <> help "Run Z3 SMT solver consistency and satisfiability check")
 
 main :: IO ()
 main = do
     args <- execParser argsParser
-    if replMode args || target args == Just "repl"
+    if lspMode args || target args == Just "lsp"
+        then runLSPServer
+        else if replMode args || target args == Just "repl"
         then runREPL
         else case input args of
-            Nothing -> putStrLn "Error: --input is required (or use --repl for interactive mode)" >> exitFailure
+            Nothing -> putStrLn "Error: --input is required (or use --repl / --lsp)" >> exitFailure
             Just inpFile -> do
                 loadRes <- loadRegistryWithImports inpFile
                 case loadRes of
@@ -63,13 +71,26 @@ main = do
                         let errors = lintRegistry registry
                         if not (null errors)
                             then mapM_ putStrLn errors >> exitFailure
-                            else case (maybe "lint" id (target args), output args) of
-                                ("lint", _) -> processTarget "lint" "." (javaPackage args) (render args) registry
-                                (t, Just out) -> processTarget t out (javaPackage args) (render args) registry
-                                (t, Nothing) -> putStrLn ("Error: --output is required for target: " ++ t) >> exitFailure
+                            else if solveMode args || target args == Just "solve"
+                                then runSolverCheck registry
+                                else case (maybe "lint" id (target args), output args) of
+                                    ("lint", _) -> processTarget "lint" "." (javaPackage args) (render args) registry
+                                    (t, Just out) -> processTarget t out (javaPackage args) (render args) registry
+                                    (t, Nothing) -> putStrLn ("Error: --output is required for target: " ++ t) >> exitFailure
+
+runSolverCheck :: Registry -> IO ()
+runSolverCheck reg = do
+    res <- checkConsistency reg
+    case res of
+        Sat _ -> putStrLn "✅ SMT Satisfiable (SAT) — Ontology is logically consistent."
+        Unsat -> putStrLn "❌ SMT Unsatisfiable (UNSAT) — Logical contradiction detected!" >> exitFailure
+        Unknown out -> putStrLn ("⚠️  SMT Solver Result: " ++ out)
+        SolverError err -> putStrLn ("❌ SMT Solver Error: " ++ err) >> exitFailure
 
 processTarget :: String -> String -> Maybe String -> Bool -> Registry -> IO ()
 processTarget "lint" _ _ _ _ = putStrLn "✅ Logic Validated successfully."
+processTarget "solve" _ _ _ reg = runSolverCheck reg
+
 
 processTarget "java" out jPkg _ reg = do
     createDirectoryIfMissing True out

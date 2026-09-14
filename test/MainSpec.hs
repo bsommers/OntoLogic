@@ -139,4 +139,10 @@ spec = do
       exists `shouldBe` True
       removeDirectoryRecursive outDir
 
+    it "runs Z3 solver consistency check with -t solve" $ do
+      (exitCode, stdout, _) <- readProcessWithExitCode "stack" ["exec", "ontologic-exe", "--", "-i", "logic/fleet.logic", "-t", "solve"] ""
+      exitCode `shouldBe` ExitSuccess
+      stdout `shouldContain` "SMT Satisfiable (SAT)"
+
+
 
