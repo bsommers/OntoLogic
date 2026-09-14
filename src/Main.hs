@@ -18,6 +18,8 @@ import Emitters.Mermaid (emitMermaid)
 import Emitters.D2 (emitD2)
 import Emitters.JsonSchema (emitJsonSchema)
 import Emitters.Shacl (emitShacl)
+import Emitters.Rust (emitRust)
+import Emitters.Go (emitGo)
 
 data Args = Args
   { input       :: String
@@ -32,7 +34,7 @@ argsParser = info (helper <*> opts) fullDesc
   where
     opts = Args
       <$> strOption (long "input" <> short 'i' <> help "Path to .logic file")
-      <*> strOption (long "target" <> short 't' <> help "Target: java, python, neo4j, owl, mermaid, d2, jsonschema, shacl, lint")
+      <*> strOption (long "target" <> short 't' <> help "Target: java, python, rust, go, neo4j, owl, jsonschema, shacl, mermaid, d2, lint")
       <*> optional (strOption (long "output" <> short 'o' <> help "Output directory or file"))
       <*> optional (strOption (long "java-package" <> help "Java package name for generated models (default: com.hivemq.generated)"))
       <*> switch (long "render" <> help "Render output to image (requires mmdc or d2 CLI installed)")
@@ -70,6 +72,24 @@ processTarget "python" out _ _ reg = do
     warnUnmappedAxioms "Python" reg
     writeFile (out ++ "/models.py") (emitPython reg)
     putStrLn $ "Generated Python models in " ++ out
+
+processTarget "rust" out _ _ reg = do
+    createDirectoryIfMissing True out
+    warnUnmappedAxioms "Rust" reg
+    writeFile (out ++ "/models.rs") (emitRust reg)
+    putStrLn $ "Generated Rust models in " ++ out
+
+processTarget "go" out _ _ reg = do
+    createDirectoryIfMissing True out
+    warnUnmappedAxioms "Go" reg
+    writeFile (out ++ "/models.go") (emitGo reg)
+    putStrLn $ "Generated Go models in " ++ out
+
+processTarget "golang" out _ _ reg = do
+    createDirectoryIfMissing True out
+    warnUnmappedAxioms "Go" reg
+    writeFile (out ++ "/models.go") (emitGo reg)
+    putStrLn $ "Generated Go models in " ++ out
 
 processTarget "neo4j" out _ _ reg = do
     createDirectoryIfMissing True out

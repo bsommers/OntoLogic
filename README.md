@@ -30,8 +30,12 @@ OntoLogic is a formal First-Order Logic (FOL) domain-specific language (DSL) and
 * **Rich Multi-Target Emitters**:
   * **Java POJOs**: Jakarta Bean Validation (`@NotNull`, `@Min`, `@Max`, `@DecimalMin`, `@DecimalMax`), typed association fields, and customizable packages (`--java-package`).
   * **Python Pydantic v2**: Pydantic `BaseModel` classes, `Field(ge=..., le=...)` constraints, topological sort for clean runtime resolution, and typed association fields.
+  * **Rust Structs**: Idiomatic Rust structs with derives (`Debug, Clone, PartialEq`), field composition, and `validate(&self) -> Result<(), Vec<String>>` methods.
+  * **Go Structs**: Go structs with JSON tags, struct embedding for inheritance, and `Validate() []string` methods.
   * **Neo4j Cypher**: ABox/TBox decoupled schema creation (`:OntologyClass`), typed relationship edges (`-[:REL]->`), and modern audit queries (`elementId(n)`).
   * **W3C OWL/RDF XML**: Standards-compliant OWL ontologies (`owl:Class`, `owl:DatatypeProperty`, `owl:ObjectProperty`, `rdfs:subClassOf`, `rdfs:domain`, `rdfs:range`).
+  * **JSON Schema**: Draft 2020-12 / Draft 7 schemas with `$defs`, `allOf` inheritance chains, and numerical bound constraints.
+  * **W3C SHACL Shapes**: Shapes Constraint Language rules in Turtle syntax (`sh:NodeShape`, `sh:PropertyShape`, `sh:datatype`, `sh:class`, `sh:min/maxInclusive`).
   * **Mermaid & D2 Visualizers**: Class diagrams and relation arrows with optional headless CLI rendering (`--render`).
 
 ---
@@ -76,6 +80,18 @@ stack exec ontologic-exe -- -i ontologic-lib/ocsf_schema.logic -t java -o ./gene
 
 # Generate Python Pydantic v2 models
 stack exec ontologic-exe -- -i ontologic-lib/sigma_rules.logic -t python -o ./generated/python
+
+# Generate Rust models with built-in validation methods
+stack exec ontologic-exe -- -i ontologic-lib/ocsf_schema.logic -t rust -o ./generated/rust
+
+# Generate Go models with validation methods
+stack exec ontologic-exe -- -i ontologic-lib/ocsf_schema.logic -t go -o ./generated/go
+
+# Generate JSON Schema (Draft 2020-12)
+stack exec ontologic-exe -- -i ontologic-lib/stix_cve.logic -t jsonschema -o ./generated/jsonschema
+
+# Generate W3C SHACL Shapes (Turtle format)
+stack exec ontologic-exe -- -i ontologic-lib/bfo_2020.logic -t shacl -o ./generated/shacl
 
 # Generate Neo4j Cypher schema & audit scripts
 stack exec ontologic-exe -- -i ontologic-lib/mitre_attack.logic -t neo4j -o ./generated/cypher

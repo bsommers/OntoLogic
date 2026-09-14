@@ -243,6 +243,8 @@ OntoLogic/
 │   └── Emitters/
 │       ├── Java.hs             # Jakarta Bean Validation + Java POJO emitter (with sanitizeIdent)
 │       ├── Python.hs           # Pydantic v2 emitter with topological class sort (with sanitizeIdent)
+│       ├── Rust.hs             # Rust struct emitter with built-in validation methods (with sanitizeIdent)
+│       ├── Go.hs               # Go struct emitter with JSON tags & Validate() methods (with sanitizeIdent)
 │       ├── Neo4j.hs            # Modern Cypher emitter (:OntologyClass, relations + elementId)
 │       ├── Owl.hs              # W3C OWL XML emitter with namespace validation & owl:ObjectProperty
 │       ├── JsonSchema.hs       # JSON Schema (Draft 2020-12) emitter with numeric constraints & refs
@@ -277,6 +279,8 @@ OntoLogic/
 │   ├── TelemetryMonitoringSpec.hs # OCSF v1.1.0 and SIGMA detection rules tests
 │   ├── JavaSpec.hs             # Java emitter tests + javac compilation smoke test
 │   ├── PythonSpec.hs           # Python emitter tests + ast.parse syntax + Pydantic validation
+│   ├── RustSpec.hs             # Rust emitter tests + rustc compilation smoke test
+│   ├── GoSpec.hs               # Go emitter tests + go vet validation smoke test
 │   ├── JsonSchemaSpec.hs       # JSON Schema structure & Python json.loads syntax tests
 │   ├── ShaclSpec.hs            # W3C SHACL node/property shapes & datatype tests
 │   ├── Neo4jSpec.hs            # Cypher syntax & metamodel tests
