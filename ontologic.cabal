@@ -87,6 +87,7 @@ test-suite ontologic-test
   main-is: Spec.hs
   other-modules:
       AIGovernanceSpec
+      ComplianceGRCSpec
       D2Spec
       ExamplesSpec
       ImportSpec
