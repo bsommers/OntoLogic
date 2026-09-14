@@ -13,6 +13,7 @@ echo "🔨 Building OntoLogic binary via Stack..."
 stack build --ghc-options="-Wall -Werror -O2"
 
 BIN_PATH="$(stack path --local-install-root)/bin/ontologic-exe"
+LSP_BIN_PATH="$(stack path --local-install-root)/bin/ontologic-lsp"
 if [ ! -f "$BIN_PATH" ]; then
   echo "❌ Error: Binary not found at $BIN_PATH" >&2
   exit 1
@@ -24,6 +25,11 @@ mkdir -p "${TARGET_DIR}/bin" "${TARGET_DIR}/ontologic-lib" "${TARGET_DIR}/exampl
 
 cp "$BIN_PATH" "${TARGET_DIR}/bin/ontologic"
 chmod +x "${TARGET_DIR}/bin/ontologic"
+
+if [ -f "$LSP_BIN_PATH" ]; then
+  cp "$LSP_BIN_PATH" "${TARGET_DIR}/bin/ontologic-lsp"
+  chmod +x "${TARGET_DIR}/bin/ontologic-lsp"
+fi
 
 cp ontologic-lib/*.logic "${TARGET_DIR}/ontologic-lib/"
 cp examples/*.logic "${TARGET_DIR}/examples/"

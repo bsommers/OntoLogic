@@ -49,6 +49,8 @@ ontologic -i <input.logic> -t <target> -o <output_directory> [options]
 | Target | Description | Output File | Sample Command |
 | :--- | :--- | :--- | :--- |
 | `lint` | Static semantic verification | Console output | `ontologic -i model.logic -t lint` |
+| `solve` | Z3 SMT consistency & satisfiability check | Console output | `ontologic -i model.logic -t solve` |
+| `lsp` | Language Server Protocol (LSP) stdio server | Stdio stream | `ontologic-lsp` / `ontologic --lsp` |
 | `repl` | Interactive Ontology REPL | Interactive shell | `ontologic --repl` |
 | `ts` / `typescript` / `zod` | TypeScript interfaces & Zod runtime validation | `models.ts` | `ontologic -i model.logic -t ts -o ./ts` |
 | `openapi` | OpenAPI 3.1 YAML component schemas | `openapi.yaml` | `ontologic -i model.logic -t openapi -o ./api` |
@@ -202,6 +204,60 @@ OntoLogic includes a compile-time static analyzer (`-t lint`) that guarantees lo
 3. **Duplicate Definitions:** Rejects duplicate concept or property definitions.
 4. **Intra-Axiom Contradictions:** Flags direct contradictions ($P \land \neg P$).
 5. **Cross-Axiom Interval Contradictions:** Flags disjoint numerical intervals across separate axioms (e.g. `(gt score 10)` and `(lt score 5)` on the same concept).
+
+---
+
+## 🔬 Live Z3 SMT Theorem Proving & Subsumption Reasoning
+
+OntoLogic integrates directly with the Z3 SMT solver to perform live formal verification on your ontology models.
+
+### 1. Consistency & Satisfiability Checking
+```bash
+# Check whole-ontology satisfiability
+stack exec ontologic-exe -- -i ontologic-lib/ocsf_schema.logic -t solve
+```
+
+### 2. REPL Theorem Proving & Reasoning
+In the interactive REPL (`ontologic --repl`):
+- `:solve` / `:check`: Verify whether the current in-memory ontology is satisfiable and display the satisfying Z3 model.
+- `:prove <ConceptA> <ConceptB>`: Proves whether $\text{ConceptA} \sqsubseteq \text{ConceptB}$ is a mathematically necessary consequence of the hierarchy and axioms.
+- `:unsat`: Identifies whether any concept has contradictory constraints that make it logically empty.
+
+---
+
+## 🛠️ Language Server Protocol (LSP) Editor Integration
+
+OntoLogic includes a built-in Language Server Protocol engine (`ontologic-lsp` / `ontologic --lsp`) providing syntax checking, diagnostics squiggles, autocompletion, hover documentation, and jump-to-definition.
+
+### VS Code Integration
+Add to your VS Code settings or LSP client configuration:
+```json
+{
+  "ontologic.lsp.path": "/usr/local/bin/ontologic-lsp",
+  "files.associations": {
+    "*.logic": "lisp"
+  }
+}
+```
+
+### Neovim Integration (`nvim-lspconfig`)
+```lua
+local lspconfig = require('lspconfig')
+local configs = require('lspconfig.configs')
+
+if not configs.ontologic_lsp then
+  configs.ontologic_lsp = {
+    default_config = {
+      cmd = { 'ontologic-lsp' },
+      filetypes = { 'logic', 'lisp' },
+      root_dir = lspconfig.util.root_pattern('.git', 'package.yaml'),
+      settings = {},
+    },
+  }
+end
+
+lspconfig.ontologic_lsp.setup{}
+```
 
 ---
 

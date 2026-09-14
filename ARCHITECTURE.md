@@ -71,11 +71,22 @@ graph TD
 - `CompiledRelation`: Normalized binary relationships across classes.
 - `irUnmappedAxioms`: Identifies complex non-ground axioms that cannot be mapped into basic property constraints and raises target-specific warnings.
 
-### 4. Interactive REPL Subsystem (`src/REPL.hs`)
-- Maintains an in-memory `REPLState` consisting of the active `Registry` and loaded file paths.
-- Provides interactive command dispatch (`:load`, `:show`, `:lint`, `:ir`, `:emit`, `:clear`) and dynamic parsing of live S-expressions into the session registry.
+### 4. Live Z3 SMT Solver & Automated Proof-Checking Engine (`src/Solver.hs`)
+- **Direct SMT Execution:** Bridges the compiled AST to Z3 / CVC5 theorem provers via standard input.
+- **Consistency Verification:** Checks whole-ontology satisfiability without full compilation overhead.
+- **Taxonomic Subsumption Proofs:** Formulates negated subsumption goals $\neg (A \sqsubseteq B)$ with transitivity and reflexivity axioms, proving theorems when `unsat` and returning concrete counterexamples when `sat`.
+- **Empty Concept Detection:** Evaluates isolated concept properties to flag contradictory or unsatisfiable concepts.
 
-### 5. Backend Emitters (`src/Emitters/`)
+### 5. Language Server Protocol (LSP) Engine (`src/LSP.hs`)
+- **JSON-RPC 2.0 Protocol:** Operates over stdio for editor integration with VS Code, Neovim, Emacs, and Helix.
+- **Incremental Document Synchronization:** Processes `textDocument/didOpen`, `didChange`, `didSave`, and publishes real-time diagnostic squiggles.
+- **IDE Features:** Provides contextual autocompletions (keywords, types, declared concepts/properties), Markdown hover tooltips, and jump-to-definition resolution.
+
+### 6. Interactive REPL Subsystem (`src/REPL.hs`)
+- Maintains an in-memory `REPLState` consisting of the active `Registry` and loaded file paths.
+- Provides interactive command dispatch (`:load`, `:show`, `:lint`, `:solve`, `:prove`, `:unsat`, `:ir`, `:emit`, `:clear`) and dynamic parsing of live S-expressions into the session registry.
+
+### 7. Backend Emitters (`src/Emitters/`)
 1. **Web & API Formats:**
    - `TypeScript.hs`: Emits TypeScript types and Zod schemas (`z.object`, `z.number().int().gte()`, `.extend()`).
    - `OpenApi.hs`: Emits OpenAPI 3.1 YAML specifications with `allOf` and numerical bounds.
