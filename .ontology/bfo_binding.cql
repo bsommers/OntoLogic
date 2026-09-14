@@ -1,0 +1,1 @@
+CREATE (d:Domain {name: 'OntologyLogic'})-[:SUBCLASS_OF]->(b:BFO:Continuant:GenericallyDependentContinuant)
