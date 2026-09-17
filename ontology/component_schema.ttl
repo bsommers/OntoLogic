@@ -1,0 +1,26 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix bfo: <http://purl.obolibrary.org/obo/BFO_> .
+@prefix cco: <http://www.ontologyrepository.com/CommonCoreOntologies/> .
+@prefix dsf: <http://bsommers.github.io/factory_instructions/domain#> .
+@prefix : <http://bsommers.github.io/OntoLogic/> .
+
+<http://bsommers.github.io/OntoLogic/> a owl:Ontology ;
+    owl:imports <http://bsommers.github.io/factory_instructions/domain#> ;
+    rdfs:label "Tier 4 Component Ontology: OntoLogic" ;
+    rdfs:comment "Component-level semantic model grounded in BFO 2020 and DSF Domain Ontology." ;
+    owl:versionInfo "1.0.0" .
+
+:OntoLogicNode a dsf:DarkSoftwareFactory ;
+    rdfs:label "OntoLogic Component Node" ;
+    dsf:hasStratumTier :COMPILERS_LOGICStratum ;
+    cco:has_agent :OntoLogicAgent .
+
+:COMPILERS_LOGICStratum a dsf:PosetStratum ;
+    rdfs:label "Tier 20: Compilers & Formal Logic" ;
+    dsf:poset_tier_level 20 .
+
+:OntoLogicAgent a cco:AutonomousSoftwareAgent ;
+    rdfs:label "OntoLogic Autonomous Agent" .
