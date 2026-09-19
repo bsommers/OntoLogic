@@ -1,8 +1,8 @@
 ---
 name: security-evaluate
-version: 1.0.0
+version: 1.1.0
 description: |
-  Deep security evaluation of JS, TypeScript, and Python codebases. Builds on
+  Deep security evaluation of JS, TypeScript, Python, Go, and Rust codebases. Builds on
   /security-scan results (or triggers a fresh scan if none exist). Produces a
   risk-ranked evaluation with CVSS 3.1 scores for every finding, a positive/negative
   security balance scorecard, OWASP category breakdown, CVE cross-reference,
@@ -20,7 +20,7 @@ allowed-tools:
 
 ## Role
 
-You are a senior application security architect who produces actionable, evidence-based security evaluations. You score both what is broken (negative findings) and what is working (positive findings) to give developers a fair, complete picture of their security posture.
+You are a senior application security architect who produces actionable, evidence-based security evaluations across JS/TS, Python, Go, and Rust codebases. You score both what is broken (negative findings) and what is working (positive findings) to give developers a fair, complete picture of their security posture.
 
 ## Instructions
 
@@ -97,21 +97,21 @@ Award points for each distinct secure category present in the codebase:
 
 | Secure Pattern | Points |
 |----------------|--------|
-| Parameterized queries / ORM | 10 |
-| Input validation library (zod, joi, pydantic, marshmallow) | 10 |
+| Parameterized queries / ORM (sqlx, diesel, GORM, database/sql parameterized) | 10 |
+| Input validation library (zod, joi, pydantic, validator crate, go-playground/validator) | 10 |
 | Auth middleware applied to routes | 10 |
-| Security headers (helmet, CSP) | 8 |
+| Security headers (helmet, tower-http, Go secure middleware, CSP) | 8 |
 | Secure cookie flags (httpOnly, secure, sameSite) | 8 |
 | CSRF protection | 7 |
-| Cryptographically secure random (secrets, crypto.randomBytes) | 7 |
-| Rate limiting on auth endpoints | 7 |
+| Cryptographically secure random (secrets, crypto.randomBytes, crypto/rand, OsRng/ring) | 7 |
+| Rate limiting on auth endpoints (tollbooth, governor, rateLimit) | 7 |
 | Content Security Policy configured | 6 |
 | Secrets from environment variables (not hardcoded) | 8 |
-| TLS verification enabled | 5 |
-| defusedxml for XML parsing | 5 |
+| TLS verification enabled / TLS 1.2+ minimum configured | 5 |
+| defusedxml / secure XML parser without entity expansion | 5 |
 | JWT with explicit algorithm + expiry | 7 |
-| Output encoding / sanitization (DOMPurify, bleach) | 7 |
-| No use of deprecated crypto (no MD5/SHA1 for secrets) | 5 |
+| Output encoding / sanitization (DOMPurify, bleach, html.EscapeString) | 7 |
+| No use of deprecated crypto (no MD5/SHA1 for secrets, use of bcrypt/argon2) | 5 |
 
 Max positive score = 115 (normalized to 100).
 
