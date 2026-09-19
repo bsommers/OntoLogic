@@ -26,6 +26,17 @@
     "lsp"
   ],
   "main": "./out/extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Binary paths and the solver backend come from settings, so they are restricted in untrusted workspaces.",
+      "restrictedConfigurations": [
+        "ontologic.lsp.path",
+        "ontologic.cli.path",
+        "ontologic.solver.prover"
+      ]
+    }
+  },
   "contributes": {
     "languages": [
       {
@@ -77,7 +88,14 @@
         "ontologic.lsp.path": {
           "type": "string",
           "default": "ontologic-lsp",
+          "scope": "machine",
           "description": "Path to the ontologic-lsp binary executable."
+        },
+        "ontologic.cli.path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Path to the ontologic CLI (ontologic or ontologic-exe). Empty = look next to the LSP binary, then the stack build, then PATH."
         },
         "ontologic.solver.prover": {
           "type": "string",
