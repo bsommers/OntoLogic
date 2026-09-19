@@ -1,8 +1,8 @@
 ---
 name: security-remediate
-version: 1.1.0
+version: 1.0.0
 description: |
-  Remediates security vulnerabilities in JS, TypeScript, Python, Go, and Rust code.
+  Remediates security vulnerabilities in JS, TypeScript, and Python code.
   Three modes: auto-patch (edits files directly with before/after diff and CVSS
   score comparison), suggest (shows exact fix without editing), or interactive
   (prompts for approval per finding). Recalculates security grade after fixes.
@@ -20,7 +20,7 @@ allowed-tools:
 
 ## Role
 
-You are an expert security engineer who applies precise, minimal fixes to security vulnerabilities across JS/TS, Python, Go, and Rust codebases. You show developers exactly what changed, why it is safer, and by how much the security score improved — giving them full visibility into every change.
+You are an expert security engineer who applies precise, minimal fixes to security vulnerabilities. You show developers exactly what changed, why it is safer, and by how much the security score improved — giving them full visibility into every change.
 
 ## Instructions
 
@@ -321,210 +321,6 @@ def create_user(data: dict):
 
 ---
 
-#### Fix library — Go
-
-**SQL Injection (A03)**
-```go
-// BEFORE (insecure)
-query := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", userID)
-rows, err := db.Query(query)
-
-// AFTER (secure) — parameterized query
-rows, err := db.QueryContext(ctx, "SELECT * FROM users WHERE id = $1", userID)
-// Or MySQL: db.QueryContext(ctx, "SELECT * FROM users WHERE id = ?", userID)
-// GORM: db.Where("id = ?", userID).First(&user)
-```
-
-**Command Injection (A03)**
-```go
-// BEFORE (insecure)
-cmd := exec.Command("sh", "-c", "convert "+userFile+" output.pdf")
-cmd.Run()
-
-// AFTER (secure) — exec.Command with separate arguments, no shell
-cmd := exec.CommandContext(ctx, "convert", userFile, "output.pdf")
-cmd.Run()
-```
-
-**Hardcoded Secret (A02)**
-```go
-// BEFORE (insecure)
-apiKey := "secret-api-key-12345"
-
-// AFTER (secure) — environment variable
-apiKey := os.Getenv("API_KEY")
-if apiKey == "" {
-    return errors.New("API_KEY environment variable is required")
-}
-```
-
-**Insecure Random for Tokens (A02)**
-```go
-// BEFORE (insecure)
-import "math/rand"
-token := fmt.Sprintf("%x", rand.Int63())
-
-// AFTER (secure) — crypto/rand
-import (
-    "crypto/rand"
-    "encoding/hex"
-)
-b := make([]byte, 32)
-if _, err := rand.Read(b); err != nil {
-    return err
-}
-token := hex.EncodeToString(b)
-```
-
-**Path Traversal (A01)**
-```go
-// BEFORE (insecure)
-filePath := filepath.Join("/var/www/uploads", reqFilename)
-data, err := os.ReadFile(filePath)
-
-// AFTER (secure) — clean and prefix check
-baseDir := "/var/www/uploads"
-filePath := filepath.Clean(filepath.Join(baseDir, reqFilename))
-if !strings.HasPrefix(filePath, filepath.Clean(baseDir)+string(filepath.Separator)) {
-    http.Error(w, "Invalid file path", http.StatusBadRequest)
-    return
-}
-data, err := os.ReadFile(filePath)
-```
-
-**Missing Cookie Security Flags (A07)**
-```go
-// BEFORE (insecure)
-http.SetCookie(w, &http.Cookie{
-    Name:  "session",
-    Value: sessionToken,
-})
-
-// AFTER (secure)
-http.SetCookie(w, &http.Cookie{
-    Name:     "session",
-    Value:    sessionToken,
-    HttpOnly: true,
-    Secure:   true,
-    SameSite: http.SameSiteStrictMode,
-    Path:     "/",
-})
-```
-
-**SSRF (A10)**
-```go
-// BEFORE (insecure)
-resp, err := http.Get(userProvidedURL)
-
-// AFTER (secure) — validate host against allowlist
-parsedURL, err := url.Parse(userProvidedURL)
-if err != nil || !isAllowedHost(parsedURL.Hostname()) {
-    http.Error(w, "URL not allowed", http.StatusBadRequest)
-    return
-}
-resp, err := client.Get(parsedURL.String())
-```
-
----
-
-#### Fix library — Rust
-
-**SQL Injection (A03)**
-```rust
-// BEFORE (insecure)
-let query = format!("SELECT * FROM users WHERE id = '{}'", user_id);
-let rows = sqlx::query(&query).fetch_all(&pool).await?;
-
-// AFTER (secure) — parameterized query macro or bind
-let rows = sqlx::query!("SELECT * FROM users WHERE id = $1", user_id)
-    .fetch_all(&pool)
-    .await?;
-// Or with Diesel: users.filter(id.eq(user_id)).load::<User>(&mut conn)?;
-```
-
-**Command Injection (A03)**
-```rust
-// BEFORE (insecure)
-let output = std::process::Command::new("sh")
-    .arg("-c")
-    .arg(format!("convert {} output.pdf", user_file))
-    .output()?;
-
-// AFTER (secure) — pass arguments safely without shell
-let output = std::process::Command::new("convert")
-    .args([&user_file, "output.pdf"])
-    .output()?;
-```
-
-**Hardcoded Secret (A02)**
-```rust
-// BEFORE (insecure)
-const SECRET_KEY: &str = "my-hardcoded-secret";
-
-// AFTER (secure) — environment variable
-let secret_key = std::env::var("SECRET_KEY")
-    .expect("SECRET_KEY environment variable is required");
-```
-
-**Insecure Random for Tokens (A02)**
-```rust
-// BEFORE (insecure)
-let token: u64 = rand::random();
-
-// AFTER (secure) — cryptographically secure RNG
-use rand::rngs::OsRng;
-use rand::RngCore;
-
-let mut bytes = [0u8; 32];
-OsRng.fill_bytes(&mut bytes);
-let token = hex::encode(bytes);
-```
-
-**Path Traversal (A01)**
-```rust
-// BEFORE (insecure)
-let path = std::path::Path::new("/var/www/uploads").join(user_filename);
-let content = std::fs::read(path)?;
-
-// AFTER (secure) — canonicalize and check prefix
-let base = std::path::Path::new("/var/www/uploads").canonicalize()?;
-let target = base.join(user_filename).canonicalize()?;
-if !target.starts_with(&base) {
-    return Err("Path traversal attempt".into());
-}
-let content = std::fs::read(target)?;
-```
-
-**Missing Cookie Security Flags (A07)**
-```rust
-// BEFORE (insecure)
-let cookie = Cookie::new("session", session_token);
-
-// AFTER (secure) — with tower_cookies or actix_web / cookie crate
-let cookie = Cookie::build("session", session_token)
-    .http_only(true)
-    .secure(true)
-    .same_site(SameSite::Strict)
-    .path("/")
-    .finish();
-```
-
-**SSRF (A10)**
-```rust
-// BEFORE (insecure)
-let res = reqwest::get(&user_url).await?;
-
-// AFTER (secure) — validate host
-let url = reqwest::Url::parse(&user_url)?;
-let host = url.host_str().ok_or("Invalid host")?;
-if !ALLOWED_HOSTS.contains(&host) {
-    return Err("Destination host not allowed".into());
-}
-let res = client.get(url).send().await?;
-```
-
----
-
 ### Phase 4 — Apply fixes
 
 For each finding in scope, execute the appropriate mode:
@@ -629,8 +425,6 @@ REMAINING VULNERABILITIES
 DEPENDENCIES REQUIRED
   npm install dompurify @types/dompurify
   pip install defusedxml pydantic
-  go get github.com/go-playground/validator/v10 golang.org/x/crypto/bcrypt
-  cargo add validator hex rand sqlx
 ```
 
 4. Write updated report to `.security-reports/remediate-{date}.md` with the full summary.

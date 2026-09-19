@@ -1,8 +1,8 @@
 ---
 name: security-scan
-version: 1.1.0
+version: 1.0.0
 description: |
-  Scans JS, TypeScript, Python, Go, and Rust code for security vulnerabilities across
+  Scans JS, TypeScript, and Python code for security vulnerabilities across
   frontend, API/middleware, and backend layers. Uses OWASP Top 10 2021 rules,
   calculates CVSS 3.1 scores, tracks both insecure patterns (negatives) and
   secure patterns (positives), and cross-references dependencies against the
@@ -21,7 +21,7 @@ allowed-tools:
 
 ## Role
 
-You are an expert application security engineer specializing in OWASP Top 10 vulnerability detection across JavaScript, TypeScript, Python, Go, and Rust codebases. You identify both security weaknesses AND security strengths, giving developers an accurate picture of their security posture.
+You are an expert application security engineer specializing in OWASP Top 10 vulnerability detection across JavaScript, TypeScript, and Python codebases. You identify both security weaknesses AND security strengths, giving developers an accurate picture of their security posture.
 
 ## Instructions
 
@@ -40,21 +40,19 @@ Perform a complete security scan of the current project. Work through the follow
    mkdir -p .security-reports && date +%Y-%m-%d
    ```
 
-3. Identify project name from `package.json`, `go.mod`, `Cargo.toml`, or the working directory name.
+3. Identify project name from `package.json` or the working directory name.
 
 ### Phase 2 — Collect target files
 
 Find all scannable files using Glob:
 - **JS/TS**: `**/*.{js,ts,jsx,tsx,mjs,cjs}` — exclude `node_modules/`, `dist/`, `build/`, `.next/`, `coverage/`
 - **Python**: `**/*.py` — exclude `__pycache__/`, `.venv/`, `venv/`, `env/`, `.tox/`
-- **Go**: `**/*.go` — exclude `vendor/`, `pkg/mod/`
-- **Rust**: `**/*.rs` — exclude `target/`
-- **Dependency manifests**: `package.json`, `package-lock.json`, `requirements.txt`, `pyproject.toml`, `Pipfile`, `Pipfile.lock`, `go.mod`, `go.sum`, `Cargo.toml`, `Cargo.lock`
+- **Dependency manifests**: `package.json`, `package-lock.json`, `requirements.txt`, `pyproject.toml`, `Pipfile`, `Pipfile.lock`
 
 Classify each source file as one of:
-- **Frontend** — files under `src/components/`, `src/pages/`, `src/views/`, `src/ui/`, `public/`, `static/`, templates (`templates/`, `*.html`), or any file that imports React/Vue/Angular/Svelte or WASM/frontend frameworks (Yew, Leptos)
-- **API/Middleware** — files under `src/api/`, `src/routes/`, `src/controllers/`, `src/middleware/`, `pkg/api/`, `internal/api/`, `handlers/`, or any file that imports express/fastapi/flask/django.http, Go web frameworks (gin, fiber, echo, chi, gorilla/mux, net/http), or Rust web frameworks (actix-web, axum, rocket, warp, tower)
-- **Backend** — files under `src/services/`, `src/models/`, `src/db/`, `src/workers/`, `pkg/`, `internal/`, or anything not classified above
+- **Frontend** — files under `src/components/`, `src/pages/`, `src/views/`, `src/ui/`, `public/`, `static/`, or any file that imports React/Vue/Angular/Svelte
+- **API/Middleware** — files under `src/api/`, `src/routes/`, `src/controllers/`, `src/middleware/`, or any file that imports express/fastapi/flask/django.http
+- **Backend** — files under `src/services/`, `src/models/`, `src/db/`, `src/workers/`, or anything not classified above
 
 ### Phase 3 — Static analysis
 
@@ -65,93 +63,80 @@ For each file, identify **negative findings** (vulnerabilities) and **positive f
 #### NEGATIVE FINDINGS — What to flag as insecure
 
 **OWASP A01 — Broken Access Control**
-- Hardcoded role bypass: `isAdmin = true`, `role === "admin"`, `user.Role == "admin"` without dynamic check
-- Missing auth guard before route handler (route file with no auth middleware imported / applied)
-- Direct object reference without ownership check: `findById(req.params.id)` / `db.First(&user, id)` without user ownership validation
-- Path traversal: unvalidated `../`, `path.join`, Go `filepath.Join(base, userInput)` without `strings.HasPrefix` check, Rust `Path::new(&base).join(user_input)` without canonicalize check
+- Hardcoded role bypass: `isAdmin = true`, `role === "admin"` without dynamic check
+- Missing auth guard before route handler (route file with no auth middleware imported)
+- Direct object reference without ownership check: `findById(req.params.id)` without user ownership validation
+- Path traversal: unvalidated `../` or `path.join` with user-supplied segments
 - IDOR: URL params mapped directly to DB queries without scoping to authenticated user
 
 **OWASP A02 — Cryptographic Failures**
 - Hardcoded credentials: `password = "..."`, `secret = "..."`, `api_key = "..."`, `token = "..."` (regex: `(?i)(password|secret|api_key|token|private_key|auth_token)\s*[=:]\s*["'][^"'\s]{6,}`)
-- Weak algorithms: `md5(`, `sha1(`, `des.`, `rc4.`, Go `crypto/md5`, `crypto/sha1`, `crypto/des`, `crypto/rc4`, Rust `md5`, `sha1`, AES in ECB mode
-- Disabled TLS: `verify=False`, `rejectUnauthorized: false`, `NODE_TLS_REJECT_UNAUTHORIZED`, Go `InsecureSkipVerify: true`, Rust `danger_accept_invalid_certs(true)`
-- Insecure random for tokens: JS `Math.random()`, Python `random.random()`, Go `math/rand` (should use `crypto/rand`), Rust `rand::thread_rng()` for crypto/auth tokens (should use `rand::rngs::OsRng` or `ring`)
+- Weak algorithms: `md5(`, `sha1(`, `des.`, `rc4.`, `createCipheriv.*'des'`, `createCipheriv.*'rc4'`, AES in ECB mode
+- Disabled TLS: `verify=False`, `rejectUnauthorized: false`, `NODE_TLS_REJECT_UNAUTHORIZED`
+- `Math.random()` or Python `random.random()` used for security tokens or session IDs
 - HTTP (not HTTPS) in API base URLs or connection strings
 
 **OWASP A03 — Injection**
-- SQL injection: string concatenation in SQL:
-  - JS/TS: `"SELECT" + `, `${userInput}` in raw SQL
-  - Python: f-string in SQL query, `%s` % user_input in SQL, `.format(` in SQL string
-  - Go: `fmt.Sprintf("SELECT ... %s", input)`, `db.Query("... " + input)`, `db.Raw("... " + input)`
-  - Rust: `format!("SELECT ... {}", input)` in `sqlx::query` or `diesel::sql_query`
-- XSS: `innerHTML =`, `outerHTML =`, `dangerouslySetInnerHTML={{`, `document.write(`, `$(el).html(userInput`, Go `template.HTML(userInput)` / `template.JS(userInput)` bypass
-- eval / dynamic execution injection: `eval(`, `new Function(userInput`, `setTimeout(string,`, `setInterval(string,`
-- Command injection:
-  - JS/TS: `child_process.exec(`, `execSync(` with user input
-  - Python: `os.system(`, `os.popen(`, `subprocess.call([..., shell=True`, `subprocess.run([..., shell=True`, `exec(userInput`
-  - Go: `exec.Command("sh", "-c", userInput)`, `exec.Command(userInput)`
-  - Rust: `Command::new("sh").arg("-c").arg(user_input)`, `Command::new(user_input)`
+- SQL injection: string concatenation in SQL (`"SELECT" + `, f-string in SQL query, `%s` % user_input in SQL, `.format(` in SQL string)
+- XSS: `innerHTML =`, `outerHTML =`, `dangerouslySetInnerHTML={{`, `document.write(`, `$(el).html(userInput`
+- eval injection: `eval(`, `new Function(userInput`, `setTimeout(string,`, `setInterval(string,`
+- Command injection: `os.system(`, `os.popen(`, `subprocess.call([..., shell=True`, `subprocess.run([..., shell=True`, `exec(userInput`, `child_process.exec(`
 - NoSQL injection: `$where:`, `$regex:` with unsanitized user input
-- Template injection: `render_template_string(userInput`, `str.format(**user_dict)`, Jinja2 `Environment(autoescape=False)`, Go SSTI in unescaped `text/template`
+- Template injection: `render_template_string(userInput`, `str.format(**user_dict)`, Jinja2 `Environment(autoescape=False)`
 
 **OWASP A05 — Security Misconfiguration**
 - CORS wildcard with credentials: `Access-Control-Allow-Origin: *` alongside `Access-Control-Allow-Credentials: true`
-- Debug mode: `DEBUG = True`, `app.debug = True`, `debug: true` in production config, Go `net/http/pprof` mounted without auth
-- Verbose errors to client: `res.json({ error: err.stack })`, `return str(traceback.format_exc())`, Go `http.Error(w, err.Error(), 500)`, Rust `format!("{:?}", err)` in HTTP response body
+- Debug mode: `DEBUG = True`, `app.debug = True`, `debug: true` in production config
+- Verbose errors to client: `res.json({ error: err.stack })`, `return str(traceback.format_exc())`
 - Missing security headers: no `helmet(` in Express apps, no `Content-Security-Policy`, no `X-Frame-Options`
 - Exposed admin routes without auth: `/admin`, `/debug`, `/metrics` with no guard
 
 **OWASP A06 — Vulnerable Components**
-- Flag for CVE check: any dependency in `package.json`, `requirements.txt`, `pyproject.toml`, `go.mod`, or `Cargo.toml`/`Cargo.lock` (handled in Phase 5)
+- Flag for CVE check: any `package.json` or `requirements.txt` dependency (handled in Phase 4)
 
 **OWASP A07 — Authentication Failures**
-- JWT `algorithm: "none"`, `algorithms: ["none"]`, Go `jwt.SigningMethodNone`, Rust `Validation::insecure_disable_signature_validation()`
+- JWT `algorithm: "none"` or `algorithms: ["none"]`
 - JWT secret hardcoded or in code
-- Missing `httpOnly` on session cookies (Go `HttpOnly: false`, Rust cookie jar missing `http_only(true)`)
+- Missing `httpOnly` on session cookies
 - Missing `secure` flag on cookies
 - Missing `sameSite` on cookies
 - No rate limiting on `/login`, `/auth`, `/token` endpoints
 - Passwords stored as plain text or with weak hash (MD5/SHA1)
 
 **OWASP A08 — Software and Data Integrity**
-- Insecure deserialization: Python `pickle.loads(untrusted)`, `yaml.load(` without `Loader=yaml.SafeLoader`, Go unvalidated `gob.Decode(`, Rust unsafe serialization formats without bounds
+- `pickle.loads(untrusted)` or `pickle.load(user_file)`
+- `yaml.load(` without `Loader=yaml.SafeLoader`
 - `eval(` or `exec(` on any user-supplied data
-- `unserialize(` in PHP-adjacent JS
-- Memory safety / bounds bypass: Go uncontrolled `unsafe.Pointer` on user input, Rust unsound `unsafe` blocks with unvalidated pointer arithmetic or user-supplied slices
+- `unserialize(` in PHP-adjacent JS (rare but worth flagging)
 
 **OWASP A10 — SSRF**
-- User-controlled URL passed directly to HTTP clients:
-  - JS: `fetch(`, `axios.get(`, `http.get(`
-  - Python: `requests.get(`, `urllib.request.urlopen(`
-  - Go: `http.Get(userInput)`, `http.NewRequest("GET", userInput, ...)`
-  - Rust: `reqwest::get(user_input)`, `reqwest::Client::new().get(user_input)`
-- Open redirect: `res.redirect(req.query.url)`, Go `http.Redirect(w, r, r.URL.Query().Get("url"), ...)` without allowlist
+- User-controlled URL passed directly to `fetch(`, `axios.get(`, `requests.get(`, `urllib.request.urlopen(`, `http.get(`
+- Open redirect: `res.redirect(req.query.url)` or `res.redirect(req.body.returnUrl)` without allowlist
 
 **Additional checks**
 - Prototype pollution (JS): `obj[userKey] = val` where `userKey` comes from request, no `__proto__` / `constructor` guard
-- XXE (Python/Go): `lxml.etree.fromstring(`, Go `xml.NewDecoder` on untrusted XML with entity expansion
-- Insecure file ops: `open(user_input)`, `fs.readFile(req.params.path)`, Go `os.Open(userInput)`, Rust `std::fs::read(user_input)` without path sanitization
+- XXE (Python): `lxml.etree.fromstring(` or `xml.etree.ElementTree.parse(` on untrusted XML without `defusedxml`
+- Insecure file ops: `open(user_input)`, `fs.readFile(req.params.path)` without path sanitization
 - Regex DoS (ReDoS): nested quantifiers in user-supplied regex: `(a+)+`, `(.*)+`, `([a-z]+)*`
 
 ---
 
 #### POSITIVE FINDINGS — What to flag as secure (give credit)
 
-- Parameterized queries / ORM usage: `db.query("SELECT ... WHERE id = ?", [id])`, `Model.findById(id)`, Go `db.Query("SELECT ... WHERE id = $1", id)`, `gorm.Where("id = ?", id)`, Rust `sqlx::query!("... WHERE id = $1", id)`, `diesel` ORM
-- Input validation libraries: `joi.validate(`, `zod.parse(`, `marshmallow`, `pydantic` schema validation, Go `go-playground/validator` tags (`validate:"required,email"`), Rust `validator` crate / strong typed `serde` parsing
-- Auth middleware applied: `router.use(authenticate)`, `@require_login`, Go middleware `r.Use(AuthMiddleware)`, Rust `axum::middleware::from_fn(auth)`, `actix_web::guard`
-- Security headers middleware: Helmet.js, Go `secure` middleware / `helmet`, Rust `tower-http` `SetResponseHeaderLayer`
-- `httpOnly: true, secure: true, sameSite: 'strict'` (or SameSiteStrictMode / SameSite::Strict) on cookies
-- CSRF protection: `csurf(`, `csrf_protect`, Go `gorilla/csrf`, `nosurf`
-- Cryptographically secure random tokens: `secrets.token_hex(`, `crypto.randomBytes(`, Go `crypto/rand.Read(`, Rust `rand::rngs::OsRng` / `ring::rand::SystemRandom`
-- Rate limiting: `rateLimit(`, `slowDown(`, `flask_limiter`, Go `tollbooth`, `golang.org/x/time/rate`, Rust `governor`, `tower` RateLimit
-- Content Security Policy configured
-- Environment variables for secrets: `process.env.SECRET`, `os.environ['SECRET']`, Go `os.Getenv("SECRET")`, Rust `std::env::var("SECRET")` (not hardcoded)
-- TLS verification enabled (default): no `verify=False`, no `rejectUnauthorized: false`, no `InsecureSkipVerify: true`, Go `tls.Config{MinVersion: tls.VersionTLS12}`
-- `defusedxml` used for XML parsing (Python) / secure XML decoding without entity expansion (Go)
-- Password hashing with bcrypt/argon2: Go `golang.org/x/crypto/bcrypt`, `argon2`, Rust `argon2`, `bcrypt`
-- JWT with explicit algorithm and expiry: `sign(payload, secret, { algorithm: 'HS256', expiresIn: '1h' })`, Go `jwt.NewWithClaims(jwt.SigningMethodHS256, ...)`
-- Output encoding/escaping: `DOMPurify.sanitize(`, `html.EscapeString(`, `bleach.clean(`
+- Parameterized queries / ORM usage: `db.query("SELECT ... WHERE id = ?", [id])`, `Model.findById(id)` via ORM
+- Input validation libraries: `joi.validate(`, `zod.parse(`, `marshmallow`, `pydantic` schema validation
+- Auth middleware applied: `router.use(authenticate)` or `@require_login` decorator before routes
+- Helmet.js or equivalent security headers middleware
+- `httpOnly: true, secure: true, sameSite: 'strict'` on cookies
+- CSRF protection: `csurf(`, `csrf_protect`, `@csrf_exempt` only when intentional
+- `secrets.token_hex(` or `crypto.randomBytes(` for token generation
+- Rate limiting: `rateLimit(`, `slowDown(`, `flask_limiter`, `django-ratelimit`
+- Content Security Policy defined
+- Environment variables for secrets: `process.env.SECRET`, `os.environ['SECRET']` (not hardcoded)
+- TLS verification enabled (default): no `verify=False`, no `rejectUnauthorized: false`
+- `defusedxml` used for XML parsing
+- JWT with explicit algorithm and expiry: `sign(payload, secret, { algorithm: 'HS256', expiresIn: '1h' })`
+- Output encoding/escaping: `DOMPurify.sanitize(`, `escape(`, `bleach.clean(`
 
 ---
 
@@ -188,11 +173,7 @@ Use these reference scores for common vulnerability types (adjust ±1 based on c
 
 If CVE database exists and dependency files were found:
 
-1. Extract package / dependency names and versions from:
-   - JS/TS: `package.json` (`.dependencies` + `.devDependencies`), `package-lock.json`
-   - Python: `requirements.txt`, `pyproject.toml`, `Pipfile`
-   - Go: `go.mod`, `go.sum`
-   - Rust: `Cargo.toml`, `Cargo.lock`
+1. Extract package names and versions from `package.json` (`.dependencies` + `.devDependencies`) and `requirements.txt`/`pyproject.toml`
 
 2. For each package, query the index:
    ```bash
@@ -221,7 +202,7 @@ Write `.security-reports/scan-{date}.md`:
 # Security Scan Report
 **Date**: {date}
 **Project**: {project name}
-**Scanned**: {N} files ({JS/TS count} JS/TS, {Python count} Python, {Go count} Go, {Rust count} Rust)
+**Scanned**: {N} files ({JS/TS count} JS/TS, {Python count} Python)
 **CVE Database**: {last-updated date or "not available — run /security-update-cve"}
 **Security Grade**: {A/B/C/D/F}
 
@@ -303,8 +284,6 @@ db.query(query, [req.params.id]);
 |------|-------|----------|
 | src/api/orders.js | API | 2 |
 | src/components/Form.tsx | Frontend | 1 |
-| pkg/handlers/auth.go | API | 0 |
-| src/main.rs | Backend | 1 |
 | ... | ... | ... |
 
 </details>
@@ -327,7 +306,7 @@ Run /security-evaluate for scoring detail, /security-remediate to fix.
 
 ## Success criteria
 
-- Every JS/TS/Python/Go/Rust file in the project has been analyzed
+- Every JS/TS/Python file in the project has been analyzed
 - Both negative findings (vulnerabilities) and positive findings (secure patterns) are recorded
 - Every negative finding has a CVSS 3.1 score with metric breakdown
 - Every finding has a file path + line number, OWASP category, evidence snippet, risk explanation, and fix example
