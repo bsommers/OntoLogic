@@ -1,6 +1,6 @@
 package com.ontologic.app;
 
-import com.hivemq.generated.*;
+import ontologic.generated.*;
 import jakarta.validation.*;
 import java.util.Set;
 

@@ -121,9 +121,15 @@ spec = describe "Interactive REPL Engine" $ do
         r <- timeout 3000000 (evalREPLCommand s1 ":emit python" >>= \(_, o) -> return $! length o)
         r `shouldSatisfy` isJust
 
+    it "sets the Java package for :emit java (#33)" $ do
+      (s1, _) <- evalREPLCommand initialREPLState "(def-concept Robot)"
+      (s2, out) <- evalREPLCommand s1 ":set java-package com.acme.models"
+      out `shouldContain` "java-package"
+      (_, java) <- evalREPLCommand s2 ":emit java"
+      java `shouldContain` "package com.acme.models;"
+
 withPath :: String -> IO a -> IO a
 withPath p act = do
     old <- lookupEnv "PATH"
     bracket_ (setEnv "PATH" p) (maybe (unsetEnv "PATH") (setEnv "PATH") old) act
-
 

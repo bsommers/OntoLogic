@@ -8,6 +8,9 @@ import System.Exit (ExitCode(..))
 import System.Directory (createDirectoryIfMissing, removeDirectoryRecursive, getHomeDirectory)
 import System.FilePath ((</>))
 
+-- The default Java package changed with #33: the emitter no longer hardcodes a
+-- vendor name. Callers that want their own package pass --java-package (CLI),
+-- :set java-package (REPL) or emitJavaWithPackage.
 spec :: Spec
 spec = do
   describe "Java Emitter" $ do
@@ -25,8 +28,8 @@ spec = do
                   }
           files = emitJava reg
       files `shouldBe` 
-        [ ("Asset", "package com.hivemq.generated;\nimport jakarta.validation.constraints.*;\n\npublic class Asset {\n    private String serial_number;\n\n    @NotNull\n    public String getSerial_number() {\n        return this.serial_number;\n    }\n\n    public void setSerial_number(String val) {\n        this.serial_number = val;\n    }\n\n}\n")
-        , ("Device", "package com.hivemq.generated;\nimport jakarta.validation.constraints.*;\n\npublic class Device extends Asset {\n    private String firmware_ver;\n\n    @NotNull\n    public String getFirmware_ver() {\n        return this.firmware_ver;\n    }\n\n    public void setFirmware_ver(String val) {\n        this.firmware_ver = val;\n    }\n\n}\n")
+        [ ("Asset", "package ontologic.generated;\nimport jakarta.validation.constraints.*;\n\npublic class Asset {\n    private String serial_number;\n\n    @NotNull\n    public String getSerial_number() {\n        return this.serial_number;\n    }\n\n    public void setSerial_number(String val) {\n        this.serial_number = val;\n    }\n\n}\n")
+        , ("Device", "package ontologic.generated;\nimport jakarta.validation.constraints.*;\n\npublic class Device extends Asset {\n    private String firmware_ver;\n\n    @NotNull\n    public String getFirmware_ver() {\n        return this.firmware_ver;\n    }\n\n    public void setFirmware_ver(String val) {\n        this.firmware_ver = val;\n    }\n\n}\n")
         ]
 
     it "generates @Min and @Max annotations based on axioms" $ do
@@ -44,7 +47,7 @@ spec = do
                   }
           files = emitJava reg
       files `shouldBe` 
-        [ ("Refrigerator", "package com.hivemq.generated;\nimport jakarta.validation.constraints.*;\n\npublic class Refrigerator {\n    private Integer temperature;\n\n    @NotNull\n    @Min(1)\n    @Max(4)\n    public Integer getTemperature() {\n        return this.temperature;\n    }\n\n    public void setTemperature(Integer val) {\n        this.temperature = val;\n    }\n\n}\n")
+        [ ("Refrigerator", "package ontologic.generated;\nimport jakarta.validation.constraints.*;\n\npublic class Refrigerator {\n    private Integer temperature;\n\n    @NotNull\n    @Min(1)\n    @Max(4)\n    public Integer getTemperature() {\n        return this.temperature;\n    }\n\n    public void setTemperature(Integer val) {\n        this.temperature = val;\n    }\n\n}\n")
         ]
 
     it "handles non-integer bounds gracefully in Java Emitter" $ do
@@ -66,7 +69,7 @@ spec = do
                   }
           files = emitJava reg
       files `shouldBe` 
-        [ ("Refrigerator", "package com.hivemq.generated;\nimport jakarta.validation.constraints.*;\n\npublic class Refrigerator {\n    private Integer temperature;\n\n    @NotNull\n    public Integer getTemperature() {\n        return this.temperature;\n    }\n\n    public void setTemperature(Integer val) {\n        this.temperature = val;\n    }\n\n}\n")
+        [ ("Refrigerator", "package ontologic.generated;\nimport jakarta.validation.constraints.*;\n\npublic class Refrigerator {\n    private Integer temperature;\n\n    @NotNull\n    public Integer getTemperature() {\n        return this.temperature;\n    }\n\n    public void setTemperature(Integer val) {\n        this.temperature = val;\n    }\n\n}\n")
         ]
 
     it "emits a warning comment if subclass adds constraints to inherited property in Java Emitter" $ do
@@ -85,8 +88,8 @@ spec = do
                   }
           files = emitJava reg
       files `shouldBe` 
-        [ ("Asset", "package com.hivemq.generated;\nimport jakarta.validation.constraints.*;\n\npublic class Asset {\n    private Integer serial_number;\n\n    @NotNull\n    public Integer getSerial_number() {\n        return this.serial_number;\n    }\n\n    public void setSerial_number(Integer val) {\n        this.serial_number = val;\n    }\n\n}\n")
-        , ("Device", "package com.hivemq.generated;\nimport jakarta.validation.constraints.*;\n\npublic class Device extends Asset {\n    // Overridden inherited property with subclass constraints\n    @Override\n    @NotNull\n    @Max(99)\n    public Integer getSerial_number() {\n        return super.getSerial_number();\n    }\n\n    private String firmware_ver;\n\n    @NotNull\n    public String getFirmware_ver() {\n        return this.firmware_ver;\n    }\n\n    public void setFirmware_ver(String val) {\n        this.firmware_ver = val;\n    }\n\n}\n")
+        [ ("Asset", "package ontologic.generated;\nimport jakarta.validation.constraints.*;\n\npublic class Asset {\n    private Integer serial_number;\n\n    @NotNull\n    public Integer getSerial_number() {\n        return this.serial_number;\n    }\n\n    public void setSerial_number(Integer val) {\n        this.serial_number = val;\n    }\n\n}\n")
+        , ("Device", "package ontologic.generated;\nimport jakarta.validation.constraints.*;\n\npublic class Device extends Asset {\n    // Overridden inherited property with subclass constraints\n    @Override\n    @NotNull\n    @Max(99)\n    public Integer getSerial_number() {\n        return super.getSerial_number();\n    }\n\n    private String firmware_ver;\n\n    @NotNull\n    public String getFirmware_ver() {\n        return this.firmware_ver;\n    }\n\n    public void setFirmware_ver(String val) {\n        this.firmware_ver = val;\n    }\n\n}\n")
         ]
 
     it "generates @DecimalMin and @DecimalMax for Double/Float properties" $ do

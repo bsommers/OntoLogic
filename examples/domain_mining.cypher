@@ -1,68 +1,98 @@
 // Nodes and Hierarchy
-MERGE (n:Entity {name: 'Entity'})
-MERGE (n:Continuant {name: 'Continuant'})
-MERGE (n)-[:SUBCLASS_OF]->(:Entity {name: 'Entity'})
-MERGE (n:IndependentContinuant {name: 'IndependentContinuant'})
-MERGE (n)-[:SUBCLASS_OF]->(:Continuant {name: 'Continuant'})
-MERGE (n:MaterialEntity {name: 'MaterialEntity'})
-MERGE (n)-[:SUBCLASS_OF]->(:IndependentContinuant {name: 'IndependentContinuant'})
-MERGE (n:Object {name: 'Object'})
-MERGE (n)-[:SUBCLASS_OF]->(:MaterialEntity {name: 'MaterialEntity'})
-MERGE (n:Occurrent {name: 'Occurrent'})
-MERGE (n)-[:SUBCLASS_OF]->(:Entity {name: 'Entity'})
-MERGE (n:Process {name: 'Process'})
-MERGE (n)-[:SUBCLASS_OF]->(:Occurrent {name: 'Occurrent'})
-MERGE (n:Role {name: 'Role'})
-MERGE (n)-[:SUBCLASS_OF]->(:Continuant {name: 'Continuant'})
-MERGE (n:Function {name: 'Function'})
-MERGE (n)-[:SUBCLASS_OF]->(:Continuant {name: 'Continuant'})
-MERGE (n:InformationContentEntity {name: 'InformationContentEntity'})
-MERGE (n)-[:SUBCLASS_OF]->(:Continuant {name: 'Continuant'})
-MERGE (n:MiningEquipment {name: 'MiningEquipment'})
-MERGE (n)-[:SUBCLASS_OF]->(:Object {name: 'Object'})
-MERGE (n:HeavyMachinery {name: 'HeavyMachinery'})
-MERGE (n)-[:SUBCLASS_OF]->(:MiningEquipment {name: 'MiningEquipment'})
-MERGE (n:Excavator {name: 'Excavator'})
-MERGE (n)-[:SUBCLASS_OF]->(:HeavyMachinery {name: 'HeavyMachinery'})
-MERGE (n:HaulTruck {name: 'HaulTruck'})
-MERGE (n)-[:SUBCLASS_OF]->(:HeavyMachinery {name: 'HeavyMachinery'})
-MERGE (n:DrillRig {name: 'DrillRig'})
-MERGE (n)-[:SUBCLASS_OF]->(:HeavyMachinery {name: 'HeavyMachinery'})
-MERGE (n:Crusher {name: 'Crusher'})
-MERGE (n)-[:SUBCLASS_OF]->(:MiningEquipment {name: 'MiningEquipment'})
-MERGE (n:ConveyorBelt {name: 'ConveyorBelt'})
-MERGE (n)-[:SUBCLASS_OF]->(:MiningEquipment {name: 'MiningEquipment'})
-MERGE (n:Sensor {name: 'Sensor'})
-MERGE (n)-[:SUBCLASS_OF]->(:Object {name: 'Object'})
-MERGE (n:LoadSensor {name: 'LoadSensor'})
-MERGE (n)-[:SUBCLASS_OF]->(:Sensor {name: 'Sensor'})
-MERGE (n:VibrationSensor {name: 'VibrationSensor'})
-MERGE (n)-[:SUBCLASS_OF]->(:Sensor {name: 'Sensor'})
-MERGE (n:GasSensor {name: 'GasSensor'})
-MERGE (n)-[:SUBCLASS_OF]->(:Sensor {name: 'Sensor'})
-MERGE (n:MiningProcess {name: 'MiningProcess'})
-MERGE (n)-[:SUBCLASS_OF]->(:Process {name: 'Process'})
-MERGE (n:ExtractionProcess {name: 'ExtractionProcess'})
-MERGE (n)-[:SUBCLASS_OF]->(:MiningProcess {name: 'MiningProcess'})
-MERGE (n:BlastingProcess {name: 'BlastingProcess'})
-MERGE (n)-[:SUBCLASS_OF]->(:MiningProcess {name: 'MiningProcess'})
-MERGE (n:HaulingProcess {name: 'HaulingProcess'})
-MERGE (n)-[:SUBCLASS_OF]->(:MiningProcess {name: 'MiningProcess'})
-MERGE (n:CrushingProcess {name: 'CrushingProcess'})
-MERGE (n)-[:SUBCLASS_OF]->(:MiningProcess {name: 'MiningProcess'})
-MERGE (n:TelemetryData {name: 'TelemetryData'})
-MERGE (n)-[:SUBCLASS_OF]->(:InformationContentEntity {name: 'InformationContentEntity'})
-MERGE (n:ProductionReport {name: 'ProductionReport'})
-MERGE (n)-[:SUBCLASS_OF]->(:InformationContentEntity {name: 'InformationContentEntity'})
-MERGE (n:SafetyAlert {name: 'SafetyAlert'})
-MERGE (n)-[:SUBCLASS_OF]->(:InformationContentEntity {name: 'InformationContentEntity'})
-MERGE (n:OperatorRole {name: 'OperatorRole'})
-MERGE (n)-[:SUBCLASS_OF]->(:Role {name: 'Role'})
-MERGE (n:SafetyOfficerRole {name: 'SafetyOfficerRole'})
-MERGE (n)-[:SUBCLASS_OF]->(:Role {name: 'Role'})
+MERGE (n:OntologyClass {name: 'Entity'});
+MERGE (n:OntologyClass {name: 'Continuant'})
+MERGE (p:OntologyClass {name: 'Entity'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'IndependentContinuant'})
+MERGE (p:OntologyClass {name: 'Continuant'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'MaterialEntity'})
+MERGE (p:OntologyClass {name: 'IndependentContinuant'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Object'})
+MERGE (p:OntologyClass {name: 'MaterialEntity'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Occurrent'})
+MERGE (p:OntologyClass {name: 'Entity'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Process'})
+MERGE (p:OntologyClass {name: 'Occurrent'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Role'})
+MERGE (p:OntologyClass {name: 'Continuant'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Function'})
+MERGE (p:OntologyClass {name: 'Continuant'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'InformationContentEntity'})
+MERGE (p:OntologyClass {name: 'Continuant'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'MiningEquipment'})
+MERGE (p:OntologyClass {name: 'Object'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'HeavyMachinery'})
+MERGE (p:OntologyClass {name: 'MiningEquipment'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Excavator'})
+MERGE (p:OntologyClass {name: 'HeavyMachinery'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'HaulTruck'})
+MERGE (p:OntologyClass {name: 'HeavyMachinery'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'DrillRig'})
+MERGE (p:OntologyClass {name: 'HeavyMachinery'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Crusher'})
+MERGE (p:OntologyClass {name: 'MiningEquipment'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'ConveyorBelt'})
+MERGE (p:OntologyClass {name: 'MiningEquipment'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Sensor'})
+MERGE (p:OntologyClass {name: 'Object'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'LoadSensor'})
+MERGE (p:OntologyClass {name: 'Sensor'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'VibrationSensor'})
+MERGE (p:OntologyClass {name: 'Sensor'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'GasSensor'})
+MERGE (p:OntologyClass {name: 'Sensor'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'MiningProcess'})
+MERGE (p:OntologyClass {name: 'Process'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'ExtractionProcess'})
+MERGE (p:OntologyClass {name: 'MiningProcess'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'BlastingProcess'})
+MERGE (p:OntologyClass {name: 'MiningProcess'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'HaulingProcess'})
+MERGE (p:OntologyClass {name: 'MiningProcess'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'CrushingProcess'})
+MERGE (p:OntologyClass {name: 'MiningProcess'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'TelemetryData'})
+MERGE (p:OntologyClass {name: 'InformationContentEntity'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'ProductionReport'})
+MERGE (p:OntologyClass {name: 'InformationContentEntity'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'SafetyAlert'})
+MERGE (p:OntologyClass {name: 'InformationContentEntity'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'OperatorRole'})
+MERGE (p:OntologyClass {name: 'Role'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'SafetyOfficerRole'})
+MERGE (p:OntologyClass {name: 'Role'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
 // Constraints
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:HaulTruck) REQUIRE n.payload_weight IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:HeavyMachinery) REQUIRE n.engine_temp IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:Crusher) REQUIRE n.vibration_level IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:GasSensor) REQUIRE n.methane_level IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:HeavyMachinery) REQUIRE n.is_autonomous IS NOT NULL;
+CREATE CONSTRAINT IF NOT EXISTS FOR (n:`HaulTruck`) REQUIRE n.`payload_weight` IS NOT NULL;
+CREATE CONSTRAINT IF NOT EXISTS FOR (n:`HeavyMachinery`) REQUIRE n.`engine_temp` IS NOT NULL;
+CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Crusher`) REQUIRE n.`vibration_level` IS NOT NULL;
+CREATE CONSTRAINT IF NOT EXISTS FOR (n:`GasSensor`) REQUIRE n.`methane_level` IS NOT NULL;
+CREATE CONSTRAINT IF NOT EXISTS FOR (n:`HeavyMachinery`) REQUIRE n.`is_autonomous` IS NOT NULL;

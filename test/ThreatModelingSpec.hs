@@ -169,7 +169,7 @@ spec = do
               d2 = emitD2 reg
           mmd `shouldContain` "d3f:DefensiveTechnique"
           mmd `shouldContain` "d3f:ProcessIsolation"
-          d2 `shouldContain` "d3f:DefensiveTechnique: { shape: class }"
+          d2 `shouldContain` "\"d3f:DefensiveTechnique\": { shape: class }"
 
   describe "End-to-End Cyber Threat Modeling Scenario" $ do
     let tmpDir = "/tmp/ontologic_threat_scenario_test"

@@ -28,8 +28,7 @@ emitOpenApiSchema cls =
             "    " ++ cName ++ ":\n" ++
             "      type: object\n" ++
             "      title: " ++ compClassName cls ++ "\n" ++
-            "      properties:\n" ++
-            concatMap emitOpenApiField directProps
+            propsBlock "      " directProps
         Just pName ->
             let overriddenProps = filter compIsInherited (compProperties cls)
                 allProps = if null overriddenProps then directProps else directProps ++ overriddenProps
@@ -38,8 +37,14 @@ emitOpenApiSchema cls =
                "      allOf:\n" ++
                "        - $ref: '#/components/schemas/" ++ sanitizeIdent pName ++ "'\n" ++
                "        - type: object\n" ++
-               "          properties:\n" ++
-               concatMap emitOpenApiField allProps
+               propsBlock "          " allProps
+
+-- | A bare `properties:` key parses as null, which is not a valid schema; a concept
+--   with no fields needs an explicit empty mapping.
+propsBlock :: String -> [CompiledProperty] -> String
+propsBlock indent ps
+    | null ps   = indent ++ "properties: {}\n"
+    | otherwise = indent ++ "properties:\n" ++ concatMap emitOpenApiField ps
 
 emitOpenApiField :: CompiledProperty -> String
 emitOpenApiField p =

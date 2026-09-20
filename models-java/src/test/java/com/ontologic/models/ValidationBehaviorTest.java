@@ -1,6 +1,6 @@
 package com.ontologic.models;
 
-import com.hivemq.generated.*;
+import ontologic.generated.*;
 import jakarta.validation.*;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;

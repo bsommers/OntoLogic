@@ -1,160 +1,237 @@
 // Nodes and Hierarchy
-MERGE (n:Entity {name: 'Entity'})
-MERGE (n:Continuant {name: 'Continuant'})
-MERGE (n)-[:SUBCLASS_OF]->(:Entity {name: 'Entity'})
-MERGE (n:IndependentContinuant {name: 'IndependentContinuant'})
-MERGE (n)-[:SUBCLASS_OF]->(:Continuant {name: 'Continuant'})
-MERGE (n:MaterialEntity {name: 'MaterialEntity'})
-MERGE (n)-[:SUBCLASS_OF]->(:IndependentContinuant {name: 'IndependentContinuant'})
-MERGE (n:Object {name: 'Object'})
-MERGE (n)-[:SUBCLASS_OF]->(:MaterialEntity {name: 'MaterialEntity'})
-MERGE (n:ObjectAggregate {name: 'ObjectAggregate'})
-MERGE (n)-[:SUBCLASS_OF]->(:MaterialEntity {name: 'MaterialEntity'})
-MERGE (n:GDC {name: 'GDC'})
-MERGE (n)-[:SUBCLASS_OF]->(:Continuant {name: 'Continuant'})
-MERGE (n:InformationContentEntity {name: 'InformationContentEntity'})
-MERGE (n)-[:SUBCLASS_OF]->(:GDC {name: 'GDC'})
-MERGE (n:SDC {name: 'SDC'})
-MERGE (n)-[:SUBCLASS_OF]->(:Continuant {name: 'Continuant'})
-MERGE (n:Quality {name: 'Quality'})
-MERGE (n)-[:SUBCLASS_OF]->(:SDC {name: 'SDC'})
-MERGE (n:RealizableEntity {name: 'RealizableEntity'})
-MERGE (n)-[:SUBCLASS_OF]->(:SDC {name: 'SDC'})
-MERGE (n:Role {name: 'Role'})
-MERGE (n)-[:SUBCLASS_OF]->(:RealizableEntity {name: 'RealizableEntity'})
-MERGE (n:Function {name: 'Function'})
-MERGE (n)-[:SUBCLASS_OF]->(:RealizableEntity {name: 'RealizableEntity'})
-MERGE (n:Occurrent {name: 'Occurrent'})
-MERGE (n)-[:SUBCLASS_OF]->(:Entity {name: 'Entity'})
-MERGE (n:Process {name: 'Process'})
-MERGE (n)-[:SUBCLASS_OF]->(:Occurrent {name: 'Occurrent'})
-MERGE (n:ProcessBoundary {name: 'ProcessBoundary'})
-MERGE (n)-[:SUBCLASS_OF]->(:Occurrent {name: 'Occurrent'})
-MERGE (n:SpatiotemporalRegion {name: 'SpatiotemporalRegion'})
-MERGE (n)-[:SUBCLASS_OF]->(:Occurrent {name: 'Occurrent'})
-MERGE (n:Infrastructure {name: 'Infrastructure'})
-MERGE (n)-[:SUBCLASS_OF]->(:Object {name: 'Object'})
-MERGE (n:Equipment {name: 'Equipment'})
-MERGE (n)-[:SUBCLASS_OF]->(:Object {name: 'Object'})
-MERGE (n:Machine {name: 'Machine'})
-MERGE (n)-[:SUBCLASS_OF]->(:Equipment {name: 'Equipment'})
-MERGE (n:Sensor {name: 'Sensor'})
-MERGE (n)-[:SUBCLASS_OF]->(:Equipment {name: 'Equipment'})
-MERGE (n:Robot {name: 'Robot'})
-MERGE (n)-[:SUBCLASS_OF]->(:Machine {name: 'Machine'})
-MERGE (n:WeldingRobot {name: 'WeldingRobot'})
-MERGE (n)-[:SUBCLASS_OF]->(:Robot {name: 'Robot'})
-MERGE (n:PaintingRobot {name: 'PaintingRobot'})
-MERGE (n)-[:SUBCLASS_OF]->(:Robot {name: 'Robot'})
-MERGE (n:AssemblyRobot {name: 'AssemblyRobot'})
-MERGE (n)-[:SUBCLASS_OF]->(:Robot {name: 'Robot'})
-MERGE (n:Mixer {name: 'Mixer'})
-MERGE (n)-[:SUBCLASS_OF]->(:Machine {name: 'Machine'})
-MERGE (n:Oven {name: 'Oven'})
-MERGE (n)-[:SUBCLASS_OF]->(:Machine {name: 'Machine'})
-MERGE (n:ProofingChamber {name: 'ProofingChamber'})
-MERGE (n)-[:SUBCLASS_OF]->(:Machine {name: 'Machine'})
-MERGE (n:CuttingMachine {name: 'CuttingMachine'})
-MERGE (n)-[:SUBCLASS_OF]->(:Machine {name: 'Machine'})
-MERGE (n:BaggingMachine {name: 'BaggingMachine'})
-MERGE (n)-[:SUBCLASS_OF]->(:Machine {name: 'Machine'})
-MERGE (n:PackagingMachine {name: 'PackagingMachine'})
-MERGE (n)-[:SUBCLASS_OF]->(:Machine {name: 'Machine'})
-MERGE (n:Refrigerator {name: 'Refrigerator'})
-MERGE (n)-[:SUBCLASS_OF]->(:Machine {name: 'Machine'})
-MERGE (n:Product {name: 'Product'})
-MERGE (n)-[:SUBCLASS_OF]->(:Object {name: 'Object'})
-MERGE (n:Pipeline {name: 'Pipeline'})
-MERGE (n)-[:SUBCLASS_OF]->(:Infrastructure {name: 'Infrastructure'})
-MERGE (n:Refinery {name: 'Refinery'})
-MERGE (n)-[:SUBCLASS_OF]->(:Infrastructure {name: 'Infrastructure'})
-MERGE (n:OffshorePlatform {name: 'OffshorePlatform'})
-MERGE (n)-[:SUBCLASS_OF]->(:Infrastructure {name: 'Infrastructure'})
-MERGE (n:Wellhead {name: 'Wellhead'})
-MERGE (n)-[:SUBCLASS_OF]->(:Infrastructure {name: 'Infrastructure'})
-MERGE (n:Pump {name: 'Pump'})
-MERGE (n)-[:SUBCLASS_OF]->(:Equipment {name: 'Equipment'})
-MERGE (n:Valve {name: 'Valve'})
-MERGE (n)-[:SUBCLASS_OF]->(:Equipment {name: 'Equipment'})
-MERGE (n:Compressor {name: 'Compressor'})
-MERGE (n)-[:SUBCLASS_OF]->(:Equipment {name: 'Equipment'})
-MERGE (n:PLC {name: 'PLC'})
-MERGE (n)-[:SUBCLASS_OF]->(:Equipment {name: 'Equipment'})
-MERGE (n:PressureSensor {name: 'PressureSensor'})
-MERGE (n)-[:SUBCLASS_OF]->(:Sensor {name: 'Sensor'})
-MERGE (n:TemperatureSensor {name: 'TemperatureSensor'})
-MERGE (n)-[:SUBCLASS_OF]->(:Sensor {name: 'Sensor'})
-MERGE (n:VibrationSensor {name: 'VibrationSensor'})
-MERGE (n)-[:SUBCLASS_OF]->(:Sensor {name: 'Sensor'})
-MERGE (n:Scanner {name: 'Scanner'})
-MERGE (n)-[:SUBCLASS_OF]->(:Equipment {name: 'Equipment'})
-MERGE (n:OpticalScanner {name: 'OpticalScanner'})
-MERGE (n)-[:SUBCLASS_OF]->(:Scanner {name: 'Scanner'})
-MERGE (n:LaserScanner {name: 'LaserScanner'})
-MERGE (n)-[:SUBCLASS_OF]->(:Scanner {name: 'Scanner'})
-MERGE (n:BluewristScanner {name: 'BluewristScanner'})
-MERGE (n)-[:SUBCLASS_OF]->(:LaserScanner {name: 'LaserScanner'})
-MERGE (n:Substance {name: 'Substance'})
-MERGE (n)-[:SUBCLASS_OF]->(:MaterialEntity {name: 'MaterialEntity'})
-MERGE (n:Petroleum {name: 'Petroleum'})
-MERGE (n)-[:SUBCLASS_OF]->(:Substance {name: 'Substance'})
-MERGE (n:NaturalGas {name: 'NaturalGas'})
-MERGE (n)-[:SUBCLASS_OF]->(:Substance {name: 'Substance'})
-MERGE (n:Water {name: 'Water'})
-MERGE (n)-[:SUBCLASS_OF]->(:Substance {name: 'Substance'})
-MERGE (n:OperatorRole {name: 'OperatorRole'})
-MERGE (n)-[:SUBCLASS_OF]->(:Role {name: 'Role'})
-MERGE (n:SafetyRole {name: 'SafetyRole'})
-MERGE (n)-[:SUBCLASS_OF]->(:Role {name: 'Role'})
-MERGE (n:MaintenanceRole {name: 'MaintenanceRole'})
-MERGE (n)-[:SUBCLASS_OF]->(:Role {name: 'Role'})
-MERGE (n:ManufacturingFunction {name: 'ManufacturingFunction'})
-MERGE (n)-[:SUBCLASS_OF]->(:Function {name: 'Function'})
-MERGE (n:PumpingFunction {name: 'PumpingFunction'})
-MERGE (n)-[:SUBCLASS_OF]->(:Function {name: 'Function'})
-MERGE (n:RefiningFunction {name: 'RefiningFunction'})
-MERGE (n)-[:SUBCLASS_OF]->(:Function {name: 'Function'})
-MERGE (n:SensingFunction {name: 'SensingFunction'})
-MERGE (n)-[:SUBCLASS_OF]->(:Function {name: 'Function'})
-MERGE (n:WeldingFunction {name: 'WeldingFunction'})
-MERGE (n)-[:SUBCLASS_OF]->(:Function {name: 'Function'})
-MERGE (n:IndustrialProcess {name: 'IndustrialProcess'})
-MERGE (n)-[:SUBCLASS_OF]->(:Process {name: 'Process'})
-MERGE (n:ManufacturingProcess {name: 'ManufacturingProcess'})
-MERGE (n)-[:SUBCLASS_OF]->(:IndustrialProcess {name: 'IndustrialProcess'})
-MERGE (n:AssemblyProcess {name: 'AssemblyProcess'})
-MERGE (n)-[:SUBCLASS_OF]->(:ManufacturingProcess {name: 'ManufacturingProcess'})
-MERGE (n:WeldingProcess {name: 'WeldingProcess'})
-MERGE (n)-[:SUBCLASS_OF]->(:ManufacturingProcess {name: 'ManufacturingProcess'})
-MERGE (n:BakingProcess {name: 'BakingProcess'})
-MERGE (n)-[:SUBCLASS_OF]->(:ManufacturingProcess {name: 'ManufacturingProcess'})
-MERGE (n:ExtractionProcess {name: 'ExtractionProcess'})
-MERGE (n)-[:SUBCLASS_OF]->(:IndustrialProcess {name: 'IndustrialProcess'})
-MERGE (n:RefiningProcess {name: 'RefiningProcess'})
-MERGE (n)-[:SUBCLASS_OF]->(:IndustrialProcess {name: 'IndustrialProcess'})
-MERGE (n:TransportProcess {name: 'TransportProcess'})
-MERGE (n)-[:SUBCLASS_OF]->(:IndustrialProcess {name: 'IndustrialProcess'})
-MERGE (n:MaintenanceProcess {name: 'MaintenanceProcess'})
-MERGE (n)-[:SUBCLASS_OF]->(:IndustrialProcess {name: 'IndustrialProcess'})
-MERGE (n:Software {name: 'Software'})
-MERGE (n)-[:SUBCLASS_OF]->(:InformationContentEntity {name: 'InformationContentEntity'})
-MERGE (n:ControlLogic {name: 'ControlLogic'})
-MERGE (n)-[:SUBCLASS_OF]->(:Software {name: 'Software'})
-MERGE (n:SensorData {name: 'SensorData'})
-MERGE (n)-[:SUBCLASS_OF]->(:InformationContentEntity {name: 'InformationContentEntity'})
-MERGE (n:SafetyProtocol {name: 'SafetyProtocol'})
-MERGE (n)-[:SUBCLASS_OF]->(:InformationContentEntity {name: 'InformationContentEntity'})
-MERGE (n:LimitBreachEvent {name: 'LimitBreachEvent'})
-MERGE (n)-[:SUBCLASS_OF]->(:InformationContentEntity {name: 'InformationContentEntity'})
-MERGE (n:FailureRisk {name: 'FailureRisk'})
-MERGE (n)-[:SUBCLASS_OF]->(:InformationContentEntity {name: 'InformationContentEntity'})
+MERGE (n:OntologyClass {name: 'Entity'});
+MERGE (n:OntologyClass {name: 'Continuant'})
+MERGE (p:OntologyClass {name: 'Entity'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'IndependentContinuant'})
+MERGE (p:OntologyClass {name: 'Continuant'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'MaterialEntity'})
+MERGE (p:OntologyClass {name: 'IndependentContinuant'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Object'})
+MERGE (p:OntologyClass {name: 'MaterialEntity'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'ObjectAggregate'})
+MERGE (p:OntologyClass {name: 'MaterialEntity'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'GDC'})
+MERGE (p:OntologyClass {name: 'Continuant'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'InformationContentEntity'})
+MERGE (p:OntologyClass {name: 'GDC'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'SDC'})
+MERGE (p:OntologyClass {name: 'Continuant'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Quality'})
+MERGE (p:OntologyClass {name: 'SDC'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'RealizableEntity'})
+MERGE (p:OntologyClass {name: 'SDC'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Role'})
+MERGE (p:OntologyClass {name: 'RealizableEntity'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Function'})
+MERGE (p:OntologyClass {name: 'RealizableEntity'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Occurrent'})
+MERGE (p:OntologyClass {name: 'Entity'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Process'})
+MERGE (p:OntologyClass {name: 'Occurrent'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'ProcessBoundary'})
+MERGE (p:OntologyClass {name: 'Occurrent'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'SpatiotemporalRegion'})
+MERGE (p:OntologyClass {name: 'Occurrent'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Infrastructure'})
+MERGE (p:OntologyClass {name: 'Object'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Equipment'})
+MERGE (p:OntologyClass {name: 'Object'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Machine'})
+MERGE (p:OntologyClass {name: 'Equipment'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Sensor'})
+MERGE (p:OntologyClass {name: 'Equipment'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Robot'})
+MERGE (p:OntologyClass {name: 'Machine'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'WeldingRobot'})
+MERGE (p:OntologyClass {name: 'Robot'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'PaintingRobot'})
+MERGE (p:OntologyClass {name: 'Robot'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'AssemblyRobot'})
+MERGE (p:OntologyClass {name: 'Robot'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Mixer'})
+MERGE (p:OntologyClass {name: 'Machine'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Oven'})
+MERGE (p:OntologyClass {name: 'Machine'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'ProofingChamber'})
+MERGE (p:OntologyClass {name: 'Machine'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'CuttingMachine'})
+MERGE (p:OntologyClass {name: 'Machine'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'BaggingMachine'})
+MERGE (p:OntologyClass {name: 'Machine'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'PackagingMachine'})
+MERGE (p:OntologyClass {name: 'Machine'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Refrigerator'})
+MERGE (p:OntologyClass {name: 'Machine'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Product'})
+MERGE (p:OntologyClass {name: 'Object'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Pipeline'})
+MERGE (p:OntologyClass {name: 'Infrastructure'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Refinery'})
+MERGE (p:OntologyClass {name: 'Infrastructure'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'OffshorePlatform'})
+MERGE (p:OntologyClass {name: 'Infrastructure'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Wellhead'})
+MERGE (p:OntologyClass {name: 'Infrastructure'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Pump'})
+MERGE (p:OntologyClass {name: 'Equipment'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Valve'})
+MERGE (p:OntologyClass {name: 'Equipment'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Compressor'})
+MERGE (p:OntologyClass {name: 'Equipment'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'PLC'})
+MERGE (p:OntologyClass {name: 'Equipment'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'PressureSensor'})
+MERGE (p:OntologyClass {name: 'Sensor'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'TemperatureSensor'})
+MERGE (p:OntologyClass {name: 'Sensor'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'VibrationSensor'})
+MERGE (p:OntologyClass {name: 'Sensor'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Scanner'})
+MERGE (p:OntologyClass {name: 'Equipment'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'OpticalScanner'})
+MERGE (p:OntologyClass {name: 'Scanner'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'LaserScanner'})
+MERGE (p:OntologyClass {name: 'Scanner'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'BluewristScanner'})
+MERGE (p:OntologyClass {name: 'LaserScanner'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Substance'})
+MERGE (p:OntologyClass {name: 'MaterialEntity'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Petroleum'})
+MERGE (p:OntologyClass {name: 'Substance'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'NaturalGas'})
+MERGE (p:OntologyClass {name: 'Substance'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Water'})
+MERGE (p:OntologyClass {name: 'Substance'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'OperatorRole'})
+MERGE (p:OntologyClass {name: 'Role'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'SafetyRole'})
+MERGE (p:OntologyClass {name: 'Role'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'MaintenanceRole'})
+MERGE (p:OntologyClass {name: 'Role'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'ManufacturingFunction'})
+MERGE (p:OntologyClass {name: 'Function'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'PumpingFunction'})
+MERGE (p:OntologyClass {name: 'Function'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'RefiningFunction'})
+MERGE (p:OntologyClass {name: 'Function'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'SensingFunction'})
+MERGE (p:OntologyClass {name: 'Function'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'WeldingFunction'})
+MERGE (p:OntologyClass {name: 'Function'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'IndustrialProcess'})
+MERGE (p:OntologyClass {name: 'Process'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'ManufacturingProcess'})
+MERGE (p:OntologyClass {name: 'IndustrialProcess'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'AssemblyProcess'})
+MERGE (p:OntologyClass {name: 'ManufacturingProcess'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'WeldingProcess'})
+MERGE (p:OntologyClass {name: 'ManufacturingProcess'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'BakingProcess'})
+MERGE (p:OntologyClass {name: 'ManufacturingProcess'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'ExtractionProcess'})
+MERGE (p:OntologyClass {name: 'IndustrialProcess'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'RefiningProcess'})
+MERGE (p:OntologyClass {name: 'IndustrialProcess'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'TransportProcess'})
+MERGE (p:OntologyClass {name: 'IndustrialProcess'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'MaintenanceProcess'})
+MERGE (p:OntologyClass {name: 'IndustrialProcess'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Software'})
+MERGE (p:OntologyClass {name: 'InformationContentEntity'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'ControlLogic'})
+MERGE (p:OntologyClass {name: 'Software'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'SensorData'})
+MERGE (p:OntologyClass {name: 'InformationContentEntity'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'SafetyProtocol'})
+MERGE (p:OntologyClass {name: 'InformationContentEntity'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'LimitBreachEvent'})
+MERGE (p:OntologyClass {name: 'InformationContentEntity'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'FailureRisk'})
+MERGE (p:OntologyClass {name: 'InformationContentEntity'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
 // Constraints
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:Equipment) REQUIRE n.is_active IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:Equipment) REQUIRE n.temperature IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:MaterialEntity) REQUIRE n.has_pressure IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:MaterialEntity) REQUIRE n.has_vibration_level IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:Pipeline) REQUIRE n.flow_rate IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:Mixer) REQUIRE n.rpm IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:PackagingMachine) REQUIRE n.items_per_minute IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:Scanner) REQUIRE n.defect_detected IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:Scanner) REQUIRE n.scan_resolution_microns IS NOT NULL;
+CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Equipment`) REQUIRE n.`is_active` IS NOT NULL;
+CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Equipment`) REQUIRE n.`temperature` IS NOT NULL;
+CREATE CONSTRAINT IF NOT EXISTS FOR (n:`MaterialEntity`) REQUIRE n.`has_pressure` IS NOT NULL;
+CREATE CONSTRAINT IF NOT EXISTS FOR (n:`MaterialEntity`) REQUIRE n.`has_vibration_level` IS NOT NULL;
+CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Pipeline`) REQUIRE n.`flow_rate` IS NOT NULL;
+CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Mixer`) REQUIRE n.`rpm` IS NOT NULL;
+CREATE CONSTRAINT IF NOT EXISTS FOR (n:`PackagingMachine`) REQUIRE n.`items_per_minute` IS NOT NULL;
+CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Scanner`) REQUIRE n.`defect_detected` IS NOT NULL;
+CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Scanner`) REQUIRE n.`scan_resolution_microns` IS NOT NULL;
+// Axiom Validations
+// Axiom validation: BluewristScanner scan_resolution_microns lt 50
+MATCH (n:`BluewristScanner`) WHERE NOT (n.`scan_resolution_microns` < 50) RETURN elementId(n) AS invalid_node_id;

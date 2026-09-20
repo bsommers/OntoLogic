@@ -18,19 +18,23 @@ import Emitters.OpenApi (emitOpenApi)
 import Emitters.GraphQL (emitGraphQL)
 import Emitters.SMT (emitSMT)
 import Emitters.Neo4j (emitCypher)
-import Emitters.Owl (emitOwl)
+import Emitters.Owl (emitOwlWithBase)
 import Emitters.JsonSchema (emitJsonSchema)
-import Emitters.Shacl (emitShacl)
+import Emitters.Shacl (emitShaclWithBase)
 import Emitters.Mermaid (emitMermaid)
 import Emitters.D2 (emitD2)
 
 -- | Options that emitters may consult.
 data EmitOptions = EmitOptions
     { optJavaPackage :: String
+    , optBaseIri     :: Maybe String   -- ^ Nothing: derive from the ontology's namespaces
     } deriving (Show, Eq)
 
 defaultEmitOptions :: EmitOptions
-defaultEmitOptions = EmitOptions { optJavaPackage = "com.hivemq.generated" }
+defaultEmitOptions = EmitOptions
+    { optJavaPackage = "ontologic.generated"
+    , optBaseIri = Nothing
+    }
 
 -- | One code-generation target, shared by the CLI and the REPL.
 data Target = Target
@@ -56,9 +60,11 @@ targets =
     , Target "graphql" ["gql"] "GraphQL schema" Nothing (single "schema.graphql" emitGraphQL)
     , Target "smt" ["smtlib"] "SMT-LIB2 specification" Nothing (single "spec.smt2" emitSMT)
     , Target "neo4j" [] "Neo4j Cypher" Nothing (single "graph.cypher" emitCypher)
-    , Target "owl" [] "OWL ontology" Nothing (single "ontology.owl" emitOwl)
+    , Target "owl" [] "OWL ontology" Nothing
+        (\o reg -> [("ontology.owl", emitOwlWithBase (resolveBaseIri (optBaseIri o) reg) reg)])
     , Target "jsonschema" ["json"] "JSON Schema" (Just "JSON Schema") (single "schema.json" emitJsonSchema)
-    , Target "shacl" [] "SHACL shapes" Nothing (single "shapes.ttl" emitShacl)
+    , Target "shacl" [] "SHACL shapes" Nothing
+        (\o reg -> [("shapes.ttl", emitShaclWithBase (resolveBaseIri (optBaseIri o) reg) reg)])
     , Target "mermaid" [] "Mermaid diagram" Nothing (single "class_diagram.mmd" emitMermaid)
     , Target "d2" [] "D2 diagram" Nothing (single "diagram.d2" emitD2)
     ]

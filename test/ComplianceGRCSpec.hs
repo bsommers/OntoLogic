@@ -143,7 +143,7 @@ spec = do
               d2 = emitD2 reg
           mmd `shouldContain` "nist80053:SecurityControl"
           mmd `shouldContain` "oscal:HighBaseline"
-          d2 `shouldContain` "nist80053:SecurityControl: { shape: class }"
+          d2 `shouldContain` "\"nist80053:SecurityControl\": { shape: class }"
 
   describe "End-to-End Enterprise Cloud Compliance & GRC Audit Scenario" $ do
     let tmpDir = "/tmp/ontologic_grc_scenario_test"

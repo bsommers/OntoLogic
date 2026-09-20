@@ -5,7 +5,7 @@ import IR
 import Data.Char (toUpper)
 
 emitJava :: Registry -> [(String, String)]
-emitJava = emitJavaWithPackage "com.hivemq.generated"
+emitJava = emitJavaWithPackage "ontologic.generated"
 
 emitJavaWithPackage :: String -> Registry -> [(String, String)]
 emitJavaWithPackage pkg reg =

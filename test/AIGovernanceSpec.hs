@@ -187,7 +187,7 @@ spec = do
               d2 = emitD2 reg
           mmd `shouldContain` "aiact:HighRisk"
           mmd `shouldContain` "iso42001:AILifecycleStage"
-          d2 `shouldContain` "aiact:HighRisk: { shape: class }"
+          d2 `shouldContain` "\"aiact:HighRisk\": { shape: class }"
 
   describe "End-to-End Enterprise AI Agent & RAG Governance Scenario" $ do
     let tmpDir = "/tmp/ontologic_ai_scenario_test"

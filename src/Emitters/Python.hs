@@ -5,11 +5,16 @@ import IR
 import Data.List (intercalate)
 
 emitPython :: Registry -> String
-emitPython reg = 
-    let modelIR = compileRegistry reg
-    in "from pydantic import BaseModel, Field\n" ++
-       "from typing import Optional, List\n\n" ++
-       concatMap emitPythonClass (irClasses modelIR)
+emitPython reg =
+    let classes = irClasses (compileRegistry reg)
+    in -- Relations can reference a class declared later in the file (or the class
+       -- itself). Before PEP 649 (Python 3.14) annotations are evaluated eagerly,
+       -- so such a reference raises NameError at import; the future import defers
+       -- it and model_rebuild resolves it once every class exists.
+       "from __future__ import annotations\n\n" ++
+       "from pydantic import BaseModel, Field\n\n" ++
+       concatMap emitPythonClass classes ++
+       concatMap (\c -> sanitizeIdent (compClassName c) ++ ".model_rebuild()\n") classes
 
 emitPythonClass :: CompiledClass -> String
 emitPythonClass cls =

@@ -3,6 +3,12 @@ module ShaclSpec (spec) where
 import Test.Hspec
 import OntoLogic
 import Emitters.Shacl (emitShacl)
+import Data.Text (pack)
+import Text.Megaparsec (parse, errorBundlePretty)
+import Parser (parseRegistry)
+
+load :: String -> Registry
+load src = either (error . errorBundlePretty) id (parse parseRegistry "t" (pack src))
 
 spec :: Spec
 spec = describe "SHACL Shapes Emitter" $ do
@@ -62,3 +68,8 @@ spec = describe "SHACL Shapes Emitter" $ do
         shacl `shouldContain` "sh:class ont:Asset"
         shacl `shouldContain` "sh:minExclusive 0.0 ;"
         shacl `shouldContain` "sh:maxExclusive 10.0"
+
+    it "prefixes shapes with the ontology's namespace (#33)" $ do
+      let reg = load "(namespace sys \"http://bsommers.github.io/ecosystem\") (def-concept sys:Thing)"
+      emitShacl reg `shouldContain` "@prefix ont: <http://bsommers.github.io/ecosystem#> ."
+      emitShacl reg `shouldNotContain` "hivemq"

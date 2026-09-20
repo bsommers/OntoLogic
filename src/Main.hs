@@ -21,6 +21,7 @@ data Args = Args
   , target        :: Maybe String
   , output        :: Maybe String
   , javaPackage   :: Maybe String
+  , baseIri       :: Maybe String
   , proverBackend :: Maybe String
   , render        :: Bool
   , replMode      :: Bool
@@ -36,7 +37,8 @@ argsParser = info (helper <*> opts) fullDesc
       <$> optional (strOption (long "input" <> short 'i' <> help "Path to .logic file"))
       <*> optional (strOption (long "target" <> short 't' <> help targetHelp))
       <*> optional (strOption (long "output" <> short 'o' <> help "Output directory or file"))
-      <*> optional (strOption (long "java-package" <> help "Java package name for generated models (default: com.hivemq.generated)"))
+      <*> optional (strOption (long "java-package" <> help "Java package for generated models (default: ontologic.generated)"))
+      <*> optional (strOption (long "base-iri" <> metavar "IRI" <> help "Base IRI for OWL/SHACL output (default: the ontology's first namespace)"))
       <*> optional (strOption (long "prover" <> short 'p' <> help "SMT Prover backend: z3, cvc5, vampire, auto (default: auto)"))
       <*> switch (long "render" <> help "Render output to image (requires mmdc or d2 CLI installed)")
       <*> switch (long "repl" <> help "Start interactive ontology REPL session")
@@ -66,8 +68,8 @@ main = do
                             else if solveMode args || target args == Just "solve"
                                 then runSolverCheck (proverBackend args) registry
                                 else case (maybe "lint" id (target args), output args) of
-                                    ("lint", _) -> processTarget "lint" "." (javaPackage args) (render args) registry
-                                    (t, Just out) -> processTarget t out (javaPackage args) (render args) registry
+                                    ("lint", _) -> processTarget "lint" "." (javaPackage args) (baseIri args) (render args) registry
+                                    (t, Just out) -> processTarget t out (javaPackage args) (baseIri args) (render args) registry
                                     (t, Nothing) -> putStrLn ("Error: --output is required for target: " ++ t) >> exitFailure
 
 runSolverCheck :: Maybe String -> Registry -> IO ()
@@ -103,15 +105,18 @@ runSolverCheck maybeP reg =
                     return (ExitFailure 1)
             exitWith (worst [solverExitCode res, coherenceCode])
 
-processTarget :: String -> String -> Maybe String -> Bool -> Registry -> IO ()
-processTarget "lint" _ _ _ _ = putStrLn "✅ Logic Validated successfully."
-processTarget t out jPkg doRender reg =
+processTarget :: String -> String -> Maybe String -> Maybe String -> Bool -> Registry -> IO ()
+processTarget "lint" _ _ _ _ _ = putStrLn "✅ Logic Validated successfully."
+processTarget t out jPkg bIri doRender reg =
     case lookupTarget t of
         Nothing -> putStrLn ("Unknown target: " ++ t) >> exitFailure
         Just tgt -> do
             createDirectoryIfMissing True out
             mapM_ (`warnUnmappedAxioms` reg) (targetWarnAs tgt)
-            let opts = defaultEmitOptions { optJavaPackage = maybe (optJavaPackage defaultEmitOptions) id jPkg }
+            let opts = defaultEmitOptions
+                    { optJavaPackage = maybe (optJavaPackage defaultEmitOptions) id jPkg
+                    , optBaseIri = bIri
+                    }
                 files = targetEmit tgt opts reg
             mapM_ (\(name, content) -> writeFile (out </> name) content) files
             putStrLn ("Generated " ++ targetLabel tgt ++ " in " ++ out)

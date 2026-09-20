@@ -197,7 +197,7 @@ spec = do
               d2 = emitD2 reg
           mmd `shouldContain` "classDiagram"
           mmd `shouldContain` "uco-obs:IPAddress"
-          d2 `shouldContain` "uco-obs:IPAddress: { shape: class }"
+          d2 `shouldContain` "\"uco-obs:IPAddress\": { shape: class }"
 
   describe "Tier 3: Custom Domain Extension on Top of 3-Tier Standard Library" $ do
     let tmpDir = "/tmp/ontologic_tier3_test"

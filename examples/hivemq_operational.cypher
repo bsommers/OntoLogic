@@ -1,85 +1,124 @@
 // Nodes and Hierarchy
-MERGE (n:Entity {name: 'Entity'})
-MERGE (n:Continuant {name: 'Continuant'})
-MERGE (n)-[:SUBCLASS_OF]->(:Entity {name: 'Entity'})
-MERGE (n:IndependentContinuant {name: 'IndependentContinuant'})
-MERGE (n)-[:SUBCLASS_OF]->(:Continuant {name: 'Continuant'})
-MERGE (n:MaterialEntity {name: 'MaterialEntity'})
-MERGE (n)-[:SUBCLASS_OF]->(:IndependentContinuant {name: 'IndependentContinuant'})
-MERGE (n:Object {name: 'Object'})
-MERGE (n)-[:SUBCLASS_OF]->(:MaterialEntity {name: 'MaterialEntity'})
-MERGE (n:Occurrent {name: 'Occurrent'})
-MERGE (n)-[:SUBCLASS_OF]->(:Entity {name: 'Entity'})
-MERGE (n:Process {name: 'Process'})
-MERGE (n)-[:SUBCLASS_OF]->(:Occurrent {name: 'Occurrent'})
-MERGE (n:Role {name: 'Role'})
-MERGE (n)-[:SUBCLASS_OF]->(:Continuant {name: 'Continuant'})
-MERGE (n:Function {name: 'Function'})
-MERGE (n)-[:SUBCLASS_OF]->(:Continuant {name: 'Continuant'})
-MERGE (n:InformationContentEntity {name: 'InformationContentEntity'})
-MERGE (n)-[:SUBCLASS_OF]->(:Continuant {name: 'Continuant'})
-MERGE (n:OrganizationUnit {name: 'OrganizationUnit'})
-MERGE (n)-[:SUBCLASS_OF]->(:Object {name: 'Object'})
-MERGE (n:EngineeringUnit {name: 'EngineeringUnit'})
-MERGE (n)-[:SUBCLASS_OF]->(:OrganizationUnit {name: 'OrganizationUnit'})
-MERGE (n:SalesUnit {name: 'SalesUnit'})
-MERGE (n)-[:SUBCLASS_OF]->(:OrganizationUnit {name: 'OrganizationUnit'})
-MERGE (n:CustomerSuccessUnit {name: 'CustomerSuccessUnit'})
-MERGE (n)-[:SUBCLASS_OF]->(:OrganizationUnit {name: 'OrganizationUnit'})
-MERGE (n:CloudOperationsUnit {name: 'CloudOperationsUnit'})
-MERGE (n)-[:SUBCLASS_OF]->(:OrganizationUnit {name: 'OrganizationUnit'})
-MERGE (n:Product {name: 'Product'})
-MERGE (n)-[:SUBCLASS_OF]->(:Object {name: 'Object'})
-MERGE (n:HiveMQBroker {name: 'HiveMQBroker'})
-MERGE (n)-[:SUBCLASS_OF]->(:Product {name: 'Product'})
-MERGE (n:HiveMQEdge {name: 'HiveMQEdge'})
-MERGE (n)-[:SUBCLASS_OF]->(:Product {name: 'Product'})
-MERGE (n:HiveMQCloud {name: 'HiveMQCloud'})
-MERGE (n)-[:SUBCLASS_OF]->(:Product {name: 'Product'})
-MERGE (n:HiveMQExtension {name: 'HiveMQExtension'})
-MERGE (n)-[:SUBCLASS_OF]->(:Product {name: 'Product'})
-MERGE (n:Customer {name: 'Customer'})
-MERGE (n)-[:SUBCLASS_OF]->(:Object {name: 'Object'})
-MERGE (n:AutomotiveCustomer {name: 'AutomotiveCustomer'})
-MERGE (n)-[:SUBCLASS_OF]->(:Customer {name: 'Customer'})
-MERGE (n:EnergyCustomer {name: 'EnergyCustomer'})
-MERGE (n)-[:SUBCLASS_OF]->(:Customer {name: 'Customer'})
-MERGE (n:ManufacturingCustomer {name: 'ManufacturingCustomer'})
-MERGE (n)-[:SUBCLASS_OF]->(:Customer {name: 'Customer'})
-MERGE (n:LogisticsCustomer {name: 'LogisticsCustomer'})
-MERGE (n)-[:SUBCLASS_OF]->(:Customer {name: 'Customer'})
-MERGE (n:Environment {name: 'Environment'})
-MERGE (n)-[:SUBCLASS_OF]->(:Object {name: 'Object'})
-MERGE (n:OnPremisesEnvironment {name: 'OnPremisesEnvironment'})
-MERGE (n)-[:SUBCLASS_OF]->(:Environment {name: 'Environment'})
-MERGE (n:PublicCloudEnvironment {name: 'PublicCloudEnvironment'})
-MERGE (n)-[:SUBCLASS_OF]->(:Environment {name: 'Environment'})
-MERGE (n:HybridEnvironment {name: 'HybridEnvironment'})
-MERGE (n)-[:SUBCLASS_OF]->(:Environment {name: 'Environment'})
-MERGE (n:BusinessProcess {name: 'BusinessProcess'})
-MERGE (n)-[:SUBCLASS_OF]->(:Process {name: 'Process'})
-MERGE (n:SoftwareDesignProcess {name: 'SoftwareDesignProcess'})
-MERGE (n)-[:SUBCLASS_OF]->(:BusinessProcess {name: 'BusinessProcess'})
-MERGE (n:SalesCycleProcess {name: 'SalesCycleProcess'})
-MERGE (n)-[:SUBCLASS_OF]->(:BusinessProcess {name: 'BusinessProcess'})
-MERGE (n:CustomerOnboardingProcess {name: 'CustomerOnboardingProcess'})
-MERGE (n)-[:SUBCLASS_OF]->(:BusinessProcess {name: 'BusinessProcess'})
-MERGE (n:IncidentResolutionProcess {name: 'IncidentResolutionProcess'})
-MERGE (n)-[:SUBCLASS_OF]->(:BusinessProcess {name: 'BusinessProcess'})
-MERGE (n:CloudProvisioningProcess {name: 'CloudProvisioningProcess'})
-MERGE (n)-[:SUBCLASS_OF]->(:BusinessProcess {name: 'BusinessProcess'})
-MERGE (n:Contract {name: 'Contract'})
-MERGE (n)-[:SUBCLASS_OF]->(:InformationContentEntity {name: 'InformationContentEntity'})
-MERGE (n:SLA {name: 'SLA'})
-MERGE (n)-[:SUBCLASS_OF]->(:InformationContentEntity {name: 'InformationContentEntity'})
-MERGE (n:FeatureRequest {name: 'FeatureRequest'})
-MERGE (n)-[:SUBCLASS_OF]->(:InformationContentEntity {name: 'InformationContentEntity'})
-MERGE (n:SupportTicket {name: 'SupportTicket'})
-MERGE (n)-[:SUBCLASS_OF]->(:InformationContentEntity {name: 'InformationContentEntity'})
-MERGE (n:ExecutiveRole {name: 'ExecutiveRole'})
-MERGE (n)-[:SUBCLASS_OF]->(:Role {name: 'Role'})
+MERGE (n:OntologyClass {name: 'Entity'});
+MERGE (n:OntologyClass {name: 'Continuant'})
+MERGE (p:OntologyClass {name: 'Entity'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'IndependentContinuant'})
+MERGE (p:OntologyClass {name: 'Continuant'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'MaterialEntity'})
+MERGE (p:OntologyClass {name: 'IndependentContinuant'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Object'})
+MERGE (p:OntologyClass {name: 'MaterialEntity'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Occurrent'})
+MERGE (p:OntologyClass {name: 'Entity'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Process'})
+MERGE (p:OntologyClass {name: 'Occurrent'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Role'})
+MERGE (p:OntologyClass {name: 'Continuant'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Function'})
+MERGE (p:OntologyClass {name: 'Continuant'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'InformationContentEntity'})
+MERGE (p:OntologyClass {name: 'Continuant'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'OrganizationUnit'})
+MERGE (p:OntologyClass {name: 'Object'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'EngineeringUnit'})
+MERGE (p:OntologyClass {name: 'OrganizationUnit'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'SalesUnit'})
+MERGE (p:OntologyClass {name: 'OrganizationUnit'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'CustomerSuccessUnit'})
+MERGE (p:OntologyClass {name: 'OrganizationUnit'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'CloudOperationsUnit'})
+MERGE (p:OntologyClass {name: 'OrganizationUnit'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Product'})
+MERGE (p:OntologyClass {name: 'Object'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'HiveMQBroker'})
+MERGE (p:OntologyClass {name: 'Product'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'HiveMQEdge'})
+MERGE (p:OntologyClass {name: 'Product'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'HiveMQCloud'})
+MERGE (p:OntologyClass {name: 'Product'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'HiveMQExtension'})
+MERGE (p:OntologyClass {name: 'Product'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Customer'})
+MERGE (p:OntologyClass {name: 'Object'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'AutomotiveCustomer'})
+MERGE (p:OntologyClass {name: 'Customer'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'EnergyCustomer'})
+MERGE (p:OntologyClass {name: 'Customer'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'ManufacturingCustomer'})
+MERGE (p:OntologyClass {name: 'Customer'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'LogisticsCustomer'})
+MERGE (p:OntologyClass {name: 'Customer'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Environment'})
+MERGE (p:OntologyClass {name: 'Object'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'OnPremisesEnvironment'})
+MERGE (p:OntologyClass {name: 'Environment'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'PublicCloudEnvironment'})
+MERGE (p:OntologyClass {name: 'Environment'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'HybridEnvironment'})
+MERGE (p:OntologyClass {name: 'Environment'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'BusinessProcess'})
+MERGE (p:OntologyClass {name: 'Process'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'SoftwareDesignProcess'})
+MERGE (p:OntologyClass {name: 'BusinessProcess'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'SalesCycleProcess'})
+MERGE (p:OntologyClass {name: 'BusinessProcess'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'CustomerOnboardingProcess'})
+MERGE (p:OntologyClass {name: 'BusinessProcess'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'IncidentResolutionProcess'})
+MERGE (p:OntologyClass {name: 'BusinessProcess'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'CloudProvisioningProcess'})
+MERGE (p:OntologyClass {name: 'BusinessProcess'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Contract'})
+MERGE (p:OntologyClass {name: 'InformationContentEntity'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'SLA'})
+MERGE (p:OntologyClass {name: 'InformationContentEntity'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'FeatureRequest'})
+MERGE (p:OntologyClass {name: 'InformationContentEntity'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'SupportTicket'})
+MERGE (p:OntologyClass {name: 'InformationContentEntity'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'ExecutiveRole'})
+MERGE (p:OntologyClass {name: 'Role'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
 // Constraints
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:Contract) REQUIRE n.contract_value IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:SLA) REQUIRE n.sla_uptime_target IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:Customer) REQUIRE n.customer_satisfaction IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:Product) REQUIRE n.is_deployed IS NOT NULL;
+CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Contract`) REQUIRE n.`contract_value` IS NOT NULL;
+CREATE CONSTRAINT IF NOT EXISTS FOR (n:`SLA`) REQUIRE n.`sla_uptime_target` IS NOT NULL;
+CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Customer`) REQUIRE n.`customer_satisfaction` IS NOT NULL;
+CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Product`) REQUIRE n.`is_deployed` IS NOT NULL;

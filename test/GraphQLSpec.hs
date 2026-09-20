@@ -3,6 +3,14 @@ module GraphQLSpec (spec) where
 import Test.Hspec
 import OntoLogic
 import Emitters.GraphQL (emitGraphQL)
+import Data.Text (pack)
+import Text.Megaparsec (parse, errorBundlePretty)
+import Parser (parseRegistry)
+import Data.List (nub, isPrefixOf, isInfixOf)
+import Loader (loadRegistryWithImports)
+
+load :: String -> Registry
+load src = either (error . errorBundlePretty) id (parse parseRegistry "t" (pack src))
 
 spec :: Spec
 spec = describe "GraphQL SDL Emitter" $ do
@@ -56,3 +64,19 @@ spec = describe "GraphQL SDL Emitter" $ do
             sdl = emitGraphQL reg
         sdl `shouldContain` "type Car {"
         sdl `shouldContain` "  driver: Driver"
+
+    describe "valid SDL for the standard library (#26)" $ do
+      it "gives every query field a unique name" $ do
+        -- Two concepts differing only in namespace or case collapsed to one field
+        -- name, which makes the whole schema invalid.
+        loaded <- loadRegistryWithImports "ontologic-lib/ecosystem.logic"
+        case loaded of
+          Left err -> expectationFailure ("could not load ecosystem.logic: " ++ err)
+          Right reg -> do
+            let fields = [ takeWhile (/= ':') (dropWhile (== ' ') l)
+                         | l <- lines (emitGraphQL reg), "  " `isPrefixOf` l, ": [" `isInfixOf` l ]
+            length (nub fields) `shouldBe` length fields
+
+      it "gives a subclass its parent's fields" $ do
+        let reg = load "(def-concept A) (def-property a A String) (def-concept B A) (def-property b B String)"
+        emitGraphQL reg `shouldContain` "type B {\n  b: String!\n  a: String!\n}"

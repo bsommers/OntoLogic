@@ -7,7 +7,7 @@ Each backend in the transpiler (located in `src/Emitters/`) processes the `Regis
 ## 1. Code Generators
 
 ### Java Emitter ([`Java.hs`](file:///home/bill/src/grok/OntoLogic/src/Emitters/Java.hs))
-Generates standard Java class definitions targeting the `com.hivemq.generated` package.
+Generates standard Java class definitions. The package defaults to `ontologic.generated` and is set with `--java-package` (CLI) or `:set java-package` (REPL).
 - **Inheritance**: Maps `(def-concept Child Parent)` to `public class Child extends Parent`. If parent is missing, it defaults to `Object`.
 - **Properties**: Filters properties belonging to the concept's domain and emits them as private fields with the `@NotNull` Jakarta validation annotation.
 - **Type Mapping**:

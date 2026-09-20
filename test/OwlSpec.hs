@@ -2,10 +2,16 @@ module OwlSpec (spec) where
 
 import Test.Hspec
 import OntoLogic
-import Emitters.Owl (emitOwl)
+import Emitters.Owl (emitOwl, emitOwlWithBase)
+import Data.Text (pack)
+import Text.Megaparsec (parse, errorBundlePretty)
+import Parser (parseRegistry)
 import Data.List (isInfixOf)
 import System.Process (readProcessWithExitCode)
 import System.Exit (ExitCode(..))
+
+load :: String -> Registry
+load src = either (error . errorBundlePretty) id (parse parseRegistry "t" (pack src))
 
 spec :: Spec
 spec = do
@@ -42,3 +48,13 @@ spec = do
       exitCode `shouldBe` ExitSuccess
       stderr `shouldBe` ""
 
+  describe "base IRI (#33)" $ do
+    it "uses the ontology's own namespace" $ do
+      let reg = load "(namespace sys \"http://bsommers.github.io/ecosystem\") (def-concept sys:Thing)"
+      emitOwl reg `shouldContain` "xml:base=\"http://bsommers.github.io/ecosystem\""
+      emitOwl reg `shouldNotContain` "hivemq"
+    it "falls back to a neutral default" $
+      emitOwl (load "(def-concept Thing)") `shouldContain` "xml:base=\"http://example.org/ontologic\""
+    it "honours an explicit base" $
+      emitOwlWithBase "http://acme.test/onto" (load "(def-concept Thing)")
+        `shouldContain` "xml:base=\"http://acme.test/onto\""

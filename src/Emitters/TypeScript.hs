@@ -1,5 +1,6 @@
 module Emitters.TypeScript (emitTypeScript) where
 
+import Data.Maybe (fromMaybe)
 import OntoLogic
 import IR
 
@@ -9,47 +10,63 @@ emitTypeScript :: Registry -> String
 emitTypeScript reg =
     let modelIR = compileRegistry reg
         classes = irClasses modelIR
+        refs = [ (compClassName c, [ t | p <- compProperties c, PTCustom t <- [compPropType p] ])
+               | c <- classes ]
+        -- True when a field in `from` pointing at `to` closes a reference cycle, so the
+        -- schema's inferred type would depend on itself.
+        isCyclic from to = from `elem` reachableFrom refs to
     in "import { z } from \"zod\";\n\n" ++
-       concatMap emitTypeScriptClass classes
+       concatMap (emitTypeScriptClass isCyclic) classes
 
-emitTypeScriptClass :: CompiledClass -> String
-emitTypeScriptClass cls =
+-- | Every class reachable from the given one by custom-typed properties, itself included.
+reachableFrom :: [(Name, [Name])] -> Name -> [Name]
+reachableFrom refs = go []
+  where
+    go seen n
+        | n `elem` seen = seen
+        | otherwise     = foldl go (n : seen) (fromMaybe [] (lookup n refs))
+
+emitTypeScriptClass :: (Name -> Name -> Bool) -> CompiledClass -> String
+emitTypeScriptClass isCyclic cls =
     let cName = sanitizeIdent (compClassName cls)
-        parent = compParentClass cls
-        directProps = filter (not . compIsInherited) (compProperties cls)
-        
-        schemaDef = case parent of
+        -- Direct properties plus inherited ones the subclass re-bounds: .extend() has to
+        -- re-state an inherited property for the narrower bound to reach the schema.
+        props = compProperties cls
+        fields = concatMap (emitZodField (isCyclic (compClassName cls))) props
+
+        schemaDef = case compParentClass cls of
             Nothing ->
-                "export const " ++ cName ++ "Schema = z.object({\n" ++
-                concatMap emitZodField directProps ++
-                "});\n\n"
+                "export const " ++ cName ++ "Schema = z.object({\n" ++ fields ++ "});\n\n"
             Just pName ->
-                "export const " ++ cName ++ "Schema = " ++ sanitizeIdent pName ++ "Schema.extend({\n" ++
-                concatMap emitZodField directProps ++
-                "});\n\n"
+                "export const " ++ cName ++ "Schema = " ++ sanitizeIdent pName ++
+                "Schema.extend({\n" ++ fields ++ "});\n\n"
 
         typeAlias = "export type " ++ cName ++ " = z.infer<typeof " ++ cName ++ "Schema>;\n\n"
     in schemaDef ++ typeAlias
 
-emitZodField :: CompiledProperty -> String
-emitZodField p =
+emitZodField :: (Name -> Bool) -> CompiledProperty -> String
+emitZodField cyclic p =
     let fName = sanitizeIdent (compPropName p)
-        zType = mapZodType (compPropType p) (compConstraints p)
+        zType = mapZodType cyclic (compPropType p) (compConstraints p)
     in "  " ++ fName ++ ": " ++ zType ++ ",\n"
 
-mapZodType :: PropertyType -> [BoundConstraint] -> String
-mapZodType (PTCustom c) _ = "z.lazy(() => " ++ sanitizeIdent c ++ "Schema)"
-mapZodType PTString _     = "z.string()"
-mapZodType PTBoolean _    = "z.boolean()"
-mapZodType PTInteger constraints =
+mapZodType :: (Name -> Bool) -> PropertyType -> [BoundConstraint] -> String
+mapZodType cyclic (PTCustom c) _
+    -- Annotating the thunk's return type breaks the self-referential inference that
+    -- tsc rejects with TS7022/TS7024; non-cyclic references keep their precise type.
+    | cyclic c  = "z.lazy((): z.ZodTypeAny => " ++ sanitizeIdent c ++ "Schema)"
+    | otherwise = "z.lazy(() => " ++ sanitizeIdent c ++ "Schema)"
+mapZodType _ PTString _     = "z.string()"
+mapZodType _ PTBoolean _    = "z.boolean()"
+mapZodType _ PTInteger constraints =
     let base = "z.number().int()"
         bounds = concatMap mapNumericBound constraints
     in base ++ bounds
-mapZodType PTFloat constraints =
+mapZodType _ PTFloat constraints =
     let base = "z.number()"
         bounds = concatMap mapNumericBound constraints
     in base ++ bounds
-mapZodType PTDouble constraints =
+mapZodType _ PTDouble constraints =
     let base = "z.number()"
         bounds = concatMap mapNumericBound constraints
     in base ++ bounds

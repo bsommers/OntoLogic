@@ -42,6 +42,34 @@ jobs:
         run: |
           pip install pydantic
 
+      - name: Set up Node for the TypeScript check
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up Go for the Go check
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+
+      - name: Set up Rust for the Rust check
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install the d2 CLI for the diagram check
+        run: |
+          curl -fsSL -o /tmp/d2.tar.gz \
+            https://github.com/terrastruct/d2/releases/download/v0.9.0/d2-v0.9.0-linux-amd64.tar.gz
+          tar -xzf /tmp/d2.tar.gz -C /tmp
+          sudo install -m 0755 "$(find /tmp -type f -name d2 -perm -u+x | head -1)" /usr/local/bin/d2
+
+      - name: Toolchain versions for generated-code tests
+        run: |
+          go version
+          rustc --version
+          node --version && npm --version
+          d2 --version
+          python3 -c "import pydantic; print('pydantic', pydantic.VERSION)"
+
       - name: Cache Stack dependencies
         uses: actions/cache@v4
         with:
@@ -63,6 +91,13 @@ jobs:
           ./gradlew :models-java:compileJava
 
       - name: Run Haskell Test Suite
+        env:
+          # Turn a missing toolchain into a failure: the generated-code checks in
+          # CompileSpec must actually run here, not silently report PENDING. This covers
+          # go, rustc, pydantic, npm and d2 — the ones installed above. The genuinely
+          # optional checks (mmdc, which pulls chromium, and the neo4j service) use
+          # withOptionalTool and always skip when absent.
+          ONTOLOGIC_REQUIRE_TOOLCHAINS: '1'
         run: |
           stack test --ghc-options="-Wall -Werror"
 

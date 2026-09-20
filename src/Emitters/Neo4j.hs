@@ -13,16 +13,27 @@ emitCypher reg =
   where
     auditQueries = concatMap (emitAuditQueries reg) (concepts reg)
 
+-- | A Cypher label or property key, backticked so a namespaced name stays one token.
+cypherLabel :: String -> String
+cypherLabel s = "`" ++ concatMap (\c -> if c == '`' then "``" else [c]) s ++ "`"
+
+-- Each statement is terminated: without the semicolon the next MERGE reads as a
+-- continuation of this one and re-binds `n`, which the server rejects.
 emitNode :: (Name, Maybe Name) -> String
-emitNode (name, parent) = 
-    "MERGE (n:OntologyClass {name: '" ++ escapeCypherString name ++ "'})\n" ++
-    maybe "" (\p -> "MERGE (p:OntologyClass {name: '" ++ escapeCypherString p ++ "'})\nMERGE (n)-[:SUBCLASS_OF]->(p)\n") parent
+emitNode (name, parent) =
+    case parent of
+        Nothing ->
+            "MERGE (n:OntologyClass {name: '" ++ escapeCypherString name ++ "'});\n"
+        Just p ->
+            "MERGE (n:OntologyClass {name: '" ++ escapeCypherString name ++ "'})\n" ++
+            "MERGE (p:OntologyClass {name: '" ++ escapeCypherString p ++ "'})\n" ++
+            "MERGE (n)-[:SUBCLASS_OF]->(p);\n"
 
 emitRelation :: Relation -> String
 emitRelation rel =
     "MERGE (s:OntologyClass {name: '" ++ escapeCypherString (relDomain rel) ++ "'})\n" ++
     "MERGE (t:OntologyClass {name: '" ++ escapeCypherString (relRange rel) ++ "'})\n" ++
-    "MERGE (s)-[:RELATION {name: '" ++ escapeCypherString (relName rel) ++ "'}]->(t)\n"
+    "MERGE (s)-[:RELATION {name: '" ++ escapeCypherString (relName rel) ++ "'}]->(t);\n"
 
 escapeCypherString :: String -> String
 escapeCypherString [] = []
@@ -32,7 +43,7 @@ escapeCypherString (c:cs) = c : escapeCypherString cs
 
 emitConstraint :: Property -> String
 emitConstraint p = 
-    "CREATE CONSTRAINT IF NOT EXISTS FOR (n:" ++ domain p ++ ") REQUIRE n." ++ propName p ++ " IS NOT NULL;\n"
+    "CREATE CONSTRAINT IF NOT EXISTS FOR (n:" ++ cypherLabel (domain p) ++ ") REQUIRE n." ++ cypherLabel (propName p) ++ " IS NOT NULL;\n"
 
 emitAuditQueries :: Registry -> (Name, Maybe Name) -> String
 emitAuditQueries reg (conceptName, _) =
@@ -44,7 +55,7 @@ emitAuditQuery reg conceptName (prop, op, val) =
     let cypherOp = mapCypherOp op
         cypherVal = formatCypherValue reg prop val
     in "// Axiom validation: " ++ conceptName ++ " " ++ prop ++ " " ++ op ++ " " ++ val ++ "\n" ++
-       "MATCH (n:" ++ conceptName ++ ") WHERE NOT (n." ++ prop ++ " " ++ cypherOp ++ " " ++ cypherVal ++ ") RETURN elementId(n) AS invalid_node_id;\n"
+       "MATCH (n:" ++ cypherLabel conceptName ++ ") WHERE NOT (n." ++ cypherLabel prop ++ " " ++ cypherOp ++ " " ++ cypherVal ++ ") RETURN elementId(n) AS invalid_node_id;\n"
 
 mapCypherOp :: String -> String
 mapCypherOp "gt"  = ">"

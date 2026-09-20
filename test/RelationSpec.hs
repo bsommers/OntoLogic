@@ -96,7 +96,8 @@ spec = do
 
     it "emits D2 association arrows" $ do
       let d2 = emitD2 sampleReg
-      d2 `shouldContain` "Sensor -> Gateway: connected_to"
+      -- D2 keys are quoted as of #26.
+      d2 `shouldContain` "\"Sensor\" -> \"Gateway\": connected_to"
 
     it "emits Java typed getter and setter for association" $ do
       let files = emitJava sampleReg

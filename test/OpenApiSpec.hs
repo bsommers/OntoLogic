@@ -3,6 +3,12 @@ module OpenApiSpec (spec) where
 import Test.Hspec
 import OntoLogic
 import Emitters.OpenApi (emitOpenApi)
+import Data.Text (pack)
+import Text.Megaparsec (parse, errorBundlePretty)
+import Parser (parseRegistry)
+
+load :: String -> Registry
+load src = either (error . errorBundlePretty) id (parse parseRegistry "t" (pack src))
 
 spec :: Spec
 spec = describe "OpenAPI 3.1 Emitter" $ do
@@ -68,3 +74,12 @@ spec = describe "OpenAPI 3.1 Emitter" $ do
         yamlDoc `shouldContain` "          type: number"
         yamlDoc `shouldContain` "          exclusiveMinimum: 0.5"
         yamlDoc `shouldContain` "          exclusiveMaximum: 5.0"
+
+    it "emits an empty properties object for a concept with no fields (#26)" $ do
+      -- A bare `properties:` key parses as null, which is not a valid schema.
+      let reg = load "(def-concept Empty)"
+      emitOpenApi reg `shouldContain` "      properties: {}"
+
+    it "emits an empty properties object for a fieldless subclass (#26)" $ do
+      let reg = load "(def-concept Base) (def-property b Base String) (def-concept Sub Base)"
+      emitOpenApi reg `shouldContain` "          properties: {}"

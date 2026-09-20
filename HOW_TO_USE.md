@@ -61,9 +61,9 @@ ontologic -i <input.logic> -t <target> -o <output_directory> [options]
 | `rust` | Rust structs with validation methods | `models.rs` | `ontologic -i model.logic -t rust -o ./rs` |
 | `go` / `golang` | Go structs with JSON tags & validation | `models.go` | `ontologic -i model.logic -t go -o ./go` |
 | `jsonschema` / `json`| JSON Schema (Draft 2020-12) | `schema.json` | `ontologic -i model.logic -t jsonschema -o ./schema` |
-| `shacl` | W3C SHACL Shapes (Turtle format) | `shapes.ttl` | `ontologic -i model.logic -t shacl -o ./rdf` |
+| `shacl` | W3C SHACL Shapes (Turtle format) | `shapes.ttl` | `ontologic -i model.logic -t shacl -o ./rdf --base-iri https://acme.test/onto` |
 | `neo4j` | Cypher taxonomy schema & audit queries | `graph.cypher` | `ontologic -i model.logic -t neo4j -o ./cypher` |
-| `owl` | W3C OWL/RDF XML ontology | `ontology.owl` | `ontologic -i model.logic -t owl -o ./owl` |
+| `owl` | W3C OWL/RDF XML ontology | `ontology.owl` | `ontologic -i model.logic -t owl -o ./owl --base-iri https://acme.test/onto` |
 | `mermaid` | Mermaid class diagram (`--render` for SVG) | `class_diagram.mmd` | `ontologic -i model.logic -t mermaid -o ./diag --render` |
 | `d2` | D2 declarative architecture diagram (`--render` for SVG) | `diagram.d2` | `ontologic -i model.logic -t d2 -o ./diag --render` |
 
@@ -203,6 +203,23 @@ Standard-library imports are resolved without a path (`(import "bfo_2020.logic")
 directory, `./ontologic-lib`, and finally the current directory. Add your own directories with a repeatable
 `--lib-path DIR`. Because the current directory is searched **last**, a stray file there cannot shadow a
 standard-library module.
+
+### Naming the generated output
+
+Neither the RDF base IRI nor the Java package is hardcoded.
+
+`--base-iri IRI` sets the base for the `owl` and `shacl` targets. With no flag the base is the
+ontology's **first declared namespace URI** (a trailing `#` or `/` is stripped), and if the ontology
+declares none it falls back to `http://example.org/ontologic`.
+
+`--java-package PKG` sets the package for the `java` target; the default is `ontologic.generated`.
+
+In the REPL both are set with `:set`:
+
+```
+:set base-iri https://acme.test/onto
+:set java-package com.acme.models
+```
 
 ### 6. Repository Ontology Directories
 

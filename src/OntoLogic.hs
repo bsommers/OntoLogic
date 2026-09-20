@@ -142,6 +142,24 @@ data ImportDecl = ImportDecl
 instance Hashable ImportDecl
 
 -- | Namespace declaration for module prefixing
+-- | Neutral base IRI used when the ontology declares no namespace URI. Nothing in the
+--   language ties output to a particular organisation, so the fallback must not either.
+defaultBaseIri :: String
+defaultBaseIri = "http://example.org/ontologic"
+
+-- | Base IRI for RDF output: the override, else the first declared namespace URI,
+--   else 'defaultBaseIri'. A trailing '#' or '/' is stripped so callers can append
+--   their own separator.
+resolveBaseIri :: Maybe String -> Registry -> String
+resolveBaseIri (Just iri) _ = stripTrailingSep iri
+resolveBaseIri Nothing reg =
+    case [ u | NamespaceDecl _ (Just u) <- namespaces reg ] of
+        (u:_) -> stripTrailingSep u
+        []    -> defaultBaseIri
+
+stripTrailingSep :: String -> String
+stripTrailingSep = reverse . dropWhile (`elem` ("#/" :: String)) . reverse
+
 data NamespaceDecl = NamespaceDecl
     { nsPrefix :: String
     , nsUri    :: Maybe String

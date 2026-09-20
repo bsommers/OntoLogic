@@ -9,6 +9,11 @@ import System.Exit (ExitCode(..))
 
 spec :: Spec
 spec = do
+  -- The exact-match expectations below changed with #25. The old strings encoded two
+  -- bugs: `from typing import Optional, List` was never used, and without deferred
+  -- annotations a property whose type is a class declared later in the file raised
+  -- NameError on import (Python < 3.14; PEP 649 masks it on 3.14+). The emitter now
+  -- writes `from __future__ import annotations` and a model_rebuild() call per class.
   describe "Python Emitter" $ do
     it "generates Pydantic classes with fields" $ do
       let reg = Registry
@@ -24,12 +29,14 @@ spec = do
                   }
           content = emitPython reg
       content `shouldBe` 
-        "from pydantic import BaseModel, Field\n\
-        \from typing import Optional, List\n\n\
+        "from __future__ import annotations\n\n\
+        \from pydantic import BaseModel, Field\n\n\
         \class Asset(BaseModel):\n\
         \    serial_number: str\n\n\
         \class Device(Asset):\n\
-        \    firmware_ver: str\n\n"
+        \    firmware_ver: str\n\n\
+        \Asset.model_rebuild()\n\
+        \Device.model_rebuild()\n"
 
     it "generates Pydantic Field range arguments based on axioms" $ do
       let reg = Registry
@@ -46,10 +53,11 @@ spec = do
                   }
           content = emitPython reg
       content `shouldBe` 
-        "from pydantic import BaseModel, Field\n\
-        \from typing import Optional, List\n\n\
+        "from __future__ import annotations\n\n\
+        \from pydantic import BaseModel, Field\n\n\
         \class Refrigerator(BaseModel):\n\
-        \    temperature: int = Field(gt=0, lt=5)\n\n"
+        \    temperature: int = Field(gt=0, lt=5)\n\n\
+        \Refrigerator.model_rebuild()\n"
 
     it "ignores range arguments for non-Integer properties and non-numeric bounds" $ do
       let reg = Registry
@@ -70,11 +78,12 @@ spec = do
                   }
           content = emitPython reg
       content `shouldBe` 
-        "from pydantic import BaseModel, Field\n\
-        \from typing import Optional, List\n\n\
+        "from __future__ import annotations\n\n\
+        \from pydantic import BaseModel, Field\n\n\
         \class Robot(BaseModel):\n\
         \    active_level: int = Field(gt=5)\n\
-        \    name: str\n\n"
+        \    name: str\n\n\
+        \Robot.model_rebuild()\n"
 
     it "emits a warning comment if subclass adds constraints to inherited property in Python Emitter" $ do
       let reg = Registry
@@ -92,14 +101,16 @@ spec = do
                   }
           content = emitPython reg
       content `shouldBe` 
-        "from pydantic import BaseModel, Field\n\
-        \from typing import Optional, List\n\n\
+        "from __future__ import annotations\n\n\
+        \from pydantic import BaseModel, Field\n\n\
         \class Asset(BaseModel):\n\
         \    serial_number: int\n\n\
         \class Device(Asset):\n\
         \    # Overridden inherited property with subclass constraints\n\
         \    serial_number: int = Field(lt=100)\n\
-        \    firmware_ver: str\n\n"
+        \    firmware_ver: str\n\n\
+        \Asset.model_rebuild()\n\
+        \Device.model_rebuild()\n"
 
     it "emits classes in topological order so base classes precede subclasses" $ do
       -- Child "Sensor" appears before parent "Device", which appears before parent "Asset"

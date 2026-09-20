@@ -1,4 +1,4 @@
-module Emitters.Shacl (emitShacl) where
+module Emitters.Shacl (emitShacl, emitShaclWithBase) where
 
 import OntoLogic
 import IR
@@ -6,20 +6,23 @@ import Data.List (intercalate)
 
 -- | Emit W3C SHACL Shapes (Turtle format) from Registry and ModelIR
 emitShacl :: Registry -> String
-emitShacl reg =
+emitShacl reg = emitShaclWithBase (resolveBaseIri Nothing reg) reg
+
+emitShaclWithBase :: String -> Registry -> String
+emitShaclWithBase base reg =
     let modelIR = compileRegistry reg
-        prefixes = emitPrefixes (namespaces reg)
+        prefixes = emitPrefixes base (namespaces reg)
         shapes = concatMap emitNodeShape (irClasses modelIR)
     in prefixes ++ "\n" ++ shapes
 
-emitPrefixes :: [NamespaceDecl] -> String
-emitPrefixes customNs =
+emitPrefixes :: String -> [NamespaceDecl] -> String
+emitPrefixes base customNs =
     "@prefix sh: <http://www.w3.org/ns/shacl#> .\n" ++
     "@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .\n" ++
     "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n" ++
     "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n" ++
     "@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .\n" ++
-    "@prefix ont: <http://www.hivemq.com/ontologies/fleet#> .\n" ++
+    "@prefix ont: <" ++ base ++ "#> .\n" ++
     concatMap emitCustomPrefix customNs
   where
     emitCustomPrefix ns =

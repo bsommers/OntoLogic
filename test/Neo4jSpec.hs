@@ -3,7 +3,17 @@ module Neo4jSpec (spec) where
 import Test.Hspec
 import OntoLogic
 import Emitters.Neo4j (emitCypher)
+import Data.Text (pack)
+import Text.Megaparsec (parse, errorBundlePretty)
+import Parser (parseRegistry)
 
+load :: String -> Registry
+load src = either (error . errorBundlePretty) id (parse parseRegistry "t" (pack src))
+
+-- The expectations below changed with #26: every statement is now terminated with a
+-- semicolon (without it the server reads the next MERGE as a continuation and rejects
+-- the re-bound `n`), and labels and property keys are backticked so a namespaced name
+-- stays a single token.
 spec :: Spec
 spec = do
   describe "Neo4j Emitter" $ do
@@ -22,13 +32,13 @@ spec = do
           content = emitCypher reg
       content `shouldBe` 
         "// Nodes and Hierarchy\n\
-        \MERGE (n:OntologyClass {name: 'Asset'})\n\
+        \MERGE (n:OntologyClass {name: 'Asset'});\n\
         \MERGE (n:OntologyClass {name: 'Device'})\n\
         \MERGE (p:OntologyClass {name: 'Asset'})\n\
-        \MERGE (n)-[:SUBCLASS_OF]->(p)\n\
+        \MERGE (n)-[:SUBCLASS_OF]->(p);\n\
         \// Constraints\n\
-        \CREATE CONSTRAINT IF NOT EXISTS FOR (n:Asset) REQUIRE n.serial_number IS NOT NULL;\n\
-        \CREATE CONSTRAINT IF NOT EXISTS FOR (n:Device) REQUIRE n.firmware_ver IS NOT NULL;\n"
+        \CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Asset`) REQUIRE n.`serial_number` IS NOT NULL;\n\
+        \CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Device`) REQUIRE n.`firmware_ver` IS NOT NULL;\n"
 
     it "generates Cypher audit checks based on axioms" $ do
       let reg = Registry
@@ -48,14 +58,14 @@ spec = do
           content = emitCypher reg
       content `shouldBe` 
         "// Nodes and Hierarchy\n\
-        \MERGE (n:OntologyClass {name: 'Refrigerator'})\n\
-        \MERGE (n:OntologyClass {name: 'Controller'})\n\
+        \MERGE (n:OntologyClass {name: 'Refrigerator'});\n\
+        \MERGE (n:OntologyClass {name: 'Controller'});\n\
         \// Constraints\n\
-        \CREATE CONSTRAINT IF NOT EXISTS FOR (n:Refrigerator) REQUIRE n.temperature IS NOT NULL;\n\
-        \CREATE CONSTRAINT IF NOT EXISTS FOR (n:Controller) REQUIRE n.safety_status IS NOT NULL;\n\
+        \CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Refrigerator`) REQUIRE n.`temperature` IS NOT NULL;\n\
+        \CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Controller`) REQUIRE n.`safety_status` IS NOT NULL;\n\
         \// Axiom Validations\n\
         \// Axiom validation: Refrigerator temperature lt 5\n\
-        \MATCH (n:Refrigerator) WHERE NOT (n.temperature < 5) RETURN elementId(n) AS invalid_node_id;\n"
+        \MATCH (n:`Refrigerator`) WHERE NOT (n.`temperature` < 5) RETURN elementId(n) AS invalid_node_id;\n"
       -- The Controller axiom has a conjunctive antecedent, (and (Controller c) (is_active)),
       -- so it constrains only *active* controllers. Emitting an audit over all :Controller
       -- nodes would flag every inactive one as invalid, so it is reported unmapped instead (#19).
@@ -74,7 +84,7 @@ spec = do
       content `shouldContain` "MERGE (n:OntologyClass {name: 'Device'})"
       content `shouldContain` "MERGE (p:OntologyClass {name: 'Asset'})"
       content `shouldContain` "MERGE (n)-[:SUBCLASS_OF]->(p)"
-      content `shouldContain` "CREATE CONSTRAINT IF NOT EXISTS FOR (n:Device) REQUIRE n.connections IS NOT NULL;"
+      content `shouldContain` "CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Device`) REQUIRE n.`connections` IS NOT NULL;"
       content `shouldContain` "RETURN elementId(n) AS invalid_node_id;"
 
     it "escapes single quotes and backslashes in node names and string property values" $ do
@@ -88,4 +98,19 @@ spec = do
                   }
           content = emitCypher reg
       content `shouldContain` "MERGE (n:OntologyClass {name: 'User\\'s Device'})"
-      content `shouldContain` "n.mode = 'it\\'s fast'"
+      content `shouldContain` "n.`mode` = 'it\\'s fast'"
+
+  describe "loadable Cypher (#26)" $ do
+    let reg = load "(def-concept bfo:Entity) (def-concept bfo:Process bfo:Entity) (def-property dur bfo:Process Integer)"
+        cypher = emitCypher reg
+    -- An unterminated MERGE makes neo4j read the following MERGE as a continuation
+    -- of the same statement, which then re-binds `n` and is rejected.
+    it "terminates a node statement before the next one begins" $
+      cypher `shouldNotContain` "'})\nMERGE (n:OntologyClass"
+    it "terminates the subclass statement" $
+      cypher `shouldContain` "MERGE (n)-[:SUBCLASS_OF]->(p);\n"
+    it "backticks namespaced labels and property keys in constraints" $
+      cypher `shouldContain` "FOR (n:`bfo:Process`) REQUIRE n.`dur` IS NOT NULL;"
+    it "backticks namespaced labels in audit queries" $ do
+      let bounded = load "(def-concept bfo:Process) (def-property dur bfo:Process Integer) (forall (x) (implies (bfo:Process x) (gt dur 5)))"
+      emitCypher bounded `shouldContain` "MATCH (n:`bfo:Process`) WHERE NOT (n.`dur` > 5)"

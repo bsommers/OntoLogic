@@ -40,3 +40,19 @@ spec = describe "TypeScript / Zod Emitter" $ do
         tsCode `shouldContain` "export const CarSchema = VehicleSchema.extend({"
         tsCode `shouldContain` "doors: z.number().int().gte(2)"
         tsCode `shouldContain` "export type Car = z.infer<typeof CarSchema>;"
+
+    it "keeps an inherited constrained property in the subclass schema (#25)" $ do
+        let reg = Registry
+                { concepts = [("Vessel", Nothing), ("Tank", Just "Vessel"), ("FuelTank", Just "Tank")]
+                , properties = [Property "capacity" "Vessel" PTInteger]
+                , axioms = [ForAll "x" (Implies (Predicate "FuelTank" [Var "x"])
+                                               (Predicate "gt" [Var "capacity", Constant "100"]))]
+                , relations = []
+                , namespaces = []
+                , imports = []
+                }
+            tsCode = emitTypeScript reg
+        -- The bound is declared two levels above FuelTank, so the subclass schema has to
+        -- re-state the property for .extend() to narrow it.
+        tsCode `shouldContain` "export const FuelTankSchema = TankSchema.extend({"
+        tsCode `shouldContain` "capacity: z.number().int().gt(100)"

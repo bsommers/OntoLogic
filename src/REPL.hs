@@ -11,7 +11,7 @@ import Parser (parseRegistry)
 import Linter (lintRegistry)
 import Loader (loadRegistryWithImports)
 import IR (compileRegistry)
-import Targets (lookupTarget, targets, targetName, targetEmit, defaultEmitOptions)
+import Targets (lookupTarget, targets, targetName, targetEmit, defaultEmitOptions, EmitOptions(..))
 import Solver
     ( checkConsistencyWith
     , proveSubsumptionWith
@@ -28,10 +28,11 @@ data REPLState = REPLState
     { replRegistry :: Registry
     , replLoadedFile :: Maybe FilePath
     , replProver :: Prover
+    , replEmitOptions :: EmitOptions
     } deriving (Show, Eq)
 
 initialREPLState :: REPLState
-initialREPLState = REPLState emptyRegistry Nothing AutoProver
+initialREPLState = REPLState emptyRegistry Nothing AutoProver defaultEmitOptions
 
 -- | Main interactive REPL loop
 runREPL :: IO ()
@@ -75,6 +76,7 @@ evalREPLCommand state input
             , "  :unsat                Detect empty/contradictory concepts using SMT solver"
             , "  :ir                   Display compiled ModelIR representation"
             , "  :emit <target>        Emit code (" ++ intercalate ", " (map targetName targets) ++ ")"
+            , "  :set <opt> <value>    Set an emit option (java-package, base-iri)"
             , "  :clear                Reset active session registry"
             , "  :quit / :q            Exit the REPL"
             , "  (def-concept ...)     Add DSL concept, property, relation, or axiom directly"
@@ -163,13 +165,23 @@ evalREPLCommand state input
                     msg = if null errs
                           then "✅ Loaded " ++ path ++ " (" ++ show (length (concepts reg)) ++ " concepts, 0 lint errors)."
                           else "⚠️ Loaded " ++ path ++ " with " ++ show (length errs) ++ " lint warnings."
-                return (REPLState reg (Just path) (replProver state), msg)
+                return (state { replRegistry = reg, replLoadedFile = Just path }, msg)
+
+    | ":set " `isPrefixOf` input =
+        case words (trim (drop 5 input)) of
+            ["java-package", pkg] ->
+                return ( state { replEmitOptions = (replEmitOptions state) { optJavaPackage = pkg } }
+                       , "✅ java-package set to " ++ pkg )
+            ["base-iri", iri] ->
+                return ( state { replEmitOptions = (replEmitOptions state) { optBaseIri = Just iri } }
+                       , "✅ base-iri set to " ++ iri )
+            _ -> return (state, "⚠️  Usage: :set java-package <pkg> | :set base-iri <iri>")
 
     | ":emit " `isPrefixOf` input =
         let target = trim (drop 6 input)
         in case lookupTarget target of
             Nothing  -> return (state, "❌ Unknown emit target: " ++ target ++ ". Valid targets: " ++ intercalate ", " (map targetName targets))
-            Just tgt -> return (state, concatMap snd (targetEmit tgt defaultEmitOptions (replRegistry state)))
+            Just tgt -> return (state, concatMap snd (targetEmit tgt (replEmitOptions state) (replRegistry state)))
 
     | otherwise = do
         -- Try parsing as DSL S-expression

@@ -149,7 +149,7 @@ spec = do
               d2 = emitD2 reg
           mmd `shouldContain` "sigma:SigmaRule"
           mmd `shouldContain` "ocsf:OCSEvent"
-          d2 `shouldContain` "sigma:SigmaRule: { shape: class }"
+          d2 `shouldContain` "\"sigma:SigmaRule\": { shape: class }"
 
   describe "End-to-End Enterprise SOC Real-Time Detection Scenario" $ do
     let tmpDir = "/tmp/ontologic_telemetry_scenario_test"
