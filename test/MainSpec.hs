@@ -5,6 +5,7 @@ import System.Process (readProcessWithExitCode)
 import System.Exit (ExitCode(..))
 import System.Directory (removeDirectoryRecursive, doesFileExist, createDirectoryIfMissing)
 import System.FilePath ((</>))
+import Data.List (isPrefixOf, tails)
 
 spec :: Spec
 spec = do
@@ -166,6 +167,18 @@ spec = do
       manifest `shouldContain` "\"cli\": \"ontologic-exe\""
       manifest `shouldContain` "\"stratum\": 20"
       manifest `shouldNotContain` "pytest"
+
+    it "CAPABILITIES.md mirrors the manifest's hash and stratum (#30)" $ do
+      manifest <- readFile "docs/capabilities.json"
+      doc <- readFile "docs/CAPABILITIES.md"
+      let jsonField key = case filter (isPrefixOf key) (tails manifest) of
+            (m:_) -> takeWhile (/= '"') (drop 1 (dropWhile (/= '"') (drop (length key) m)))
+            []    -> ""
+      -- the markdown shows the first 16 characters of the hash
+      take 16 (jsonField "\"manifest_sha256\":") `shouldSatisfy` (not . null)
+      doc `shouldContain` (take 16 (jsonField "\"manifest_sha256\":") ++ "...")
+      doc `shouldContain` jsonField "\"last_reconciled\":"
+      doc `shouldContain` "Tier 20"
 
     it "lints the component ontology from a clean checkout (#30)" $ do
       (exitCode, stdout, _) <- readProcessWithExitCode "stack" ["exec", "ontologic-exe", "--", "-i", "ontology/component.logic", "-t", "lint"] ""
