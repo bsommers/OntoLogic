@@ -166,16 +166,17 @@ checkGlobalPropertyContradictions :: Registry -> [String]
 checkGlobalPropertyContradictions reg =
     concatMap (checkConceptAxioms reg) (map fst (concepts reg))
 
+-- | Contradictions between a concept's own bounds and the bounds it has or inherits.
 checkConceptAxioms :: Registry -> Name -> [String]
 checkConceptAxioms reg conceptName =
-    let consts = getLocalConstraints conceptName (axioms reg)
-        grouped = Map.fromListWith (++) [ (prop, [(op, val)]) | (prop, op, val) <- consts ]
-    in concatMap (reportCrossContradictions conceptName) (Map.toList grouped)
-
-reportCrossContradictions :: Name -> (String, [(String, String)]) -> [String]
-reportCrossContradictions cName (prop, cs) =
-    [ "Cross-axiom contradiction on " ++ cName ++ "." ++ prop ++ ": " ++ op1 ++ " " ++ v1 ++ " and " ++ op2 ++ " " ++ v2
-    | (op1, v1) <- cs
-    , (op2, v2) <- cs
-    , evalPairContradiction (op1, v1) (op2, v2)
-    ]
+    let local = getLocalConstraints conceptName (axioms reg)
+        allC  = getInheritedConstraints conceptName (concepts reg) (axioms reg)
+    in nubOrd
+        [ "Cross-axiom contradiction on " ++ conceptName ++ "." ++ p1 ++ ": " ++ o1 ++ " " ++ v1 ++ " and " ++ o2 ++ " " ++ v2
+        | (p1, o1, v1) <- local
+        , (p2, o2, v2) <- allC
+        , p1 == p2
+        , evalPairContradiction (o1, v1) (o2, v2) || evalPairContradiction (o2, v2) (o1, v1)
+        ]
+  where
+    nubOrd = Set.toList . Set.fromList

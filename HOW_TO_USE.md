@@ -241,6 +241,11 @@ stack exec ontologic-exe -- -i ontologic-lib/ocsf_schema.logic --solve --prover 
 stack exec ontologic-exe -- -i ontologic-lib/ocsf_schema.logic --solve -p cvc5
 ```
 
+`--solve` reports two things. **Consistency**: whether the axioms can be satisfied at all. **Coherence**:
+which concepts can have no instance, given the axioms, bounds and hierarchy (the same check as the REPL's
+`:unsat`). It exits non-zero if either fails, `2` if the solver could not decide. Axioms the SMT encoding
+cannot express are listed first.
+
 `--solve` exit codes: `0` = satisfiable (consistent), `1` = unsatisfiable or solver error, `2` = the solver answered `unknown`.
 
 ### 2. REPL Theorem Proving & Reasoning

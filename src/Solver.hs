@@ -20,10 +20,14 @@ module Solver
     , findUnsatConceptsWith
     , emitSMTForConsistency
     , emitSMTBase
+    , untranslatedAxioms
+    , worst
     ) where
 
 import OntoLogic
 import IR
+import Emitters.SMT (emitSMTDeclarations)
+import FOLTheory (buildTheory, theoryText, theorySkipped, conceptPred)
 import System.Process (readProcessWithExitCode)
 import System.Exit (ExitCode(..))
 import System.IO.Error (isDoesNotExistError)
@@ -102,7 +106,10 @@ runBinary label exe args smtInput = do
 
 runProverRaw :: Prover -> String -> IO (Either RunFailure String)
 runProverRaw Z3 = runBinary "Z3" "z3" ["-in"]
-runProverRaw CVC5 = runBinary "CVC5" "cvc5" ["--lang=smt2", "--produce-models", "-"]
+-- --incremental: the coherence check uses push/pop, which cvc5 refuses without it.
+-- --finite-model-find: the FOL theory is quantified, and cvc5 answers "unknown"
+-- on satisfiable quantified input without finite model finding.
+runProverRaw CVC5 = runBinary "CVC5" "cvc5" ["--lang=smt2", "--produce-models", "--incremental", "--finite-model-find", "-"]
 runProverRaw Vampire = runBinary "Vampire" "vampire" ["--input_syntax", "smtlib2", "--mode", "smtcomp", "-"]
 runProverRaw AutoProver = \smtInput -> tryEach smtInput [Z3, CVC5, Vampire]
   where
@@ -130,6 +137,17 @@ solverExitCode (Sat _)         = ExitSuccess
 solverExitCode Unsat           = ExitFailure 1
 solverExitCode (SolverError _) = ExitFailure 1
 solverExitCode (Unknown _)     = ExitFailure 2
+
+-- | The most severe of several exit codes: failure beats unknown beats success.
+worst :: [ExitCode] -> ExitCode
+worst codes
+    | ExitFailure 1 `elem` codes = ExitFailure 1
+    | ExitFailure 2 `elem` codes = ExitFailure 2
+    | otherwise = ExitSuccess
+
+-- | Axioms the SMT encoding leaves out, with the reason.
+untranslatedAxioms :: Registry -> [(FOL, String)]
+untranslatedAxioms = theorySkipped . buildTheory
 
 -- | Run raw SMT-LIB2 code through the Z3 solver via standard input
 runZ3 :: String -> IO (Either String String)
@@ -164,140 +182,58 @@ checkConsistency = checkConsistencyWith AutoProver
 
 -- | Prove whether ConceptA is subsumed by ConceptB (A ⊑ B) with specified prover
 proveSubsumptionWith :: Prover -> Registry -> String -> String -> IO SubsumptionResult
-proveSubsumptionWith p reg child parent = do
-    let baseSmt = emitSMTBase reg
-        transitivityRules =
-            "; Transitivity & Reflexivity Axioms for Subsumption Reasoning\n" ++
-            "(assert (forall ((x Entity)) (subClassOf x x)))\n" ++
-            "(assert (forall ((x Entity) (y Entity) (z Entity))\n" ++
-            "  (=> (and (subClassOf x y) (subClassOf y z))\n" ++
-            "      (subClassOf x z))))\n\n"
-        childId = sanitizeIdent child
-        parentId = sanitizeIdent parent
-        negatedGoal =
-            "; Negation of Subsumption Goal: NOT (subClassOf " ++ childId ++ " " ++ parentId ++ ")\n" ++
-            "(assert (not (subClassOf " ++ childId ++ " " ++ parentId ++ ")))\n" ++
-            "(check-sat)\n" ++
-            "(get-model)\n"
-        fullSmt = baseSmt ++ transitivityRules ++ negatedGoal
-    res <- runProver p fullSmt
-    case res of
-        Left err -> return (ProofError err)
-        Right out ->
-            let trimmed = trimStart out
-            in if "unsat" `isPrefixOf` trimmed
-               then return Subsumed
-               else if "sat" `isPrefixOf` trimmed
-               then return (NotSubsumed out)
-               else return (ProofError out)
+proveSubsumptionWith p reg child parent
+    | not (null unknown) = return (ProofError ("Unknown concept(s): " ++ unwords unknown))
+    | otherwise = do
+        let smt = "(set-logic ALL)\n(declare-sort Entity 0)\n" ++ theoryText (buildTheory reg) ++
+                  "; Negated goal: some " ++ child ++ " is not a " ++ parent ++ "\n" ++
+                  "(assert (exists ((x Entity)) (and (" ++ conceptPred child ++ " x) (not (" ++ conceptPred parent ++ " x)))))\n" ++
+                  "(check-sat)\n(get-model)\n"
+        res <- runProver p smt
+        return $ case res of
+            Left err -> ProofError err
+            Right out
+                | "unsat" `isPrefixOf` trimStart out -> Subsumed
+                | "sat" `isPrefixOf` trimStart out   -> NotSubsumed out
+                | otherwise                          -> ProofError out
+  where
+    unknown = filter (`notElem` map fst (concepts reg)) [child, parent]
 
 -- | Prove whether ConceptA is subsumed by ConceptB (A ⊑ B) using AutoProver
 proveSubsumption :: Registry -> String -> String -> IO SubsumptionResult
 proveSubsumption = proveSubsumptionWith AutoProver
 
--- | Find all unsatisfiable concepts; Left if the solver could not run.
+-- | Find all unsatisfiable concepts in one solver run; Left if the solver could not decide.
 findUnsatConceptsWith :: Prover -> Registry -> IO (Either String [String])
-findUnsatConceptsWith p reg = go (irClasses (compileRegistry reg)) []
-  where
-    go [] acc = return (Right (reverse acc))
-    go (cls:rest) acc = do
-        r <- checkSingleClassSatisfiability p cls
-        case r of
-            Left err    -> return (Left err)
-            Right True  -> go rest (compClassName cls : acc)
-            Right False -> go rest acc
+findUnsatConceptsWith p reg = do
+    let names = map compClassName (irClasses (compileRegistry reg))
+        check c = "(push 1)\n(assert (exists ((x Entity)) (" ++ conceptPred c ++ " x)))\n(check-sat)\n(pop 1)\n"
+        smt = "(set-logic ALL)\n(declare-sort Entity 0)\n" ++ theoryText (buildTheory reg) ++ concatMap check names
+    res <- runProver p smt
+    return $ do
+        out <- res
+        let verdicts = filter (`elem` ["sat", "unsat", "unknown"]) (map (filter (`notElem` (" \t\r" :: String))) (lines out))
+        if length verdicts /= length names
+            then Left ("Expected " ++ show (length names) ++ " solver answers, got " ++ show (length verdicts) ++ ":\n" ++ out)
+            else case [ n | (n, "unknown") <- zip names verdicts ] of
+                []       -> Right [ n | (n, "unsat") <- zip names verdicts ]
+                unknowns -> Left ("Solver answered unknown for: " ++ unwords unknowns)
 
 -- | Find all unsatisfiable (logically empty/contradictory) concepts using AutoProver
 findUnsatConcepts :: Registry -> IO (Either String [String])
 findUnsatConcepts = findUnsatConceptsWith AutoProver
 
--- | Right True when the class is unsatisfiable.
-checkSingleClassSatisfiability :: Prover -> CompiledClass -> IO (Either String Bool)
-checkSingleClassSatisfiability p cls = do
-    let cName = sanitizeIdent (compClassName cls)
-        smtCode =
-            "; SMT check for concept " ++ cName ++ "\n" ++
-            "(set-logic ALL)\n" ++
-            "(declare-sort Entity 0)\n" ++
-            "(declare-const " ++ cName ++ " Entity)\n" ++
-            concatMap (emitPropertyFunction cName) (compProperties cls) ++
-            "(check-sat)\n"
-    res <- runProver p smtCode
-    return (fmap (\out -> "unsat" `isPrefixOf` trimStart out) res)
-
 -- | Emit SMT-LIB2 for consistency checking
+-- Non-emptiness is NOT asserted here; that is the coherence check (findUnsatConceptsWith).
 emitSMTForConsistency :: Registry -> String
 emitSMTForConsistency reg =
-    emitSMTBase reg ++ "(check-sat)\n(get-model)\n"
+    emitSMTBase reg ++
+    "; First-order theory\n" ++ theoryText (buildTheory reg) ++
+    "(check-sat)\n(get-model)\n"
 
 -- | Emit base SMT declarations without check-sat
 emitSMTBase :: Registry -> String
 emitSMTBase reg =
-    let modelIR = compileRegistry reg
-        classes = irClasses modelIR
-        rels = irRelations modelIR
-    in "; SMT-LIB2 Base Declarations generated by OntoLogic Solver\n" ++
-       "(set-logic ALL)\n\n" ++
-       "(declare-sort Entity 0)\n\n" ++
-       concatMap emitConceptConst classes ++ "\n" ++
-       "(declare-fun subClassOf (Entity Entity) Bool)\n" ++
-       concatMap emitHierarchy classes ++ "\n" ++
-       concatMap emitClassProperties classes ++ "\n" ++
-       concatMap emitRelationDeclaration rels ++ "\n"
-
-emitConceptConst :: CompiledClass -> String
-emitConceptConst cls =
-    "(declare-const " ++ sanitizeIdent (compClassName cls) ++ " Entity)\n"
-
-emitHierarchy :: CompiledClass -> String
-emitHierarchy cls =
-    case compParentClass cls of
-        Just p  -> "(assert (subClassOf " ++ sanitizeIdent (compClassName cls) ++ " " ++ sanitizeIdent p ++ "))\n"
-        Nothing -> ""
-
-emitClassProperties :: CompiledClass -> String
-emitClassProperties cls =
-    let cName = sanitizeIdent (compClassName cls)
-        props = compProperties cls
-    in concatMap (emitPropertyFunction cName) props
-
-emitPropertyFunction :: String -> CompiledProperty -> String
-emitPropertyFunction cName p =
-    let fName = cName ++ "_" ++ sanitizeIdent (compPropName p)
-        pType = compPropType p
-        smtType = mapSmtType pType
-        decl = "(declare-fun " ++ fName ++ " (Entity) " ++ smtType ++ ")\n"
-        constraints = compConstraints p
-        assertions = concatMap (emitPropertyAssertion cName fName pType) constraints
-    in decl ++ assertions
-
-emitPropertyAssertion :: String -> String -> PropertyType -> BoundConstraint -> String
-emitPropertyAssertion cName fName pType (BoundConstraint op val) =
-    let valStr = if pType `elem` [PTFloat, PTDouble] && not ('.' `elem` valueToString val)
-                 then valueToString val ++ ".0"
-                 else valueToString val
-        app = "(" ++ fName ++ " " ++ cName ++ ")"
-        opStr = case op of
-            OpGt  -> ">"
-            OpGte -> ">="
-            OpLt  -> "<"
-            OpLte -> "<="
-            OpEq  -> "="
-            OpNe  -> "distinct"
-    in "(assert (" ++ opStr ++ " " ++ app ++ " " ++ valStr ++ "))\n"
-
-emitRelationDeclaration :: CompiledRelation -> String
-emitRelationDeclaration rel =
-    let rName = sanitizeIdent (compRelName rel)
-        dName = sanitizeIdent (compRelDomain rel)
-        rngName = sanitizeIdent (compRelRange rel)
-    in "(declare-fun " ++ rName ++ " (Entity Entity) Bool)\n" ++
-       "(assert (" ++ rName ++ " " ++ dName ++ " " ++ rngName ++ "))\n"
-
-mapSmtType :: PropertyType -> String
-mapSmtType PTInteger    = "Int"
-mapSmtType PTFloat      = "Real"
-mapSmtType PTDouble     = "Real"
-mapSmtType PTBoolean    = "Bool"
-mapSmtType PTString     = "String"
-mapSmtType (PTCustom _) = "Entity"
+    "; SMT-LIB2 Base Declarations generated by OntoLogic Solver\n" ++
+    "(set-logic ALL)\n\n" ++
+    emitSMTDeclarations reg

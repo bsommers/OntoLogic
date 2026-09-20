@@ -197,22 +197,23 @@ data Property = Property
     } deriving (Show, Eq, Generic)
 
 getLocalConstraints :: Name -> [FOL] -> [(Name, String, String)]
-getLocalConstraints conceptName axiomsList = concatMap extract axiomsList
+getLocalConstraints conceptName = concatMap (extract [])
   where
-    extract (ForAll _ body) = extract body
-    extract (Implies cond body) = 
-        if matchesConcept cond 
-        then extractSimplePredicates body
-        else []
-    extract _ = []
-
-    matchesConcept (Predicate name [Var _]) = name == conceptName
-    matchesConcept (And p1 p2) = matchesConcept p1 || matchesConcept p2
-    matchesConcept _ = False
+    -- Only (forall (v) (implies (C v) body)) with C == conceptName and v bound yields bounds;
+    -- conjunctive antecedents apply to a subset and stay in irUnmappedAxioms.
+    extract bound (ForAll v body) = extract (v : bound) body
+    extract bound (Implies (Predicate name [Var x]) body)
+        | name == conceptName && x `elem` bound = extractSimplePredicates body
+    extract _ _ = []
 
     extractSimplePredicates (Predicate op [Var prop, Constant val]) = [(prop, op, val)]
     extractSimplePredicates (And p1 p2) = extractSimplePredicates p1 ++ extractSimplePredicates p2
     extractSimplePredicates _ = []
+
+-- | Bounds that apply to a concept: its own, then each ancestor's, nearest first.
+getInheritedConstraints :: Name -> [(Name, Maybe Name)] -> [FOL] -> [(Name, String, String)]
+getInheritedConstraints conceptName conceptsList axs =
+    concatMap (`getLocalConstraints` axs) (conceptName : getAncestors conceptName conceptsList)
 
 isInherited :: Name -> Property -> [(Name, Maybe Name)] -> Bool
 isInherited name p conceptsList =

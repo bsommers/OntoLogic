@@ -8,6 +8,11 @@ import System.Environment (lookupEnv, setEnv, unsetEnv)
 import System.Exit (ExitCode(..))
 import Data.Either (isLeft)
 import Data.List (isInfixOf)
+import Data.Text (pack)
+import Text.Megaparsec (parse, errorBundlePretty)
+import Parser (parseRegistry)
+import Loader (loadRegistryWithImports)
+import System.Timeout (timeout)
 
 spec :: Spec
 spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
@@ -187,6 +192,33 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
             solverExitCode Unsat `shouldBe` ExitFailure 1
             solverExitCode (SolverError "boom") `shouldBe` ExitFailure 1
             solverExitCode (Unknown "unknown") `shouldBe` ExitFailure 2
+
+    describe "axioms reach the solver (#18)" $ do
+        let load src = either (error . errorBundlePretty) id (parse parseRegistry "t" (pack src))
+        it "proves subsumption stated by an axiom" $ do
+            let reg = load "(def-concept Animal) (def-concept Dog) (forall (x) (implies (Dog x) (Animal x)))"
+            proveSubsumptionWith Z3 reg "Dog" "Animal" `shouldReturn` Subsumed
+        it "finds a concept emptied by disjointness" $ do
+            let reg = load $ unlines
+                  [ "(def-concept A) (def-concept B) (def-concept C A)"
+                  , "(forall (x) (implies (A x) (not (B x))))"
+                  , "(forall (x) (implies (C x) (B x)))" ]
+            findUnsatConceptsWith Z3 reg `shouldReturn` Right ["C"]
+        it "reports consistency and coherence separately" $ do
+            let reg = load "(def-concept A) (def-concept B) (def-concept C A) (forall (x) (implies (A x) (not (B x)))) (forall (x) (implies (C x) (B x)))"
+            consistency <- checkConsistencyWith Z3 reg
+            consistency `shouldSatisfy` (\r -> case r of Sat _ -> True; _ -> False)  -- axioms alone are satisfiable
+            findUnsatConceptsWith Z3 reg `shouldReturn` Right ["C"]                   -- but C is empty
+        it "lists axioms it could not translate" $ do
+            let reg = load "(def-concept A) (definedIn \"a\" \"b\")"
+            length (untranslatedAxioms reg) `shouldBe` 1
+        it "checks bfo_2020 concepts in one solver run within 60s" $ do
+            loaded <- loadRegistryWithImports "ontologic-lib/bfo_2020.logic"
+            case loaded of
+              Left err -> expectationFailure err
+              Right reg -> do
+                r <- timeout 60000000 (findUnsatConceptsWith Z3 reg)
+                r `shouldSatisfy` maybe False (either (const False) (const True))
 
 withPath :: String -> IO a -> IO a
 withPath p act = do

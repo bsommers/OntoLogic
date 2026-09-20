@@ -51,6 +51,7 @@ library
       Emitters.Shacl
       Emitters.SMT
       Emitters.TypeScript
+      FOLTheory
       IR
       Linter
       Loader
@@ -95,6 +96,7 @@ executable ontologic-exe
       Emitters.Shacl
       Emitters.SMT
       Emitters.TypeScript
+      FOLTheory
       IR
       Linter
       Loader
@@ -151,9 +153,11 @@ test-suite ontologic-test
       ComplianceGRCSpec
       D2Spec
       ExamplesSpec
+      FOLTheorySpec
       GoSpec
       GraphQLSpec
       ImportSpec
+      InheritedBoundsSpec
       IRSpec
       JavaSpec
       JsonSchemaSpec

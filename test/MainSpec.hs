@@ -194,3 +194,9 @@ spec = do
         ["exec", "ontologic-exe", "--", "-i", tmp </> "pump.logic", "-t", "lint", "--lib-path", repo </> "ontologic-lib"] ""
       exitCode `shouldBe` ExitSuccess
       stdout `shouldContain` "Logic Validated successfully"
+
+    it "reports axioms not sent to the solver (#18)" $ do
+      tmp <- (</> "ontologic-18.logic") <$> getTemporaryDirectory
+      writeFile tmp "(def-concept A)\n(definedIn \"a\" \"b\")\n"
+      (_, stdout, _) <- readProcessWithExitCode "stack" ["exec", "ontologic-exe", "--", "-i", tmp, "--solve", "-p", "z3"] ""
+      stdout `shouldContain` "not sent to the solver"

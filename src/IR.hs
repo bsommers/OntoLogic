@@ -62,11 +62,11 @@ topologicalSortConcepts conceptList =
 -- | Compile a single concept into its CompiledClass representation
 compileClass :: [(Name, Maybe Name)] -> [FOL] -> [Property] -> [Relation] -> (Name, Maybe Name) -> CompiledClass
 compileClass conceptsList axs allProps allRels (name, parent) =
-    let rawConstraints = getLocalConstraints name axs
-        boundConstraintsMap = groupConstraints rawConstraints
+    let localMap  = groupConstraints (getLocalConstraints name axs)
+        mergedMap = groupConstraints (getInheritedConstraints name conceptsList axs)
 
         -- Preserves original definition order from allProps
-        resolvedProps = concatMap (resolveProperty name conceptsList boundConstraintsMap) allProps
+        resolvedProps = concatMap (resolveProperty name conceptsList localMap mergedMap) allProps
         resolvedRelProps = [ CompiledProperty
                                { compPropName = relName r
                                , compPropType = PTCustom (relRange r)
@@ -103,24 +103,26 @@ matchesRelationAxiom rName (Or p1 p2) = matchesRelationAxiom rName p1 || matches
 matchesRelationAxiom rName (Not p) = matchesRelationAxiom rName p
 matchesRelationAxiom _ _ = False
 
-resolveProperty :: Name -> [(Name, Maybe Name)] -> Map.Map Name [BoundConstraint] -> Property -> [CompiledProperty]
-resolveProperty name conceptsList boundConstraintsMap p
+-- | localMap decides whether a subclass re-declares an inherited property (it adds its own bound);
+-- mergedMap supplies the bounds that apply (own + ancestors).
+resolveProperty :: Name -> [(Name, Maybe Name)] -> Map.Map Name [BoundConstraint] -> Map.Map Name [BoundConstraint] -> Property -> [CompiledProperty]
+resolveProperty name conceptsList localMap mergedMap p
     -- Direct property belonging to this concept
     | domain p == name =
         [ CompiledProperty
             { compPropName = propName p
             , compPropType = rangeType p
-            , compConstraints = Map.findWithDefault [] (propName p) boundConstraintsMap
+            , compConstraints = Map.findWithDefault [] (propName p) mergedMap
             , compIsInherited = False
             , compOriginClass = domain p
             }
         ]
     -- Inherited property specialized with subclass constraints
-    | isInherited name p conceptsList && Map.member (propName p) boundConstraintsMap && rangeType p `elem` [PTInteger, PTFloat, PTDouble] =
+    | isInherited name p conceptsList && Map.member (propName p) localMap && rangeType p `elem` [PTInteger, PTFloat, PTDouble] =
         [ CompiledProperty
             { compPropName = propName p
             , compPropType = rangeType p
-            , compConstraints = Map.findWithDefault [] (propName p) boundConstraintsMap
+            , compConstraints = Map.findWithDefault [] (propName p) mergedMap
             , compIsInherited = True
             , compOriginClass = domain p
             }

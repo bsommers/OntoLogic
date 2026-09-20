@@ -16,6 +16,7 @@ import Solver
     ( checkConsistencyWith
     , proveSubsumptionWith
     , findUnsatConceptsWith
+    , untranslatedAxioms
     , Prover(..)
     , parseProver
     , proverName
@@ -112,12 +113,24 @@ evalREPLCommand state input
         in return (state, "Compiled ModelIR:\n" ++ show ir)
 
     | input `elem` [":solve", ":check"] = do
+        let skipped = untranslatedAxioms (replRegistry state)
+            warning
+              | null skipped = ""
+              | otherwise = "⚠️  " ++ show (length skipped) ++ " axiom(s) were not sent to the solver:\n"
+                            ++ unlines [ "   - " ++ show ax ++ " (" ++ why ++ ")" | (ax, why) <- skipped ]
         res <- checkConsistencyWith (replProver state) (replRegistry state)
-        case res of
-            Sat model -> return (state, "✅ SMT Satisfiable (SAT) via " ++ proverName (replProver state) ++ " — Consistent Model Found:\n" ++ model)
-            Unsat -> return (state, "❌ SMT Unsatisfiable (UNSAT) via " ++ proverName (replProver state) ++ " — Logical Contradiction Detected!")
-            Unknown out -> return (state, "⚠️  SMT Solver Result: " ++ out)
-            SolverError err -> return (state, "❌ SMT Solver Error:\n" ++ err)
+        let consistency = case res of
+                Sat model -> "✅ SMT Satisfiable (SAT) via " ++ proverName (replProver state) ++ " — Consistent Model Found:\n" ++ model
+                Unsat -> "❌ SMT Unsatisfiable (UNSAT) via " ++ proverName (replProver state) ++ " — Logical Contradiction Detected!"
+                Unknown out -> "⚠️  SMT Solver Result: " ++ out
+                SolverError err -> "❌ SMT Solver Error:\n" ++ err
+        -- Coherence is reported separately: a single UNSAT would name no concept.
+        coh <- findUnsatConceptsWith (replProver state) (replRegistry state)
+        let coherence = case coh of
+                Left err -> "⚠️  Concept coherence check could not run: " ++ err
+                Right [] -> "✅ All concepts are satisfiable (0 empty concepts)."
+                Right empties -> "❌ Unsatisfiable / empty concept(s): " ++ unwords empties
+        return (state, warning ++ consistency ++ "\n" ++ coherence)
 
     | ":prove " `isPrefixOf` input = do
         let args = words (trim (drop 7 input))

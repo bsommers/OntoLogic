@@ -1,7 +1,7 @@
 module Main where
 
 import Options.Applicative
-import System.Exit (exitFailure, exitWith)
+import System.Exit (exitFailure, exitWith, ExitCode(..))
 import System.Process (callProcess)
 import System.Directory (createDirectoryIfMissing)
 import System.FilePath ((</>))
@@ -12,7 +12,7 @@ import IR (compileRegistry, irUnmappedAxioms)
 import Loader (loadRegistryWithLibPaths)
 import Linter
 import REPL (runREPL)
-import Solver (checkConsistencyWith, resolveProver, solverExitCode, SolverResult(..))
+import Solver (checkConsistencyWith, findUnsatConceptsWith, untranslatedAxioms, resolveProver, solverExitCode, worst, SolverResult(..))
 import Targets (lookupTarget, targetHelp, targetEmit, targetLabel, targetName, targetWarnAs, defaultEmitOptions, EmitOptions(..))
 import LSP (runLSPServer)
 
@@ -75,13 +75,33 @@ runSolverCheck maybeP reg =
     case resolveProver maybeP of
         Left msg -> putStrLn msg >> exitFailure
         Right prover -> do
+            let skipped = untranslatedAxioms reg
+            if null skipped then return () else do
+                putStrLn ("⚠️  " ++ show (length skipped) ++ " axiom(s) were not sent to the solver:")
+                mapM_ (\(ax, why) -> putStrLn ("   - " ++ show ax ++ " (" ++ why ++ ")")) skipped
+
+            -- Consistency: can the axioms be satisfied at all?
             res <- checkConsistencyWith prover reg
             putStrLn $ case res of
-                Sat _ -> "✅ SMT Satisfiable (SAT) — Ontology is logically consistent."
+                Sat _ -> "✅ SMT Satisfiable (SAT) — Ontology is logically consistent" ++
+                         (if null skipped then "." else " for the " ++ show (length (axioms reg) - length skipped) ++ " axioms checked.")
                 Unsat -> "❌ SMT Unsatisfiable (UNSAT) — Logical contradiction detected!"
                 Unknown out -> "⚠️  SMT Solver Result (unknown): " ++ out
                 SolverError err -> "❌ SMT Solver Error: " ++ err
-            exitWith (solverExitCode res)
+
+            -- Coherence: which concepts can have no instance at all?
+            coh <- findUnsatConceptsWith prover reg
+            coherenceCode <- case coh of
+                Left err -> do
+                    putStrLn ("⚠️  Concept coherence check could not run: " ++ err)
+                    return (ExitFailure 2)
+                Right [] -> do
+                    putStrLn "✅ All concepts are satisfiable (0 empty concepts)."
+                    return ExitSuccess
+                Right empties -> do
+                    putStrLn ("❌ Unsatisfiable / empty concept(s): " ++ unwords empties)
+                    return (ExitFailure 1)
+            exitWith (worst [solverExitCode res, coherenceCode])
 
 processTarget :: String -> String -> Maybe String -> Bool -> Registry -> IO ()
 processTarget "lint" _ _ _ _ = putStrLn "✅ Logic Validated successfully."

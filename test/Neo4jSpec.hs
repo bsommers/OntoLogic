@@ -55,9 +55,10 @@ spec = do
         \CREATE CONSTRAINT IF NOT EXISTS FOR (n:Controller) REQUIRE n.safety_status IS NOT NULL;\n\
         \// Axiom Validations\n\
         \// Axiom validation: Refrigerator temperature lt 5\n\
-        \MATCH (n:Refrigerator) WHERE NOT (n.temperature < 5) RETURN elementId(n) AS invalid_node_id;\n\
-        \// Axiom validation: Controller safety_status eq False\n\
-        \MATCH (n:Controller) WHERE NOT (n.safety_status = false) RETURN elementId(n) AS invalid_node_id;\n"
+        \MATCH (n:Refrigerator) WHERE NOT (n.temperature < 5) RETURN elementId(n) AS invalid_node_id;\n"
+      -- The Controller axiom has a conjunctive antecedent, (and (Controller c) (is_active)),
+      -- so it constrains only *active* controllers. Emitting an audit over all :Controller
+      -- nodes would flag every inactive one as invalid, so it is reported unmapped instead (#19).
 
     it "generates OntologyClass taxonomy nodes and modern elementId audits" $ do
       let reg = Registry
