@@ -160,6 +160,18 @@ spec = do
       exitCode `shouldBe` ExitFailure 1
       stdout `shouldContain` "Unknown prover 'z4'"
 
+    it "capabilities.json declares the real entrypoints and test command (#30)" $ do
+      manifest <- readFile "docs/capabilities.json"
+      manifest `shouldContain` "\"test_command\": \"stack test\""
+      manifest `shouldContain` "\"cli\": \"ontologic-exe\""
+      manifest `shouldContain` "\"stratum\": 20"
+      manifest `shouldNotContain` "pytest"
+
+    it "lints the component ontology from a clean checkout (#30)" $ do
+      (exitCode, stdout, _) <- readProcessWithExitCode "stack" ["exec", "ontologic-exe", "--", "-i", "ontology/component.logic", "-t", "lint"] ""
+      exitCode `shouldBe` ExitSuccess
+      stdout `shouldContain` "Logic Validated successfully"
+
 
 
 

@@ -243,3 +243,34 @@ spec = do
           pyCode `shouldContain` "class soc_SOCServer(cco_HardwareComponent):"
           pyCode `shouldContain` "class soc_SecurityIncident(cco_SecurityEvent):"
           pyCode `shouldContain` "soc_threat_score: int = Field(ge=0, le=100)"
+
+  describe "Tier 3: Dark Software Factory Domain Ontology (factory_domain.logic)" $ do
+    let dsfPath = "ontologic-lib/factory_domain.logic"
+
+    it "transitively loads the CCO/BFO stack and parses factory_domain.logic (#30)" $ do
+      loadRes <- loadRegistryWithImports dsfPath
+      case loadRes of
+        Left err -> expectationFailure err
+        Right reg -> do
+          let classNames = map fst (concepts reg)
+          mapM_ (\c -> classNames `shouldSatisfy` elem c)
+            [ "bfo:Entity"
+            , "cco:EngineeredSystem"
+            , "dsf:DarkSoftwareFactory"
+            , "dsf:AutonomousSwarm"
+            , "dsf:ConstitutionalTenet"
+            , "dsf:PosetStratum"
+            ]
+
+    it "grounds dsf:DarkSoftwareFactory in cco:EngineeredSystem (#30)" $ do
+      loadRes <- loadRegistryWithImports dsfPath
+      case loadRes of
+        Left err -> expectationFailure err
+        Right reg ->
+          lookup "dsf:DarkSoftwareFactory" (concepts reg) `shouldBe` Just (Just "cco:EngineeredSystem")
+
+    it "passes the semantic linter across the whole vendored stack (#30)" $ do
+      loadRes <- loadRegistryWithImports dsfPath
+      case loadRes of
+        Left err -> expectationFailure err
+        Right reg -> lintRegistry reg `shouldBe` []

@@ -56,7 +56,7 @@ Within a wave, tasks with no dependency between them can run in parallel on sepa
 **Decision points:**
 - Task 0.6 — **resolved:** vendor `factory_domain.logic` into `ontologic-lib/`, and set `"stratum"` to **20**. Both directories are kept; the spider's conventions are raised upstream instead of changed here.
 - Task 2.5 — **resolved:** `--solve` reports consistency and coherence separately.
-- Task 5.1 — **open:** how code symbols are represented, since the DSL has no individuals. Option 1 (class layer in `.logic`, instances in TTL) is assumed by the steps.
+- Task 5.1 — **resolved 2026-09-20:** option 1 — keep the class layer in `ontologic-lib/ecosystem.logic` and move the 910 symbols to `ontologic-lib/data/ecosystem_symbols.ttl` as instances. No DSL change; `def-individual` stays out of scope.
 
 **Cross-repo dependencies:** Task 0.6 Step 6 files an issue against `autonomous-ai/factory_instructions` (spider conventions). Task 5.1 needs a change to `software-engineering/feed-brain-gh/scripts/harvest_ast_to_ontologic.py`, which must land first.
 
@@ -3657,13 +3657,13 @@ Milestone `Wave 5: Ecosystem data`: #35. Runs last so the file is regenerated wi
 
 ### Task 5.1: Code symbols become instance data, not classes (#35)
 
-**Decision needed first.** The DSL has no way to declare an individual, so a code symbol cannot be modelled correctly in `.logic` today. Three options:
+**Decision, resolved 2026-09-20 — option 1.** The DSL has no way to declare an individual, so a code symbol cannot be modelled correctly in `.logic` today. The owner chose option 1; options 2 and 3 are kept here as the rejected alternatives.
 
 1. **Recommended.** Keep only the class layer in `ontologic-lib/ecosystem.logic` (the 4 bridge classes, plus `sys:Repository` and a `definedIn` relation), and move the 910 symbols into a data file, `ontologic-lib/data/ecosystem_symbols.ttl`, as instances typed `sys:CodeSymbol` with a `sys:definedIn` triple naming the repository. No DSL change; provenance is in the data; the emitters stop producing hundreds of meaningless types.
 2. Add a `def-individual` form to the DSL. Correct, but it touches the parser, the IR and every emitter — its own plan.
 3. Leave the modelling and only fix the count. Cheapest, but the acceptance criteria in #35 aren't met.
 
-The steps below assume option 1.
+The steps below implement option 1.
 
 **Files:**
 - Modify: `ontologic-lib/ecosystem.logic` (regenerated: classes only)
