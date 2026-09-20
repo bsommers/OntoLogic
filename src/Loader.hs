@@ -5,6 +5,8 @@ module Loader
     , loadRegistryWithImportsFromSearchPaths
     , stdlibSearchPaths
     , resolveImports
+    , findImportFile
+    , loadImportFrom
     ) where
 
 import qualified Data.Text.IO as TIO
@@ -56,6 +58,33 @@ loadRegistryWithImportsFromSearchPaths searchPaths rootFile = do
         canonRoot <- canonicalizePath rootFile
         resolveImports searchPaths canonRoot
 
+-- | Locate one import by name in the given directories, in order.
+findImportFile :: [FilePath] -> FilePath -> IO (Either String FilePath)
+findImportFile _ rawPath | isAbsolute rawPath = do
+    exists <- doesFileExist rawPath
+    if exists
+    then return $ Right (normalise rawPath)
+    else return $ Left ("Import not found: " ++ rawPath)
+findImportFile [] rawPath = return $ Left ("Import not found: " ++ rawPath)
+findImportFile (dir:dirs) rawPath = do
+    let candidate = dir </> rawPath
+    exists <- doesFileExist candidate
+    if exists
+    then return $ Right (normalise candidate)
+    else findImportFile dirs rawPath
+
+-- | Resolve one import by name and load it with its own transitive imports.
+--   The language server needs the resolved path as well as the registry.
+loadImportFrom :: [FilePath] -> FilePath -> IO (Either String (FilePath, Registry))
+loadImportFrom dirs rawPath = do
+    found <- findImportFile dirs rawPath
+    case found of
+        Left err -> return (Left err)
+        Right p -> do
+            canon <- canonicalizePath p
+            reg <- resolveImports dirs canon
+            return (fmap (\r -> (canon, r)) reg)
+
 -- | Internal recursive import resolver
 resolveImports :: [FilePath] -> FilePath -> IO (Either String Registry)
 resolveImports searchPaths rootCanonPath = do
@@ -103,17 +132,4 @@ resolveImports searchPaths rootCanonPath = do
                         let merged = mergeRegistries accReg subReg
                         in foldMImport searchDirs newFinished visiting merged rest
 
-    findImportFile :: [FilePath] -> FilePath -> IO (Either String FilePath)
-    findImportFile _ rawPath | isAbsolute rawPath = do
-        exists <- doesFileExist rawPath
-        if exists
-        then return $ Right (normalise rawPath)
-        else return $ Left ("Import not found: " ++ rawPath)
-    findImportFile [] rawPath = return $ Left ("Import not found: " ++ rawPath)
-    findImportFile (dir:dirs) rawPath = do
-        let candidate = dir </> rawPath
-        exists <- doesFileExist candidate
-        if exists
-        then return $ Right (normalise candidate)
-        else findImportFile dirs rawPath
 

@@ -9,6 +9,12 @@ import Data.List (isPrefixOf, tails)
 
 spec :: Spec
 spec = do
+  describe "Language server driver (ontologic-lsp)" $ do
+    it "ontologic-lsp exits cleanly at end of input (#22)" $ do
+      (exitCode, _, stderr) <- readProcessWithExitCode "stack" ["exec", "ontologic-lsp"] ""
+      exitCode `shouldBe` ExitSuccess
+      stderr `shouldNotContain` "end of file"
+
   describe "CLI Driver (ontologic-exe)" $ do
     it "prints help when --help flag is passed" $ do
       (exitCode, stdout, _) <- readProcessWithExitCode "stack" ["exec", "ontologic-exe", "--", "--help"] ""

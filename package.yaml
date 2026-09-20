@@ -20,6 +20,7 @@ dependencies:
 - filepath
 - hashable
 - process
+- bytestring
 
 library:
   source-dirs: src

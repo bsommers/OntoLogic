@@ -5,14 +5,25 @@ import qualified Data.Set as Set
 import OntoLogic
 import Text.Read (readMaybe)
 
+-- | A lint message plus the symbol it is about, so an editor can place it on the
+--   right line and column instead of guessing from the text.
+data LintFinding = LintFinding
+    { lintMessage :: String
+    , lintSymbol  :: Maybe Name
+    } deriving (Show, Eq)
+
+-- | Messages only. Kept so every existing caller and expectation is unaffected.
 lintRegistry :: Registry -> [String]
-lintRegistry reg = 
+lintRegistry = map lintMessage . lintRegistryFindings
+
+lintRegistryFindings :: Registry -> [LintFinding]
+lintRegistryFindings reg =
     checkSymbolIntegrity reg ++
-    checkCircularInheritance (Map.fromList $ concepts reg) ++ 
+    checkCircularInheritance (Map.fromList $ concepts reg) ++
     checkContradictoryAxioms (axioms reg) ++
     checkGlobalPropertyContradictions reg
 
-checkSymbolIntegrity :: Registry -> [String]
+checkSymbolIntegrity :: Registry -> [LintFinding]
 checkSymbolIntegrity reg =
     checkDuplicateConcepts (concepts reg) ++
     checkDuplicateProperties (properties reg) ++
@@ -22,58 +33,59 @@ checkSymbolIntegrity reg =
     checkUndeclaredDomains (concepts reg) (properties reg) ++
     checkUndeclaredRelationEndpoints (concepts reg) (relations reg)
 
-checkDuplicateNamespaces :: [NamespaceDecl] -> [String]
+checkDuplicateNamespaces :: [NamespaceDecl] -> [LintFinding]
 checkDuplicateNamespaces nsList =
-    [ "Duplicate namespace prefix declaration: " ++ p
+    [ LintFinding ("Duplicate namespace prefix declaration: " ++ p) (Just p)
     | (p, count) <- countOccurrences (map nsPrefix nsList)
     , count > 1
     ]
 
-checkDuplicateConcepts :: [(Name, Maybe Name)] -> [String]
+checkDuplicateConcepts :: [(Name, Maybe Name)] -> [LintFinding]
 checkDuplicateConcepts cList =
-    [ "Duplicate concept definition: " ++ name
+    [ LintFinding ("Duplicate concept definition: " ++ name) (Just name)
     | (name, count) <- countOccurrences (map fst cList)
     , count > 1
     ]
 
-checkDuplicateProperties :: [Property] -> [String]
+checkDuplicateProperties :: [Property] -> [LintFinding]
 checkDuplicateProperties pList =
-    [ "Duplicate property definition: " ++ p ++ " on concept " ++ d
+    [ LintFinding ("Duplicate property definition: " ++ p ++ " on concept " ++ d) (Just p)
     | ((p, d), count) <- countOccurrences [ (propName prop, domain prop) | prop <- pList ]
     , count > 1
     ]
 
-checkDuplicateRelations :: [Relation] -> [String]
+checkDuplicateRelations :: [Relation] -> [LintFinding]
 checkDuplicateRelations rList =
-    [ "Duplicate relation definition: " ++ r ++ " from " ++ d ++ " to " ++ rng
+    [ LintFinding ("Duplicate relation definition: " ++ r ++ " from " ++ d ++ " to " ++ rng) (Just r)
     | ((r, d, rng), count) <- countOccurrences [ (relName rel, relDomain rel, relRange rel) | rel <- rList ]
     , count > 1
     ]
 
-checkUndeclaredParents :: [(Name, Maybe Name)] -> [String]
+checkUndeclaredParents :: [(Name, Maybe Name)] -> [LintFinding]
 checkUndeclaredParents cList =
     let knownConcepts = Set.fromList (map fst cList)
-    in [ "Undeclared parent concept: " ++ parent ++ " referenced by " ++ name
+    -- The child is the symbol: its declaration is the line carrying the error.
+    in [ LintFinding ("Undeclared parent concept: " ++ parent ++ " referenced by " ++ name) (Just name)
        | (name, Just parent) <- cList
        , not (Set.member parent knownConcepts)
        ]
 
-checkUndeclaredDomains :: [(Name, Maybe Name)] -> [Property] -> [String]
+checkUndeclaredDomains :: [(Name, Maybe Name)] -> [Property] -> [LintFinding]
 checkUndeclaredDomains cList pList =
     let knownConcepts = Set.fromList (map fst cList)
-    in [ "Undeclared domain concept: " ++ domain p ++ " in property " ++ propName p
+    in [ LintFinding ("Undeclared domain concept: " ++ domain p ++ " in property " ++ propName p) (Just (propName p))
        | p <- pList
        , not (Set.member (domain p) knownConcepts)
        ]
 
-checkUndeclaredRelationEndpoints :: [(Name, Maybe Name)] -> [Relation] -> [String]
+checkUndeclaredRelationEndpoints :: [(Name, Maybe Name)] -> [Relation] -> [LintFinding]
 checkUndeclaredRelationEndpoints cList rList =
     let knownConcepts = Set.fromList (map fst cList)
     in concat
-        [ [ "Undeclared domain concept: " ++ relDomain r ++ " in relation " ++ relName r
+        [ [ LintFinding ("Undeclared domain concept: " ++ relDomain r ++ " in relation " ++ relName r) (Just (relName r))
           | not (Set.member (relDomain r) knownConcepts)
           ] ++
-          [ "Undeclared range concept: " ++ relRange r ++ " in relation " ++ relName r
+          [ LintFinding ("Undeclared range concept: " ++ relRange r ++ " in relation " ++ relName r) (Just (relName r))
           | not (Set.member (relRange r) knownConcepts)
           ]
         | r <- rList
@@ -82,23 +94,23 @@ checkUndeclaredRelationEndpoints cList rList =
 countOccurrences :: Ord a => [a] -> [(a, Int)]
 countOccurrences xs = Map.toList (Map.fromListWith (+) [ (x, 1) | x <- xs ])
 
-checkCircularInheritance :: Map.Map Name (Maybe Name) -> [String]
+checkCircularInheritance :: Map.Map Name (Maybe Name) -> [LintFinding]
 checkCircularInheritance conceptMap = 
     concatMap (findCycle [] Set.empty) (Map.keys conceptMap)
   where
     findCycle path visited node
-      | node `elem` path = ["Circular inheritance: " ++ show (node : path)]
+      | node `elem` path = [LintFinding ("Circular inheritance: " ++ show (node : path)) (Just node)]
       | Set.member node visited = []
       | otherwise = case Map.lookup node conceptMap of
           Nothing -> [] -- Node not found in map
           Just Nothing -> [] -- No parent
           Just (Just parent) -> findCycle (node : path) (Set.insert node visited) parent
 
-checkContradictoryAxioms :: [FOL] -> [String]
+checkContradictoryAxioms :: [FOL] -> [LintFinding]
 checkContradictoryAxioms axs = concatMap checkAxiomContradiction axs
 
 -- Recursively check an FOL term for contradictions
-checkAxiomContradiction :: FOL -> [String]
+checkAxiomContradiction :: FOL -> [LintFinding]
 checkAxiomContradiction ax =
     let subFormulas = getSubFormulas ax
     in concatMap (checkFormulaContradiction . getConjuncts) subFormulas
@@ -120,25 +132,26 @@ getSubFormulas f = f : case f of
     Exists _ p -> getSubFormulas p
     _ -> []
 
-checkFormulaContradiction :: [FOL] -> [String]
+checkFormulaContradiction :: [FOL] -> [LintFinding]
 checkFormulaContradiction conjuncts =
     checkPropositionalContradiction conjuncts ++ checkRangeContradiction conjuncts
 
-checkPropositionalContradiction :: [FOL] -> [String]
+checkPropositionalContradiction :: [FOL] -> [LintFinding]
 checkPropositionalContradiction conjuncts =
-    [ "Axiom contradiction: " ++ show p ++ " and its negation both exist."
+    -- A formula, not a named symbol: nothing reliable to point at.
+    [ LintFinding ("Axiom contradiction: " ++ show p ++ " and its negation both exist.") Nothing
     | p <- conjuncts, Not p `elem` conjuncts
     ]
 
-checkRangeContradiction :: [FOL] -> [String]
+checkRangeContradiction :: [FOL] -> [LintFinding]
 checkRangeContradiction conjuncts =
     let preds = [ (op, prop, val) | Predicate op [Var prop, Constant val] <- conjuncts ]
         grouped = Map.fromListWith (++) [ (prop, [(op, val)]) | (op, prop, val) <- preds ]
     in concatMap checkPropConstraints (Map.toList grouped)
 
-checkPropConstraints :: (String, [(String, String)]) -> [String]
+checkPropConstraints :: (String, [(String, String)]) -> [LintFinding]
 checkPropConstraints (prop, cs) =
-    [ "Property contradiction on " ++ prop ++ ": " ++ op1 ++ " " ++ val1 ++ " and " ++ op2 ++ " " ++ val2
+    [ LintFinding ("Property contradiction on " ++ prop ++ ": " ++ op1 ++ " " ++ val1 ++ " and " ++ op2 ++ " " ++ val2) (Just prop)
     | (op1, val1) <- cs
     , (op2, val2) <- cs
     , evalPairContradiction (op1, val1) (op2, val2)
@@ -162,16 +175,16 @@ evalPairContradiction (op1, val1) (op2, val2) =
                 _              -> False
         _ -> False
 
-checkGlobalPropertyContradictions :: Registry -> [String]
+checkGlobalPropertyContradictions :: Registry -> [LintFinding]
 checkGlobalPropertyContradictions reg =
     concatMap (checkConceptAxioms reg) (map fst (concepts reg))
 
 -- | Contradictions between a concept's own bounds and the bounds it has or inherits.
-checkConceptAxioms :: Registry -> Name -> [String]
+checkConceptAxioms :: Registry -> Name -> [LintFinding]
 checkConceptAxioms reg conceptName =
     let local = getLocalConstraints conceptName (axioms reg)
         allC  = getInheritedConstraints conceptName (concepts reg) (axioms reg)
-    in nubOrd
+    in map (\m -> LintFinding m (Just conceptName)) $ nubOrd
         [ "Cross-axiom contradiction on " ++ conceptName ++ "." ++ p1 ++ ": " ++ o1 ++ " " ++ v1 ++ " and " ++ o2 ++ " " ++ v2
         | (p1, o1, v1) <- local
         , (p2, o2, v2) <- allC

@@ -5,6 +5,14 @@ import LSP
 import System.Timeout (timeout)
 import Control.Exception (evaluate)
 import Data.Maybe (isJust)
+import qualified Data.ByteString as BS
+import qualified Data.ByteString.Char8 as BC
+import qualified Data.Text as T
+import qualified Data.Text.Encoding as TE
+import Data.List (isInfixOf)
+import System.IO (openBinaryFile, hClose, IOMode(ReadMode))
+import System.Directory (getTemporaryDirectory, createDirectoryIfMissing)
+import System.FilePath ((</>))
 
 spec :: Spec
 spec = describe "Language Server Protocol (LSP) Engine" $ do
@@ -89,3 +97,71 @@ spec = describe "Language Server Protocol (LSP) Engine" $ do
             hoverReq = "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///c.logic\"},\"position\":{\"line\":0,\"character\":13}}}"
         r <- timeout 3000000 (evaluate (length (show (handleLSPRequest s1 hoverReq))))
         r `shouldSatisfy` isJust
+
+    describe "message framing (#22)" $ do
+      it "counts Content-Length in UTF-8 bytes" $ do
+        let body = "{\"note\":\"caf\233 \8849\"}"
+            framed = encodeMessage body
+            headerLen = read (takeWhile (/= '\r') (drop (length "Content-Length: ") (BC.unpack framed))) :: Int
+        -- the byte count, not the character count
+        headerLen `shouldBe` BS.length (TE.encodeUtf8 (T.pack body))
+        headerLen `shouldSatisfy` (> length body)
+
+      it "reads two consecutive messages with multi-byte content" $ do
+        dir <- getTemporaryDirectory
+        let f = dir </> "ontologic-lsp-frames.bin"
+            m1 = "{\"method\":\"a\",\"text\":\"caf\233 \8849\"}"
+            m2 = "{\"method\":\"b\"}"
+        BS.writeFile f (encodeMessage m1 <> encodeMessage m2)
+        h <- openBinaryFile f ReadMode
+        r1 <- readMessage h
+        r2 <- readMessage h
+        r3 <- readMessage h
+        hClose h
+        (r1, r2, r3) `shouldBe` (Just m1, Just m2, Nothing)
+
+      it "parses JSON with a space after the colon" $ do
+        let req = "{\"jsonrpc\": \"2.0\", \"id\": 7, \"method\": \"initialize\", \"params\": {}}"
+            (_, respOpt, _) = handleLSPRequest initialLSPState req
+        fmap (\r -> "\"id\":7" `isInfixOf` r) respOpt `shouldBe` Just True
+
+      it "answers an unknown request with a method-not-found error" $ do
+        let req = "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"textDocument/formatting\",\"params\":{}}"
+            (_, respOpt, _) = handleLSPRequest initialLSPState req
+        fmap (\r -> "-32601" `isInfixOf` r) respOpt `shouldBe` Just True
+
+      it "stays silent for an unknown notification" $ do
+        let notif = "{\"jsonrpc\":\"2.0\",\"method\":\"$/setTrace\",\"params\":{}}"
+            (_, respOpt, _) = handleLSPRequest initialLSPState notif
+        respOpt `shouldBe` Nothing
+
+    describe "imports and positions (#27)" $ do
+      it "publishes no diagnostics for a document importing the standard library" $ do
+        tmp <- (</> "ontologic-lsp-27") <$> getTemporaryDirectory
+        createDirectoryIfMissing True tmp
+        let uri = "file://" ++ tmp </> "pump.logic"
+            req = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"uri\":\"" ++ uri ++ "\",\"text\":\"(import \\\"bfo_2020.logic\\\")\\n(def-concept Pump bfo:Process)\\n\"}}"
+        (_, _, notifs) <- handleLSPRequestIO initialLSPState req
+        head notifs `shouldContain` "\"diagnostics\":[]"
+
+      it "reports a parse error at its real line" $ do
+        let req = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"uri\":\"file:///p.logic\",\"text\":\"(def-concept A)\\n(def-concept B (oops\\n\"}}"
+        (_, _, notifs) <- handleLSPRequestIO initialLSPState req
+        head notifs `shouldContain` "\"line\":1"
+
+      it "resolves go-to-definition on a whole identifier" $ do
+        let text = "(def-concept TankTruck)\\n(def-concept Tank)\\n"
+            openReq = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"uri\":\"file:///d.logic\",\"text\":\"" ++ text ++ "\"}}"
+        (st, _, _) <- handleLSPRequestIO initialLSPState openReq
+        let defReq = "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"textDocument/definition\",\"params\":{\"textDocument\":{\"uri\":\"file:///d.logic\"},\"position\":{\"line\":1,\"character\":14}}}"
+        (_, respOpt, _) <- handleLSPRequestIO st defReq
+        fmap (\r -> "\"line\":1" `isInfixOf` r) respOpt `shouldBe` Just True
+
+      it "points a lint diagnostic at the offending declaration" $ do
+        let text = "(def-concept Asset)\n(def-concept Device Asset)\n(def-concept Pump bfo:Process)\n"
+            req = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"uri\":\"file:///l.logic\",\"text\":\"" ++ escapeForJson text ++ "\"}}"
+        (_, _, notifs) <- handleLSPRequestIO initialLSPState req
+        head notifs `shouldContain` "\"line\":2"
+        head notifs `shouldContain` "\"character\":13"   -- column of "Pump"
+  where
+    escapeForJson = concatMap (\c -> if c == '\n' then "\\n" else [c])

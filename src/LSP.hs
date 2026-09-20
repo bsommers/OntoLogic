@@ -1,76 +1,88 @@
 {-# LANGUAGE OverloadedStrings #-}
-module LSP (runLSPServer, handleLSPRequest, LSPState(..), initialLSPState) where
+module LSP (runLSPServer, handleLSPRequest, handleLSPRequestIO, LSPState(..), initialLSPState, encodeMessage, readMessage) where
 
-import System.IO (hFlush, stdout, stdin, hSetBuffering, BufferMode(..))
+import System.IO (Handle, hFlush, stdout, stdin, hSetBinaryMode, hIsEOF)
+import qualified Data.ByteString as BS
+import qualified Data.ByteString.Char8 as BC
 import qualified Data.Text as T
+import qualified Data.Text.Encoding as TE
+import qualified Data.Text.Encoding.Error as TEE
 import qualified Data.Map.Strict as Map
-import Text.Megaparsec (parse, errorBundlePretty)
+import Text.Megaparsec (parse, errorBundlePretty, ParseErrorBundle(..), errorOffset, reachOffset, PosState(..), SourcePos(..), unPos)
+import qualified Data.List.NonEmpty as NE
+import Data.Void (Void)
+import System.FilePath (takeDirectory)
+import Loader (stdlibSearchPaths, loadImportFrom)
 import Data.List (isPrefixOf, isInfixOf)
-import Data.Char (isAlphaNum)
+import Data.Char (isAlphaNum, isSpace, isHexDigit, chr)
 
 import OntoLogic
 import Parser (parseRegistry)
-import Linter (lintRegistry)
+import Linter (lintRegistryFindings, LintFinding(..))
 import IR (compileRegistry, irClasses, compClassName, compParentClass, compProperties, compPropName, compPropType, compConstraints, CompiledProperty)
 
 data LSPState = LSPState
-    { lspDocs :: Map.Map String String          -- URI -> Content
-    , lspRegistries :: Map.Map String Registry  -- URI -> Parsed Registry
+    { lspDocs :: Map.Map String String            -- URI -> Content
+    , lspRegistries :: Map.Map String Registry    -- URI -> Parsed Registry
+    , lspImportFiles :: Map.Map String [FilePath] -- URI -> files its imports resolved to
     } deriving (Show, Eq)
 
 initialLSPState :: LSPState
-initialLSPState = LSPState Map.empty Map.empty
+initialLSPState = LSPState Map.empty Map.empty Map.empty
+
+-- | Frame one message. Content-Length is the UTF-8 byte count, as the protocol
+--   requires; counting characters desynchronises the stream on any non-ASCII content.
+encodeMessage :: String -> BS.ByteString
+encodeMessage body =
+    let bytes = TE.encodeUtf8 (T.pack body)
+    in BC.pack ("Content-Length: " ++ show (BS.length bytes) ++ "\r\n\r\n") <> bytes
+
+-- | Read one framed message; Nothing at end of input or on a truncated body.
+readMessage :: Handle -> IO (Maybe String)
+readMessage h = do
+    mLen <- readHeaders Nothing
+    case mLen of
+        Nothing -> return Nothing
+        Just n -> do
+            body <- BS.hGet h n
+            return $ if BS.length body < n
+                then Nothing
+                else Just (T.unpack (TE.decodeUtf8With TEE.lenientDecode body))
+  where
+    readHeaders acc = do
+        eof <- hIsEOF h
+        if eof
+            then return Nothing
+            else do
+                line <- BC.filter (/= '\r') <$> BS.hGetLine h
+                if BS.null line
+                    then maybe (readHeaders Nothing) (return . Just) acc
+                    else readHeaders (contentLength line `orElse` acc)
+    contentLength line =
+        case BS.stripPrefix (BC.pack "Content-Length:") line of
+            Just rest -> fst <$> BC.readInt (BC.dropWhile isSpace rest)
+            Nothing   -> Nothing
+    orElse new old = maybe old Just new
 
 -- | Start the stdio JSON-RPC LSP Server Loop
 runLSPServer :: IO ()
 runLSPServer = do
-    hSetBuffering stdin NoBuffering
-    hSetBuffering stdout NoBuffering
+    hSetBinaryMode stdin True
+    hSetBinaryMode stdout True
     loop initialLSPState
   where
     loop state = do
-        header <- readHeader
-        case header of
+        msg <- readMessage stdin
+        case msg of
             Nothing -> return ()
-            Just len -> do
-                body <- readContent len
-                let (newState, responseOpt, notifs) = handleLSPRequest state body
-                mapM_ sendNotification notifs
-                case responseOpt of
-                    Just resp -> sendResponse resp >> loop newState
-                    Nothing   -> loop newState
-
-    readHeader :: IO (Maybe Int)
-    readHeader = do
-        line <- getLineSafe
-        case line of
-            Nothing -> return Nothing
-            Just l
-                | "Content-Length: " `isPrefixOf` l -> do
-                    let lenStr = drop 16 l
-                    _ <- getLineSafe -- Read blank line \r\n
-                    case (reads lenStr :: [(Int, String)]) of
-                        [(n, _)] -> return (Just n)
-                        _        -> return Nothing
-                | otherwise -> readHeader
-
-    readContent :: Int -> IO String
-    readContent 0 = return ""
-    readContent n = do
-        c <- getChar
-        rest <- readContent (n - 1)
-        return (c : rest)
-
-    getLineSafe = do
-        line <- getLine
-        return (Just (filter (/= '\r') line))
-
-    sendResponse body = do
-        let len = length body
-        putStr $ "Content-Length: " ++ show len ++ "\r\n\r\n" ++ body
-        hFlush stdout
-
-    sendNotification = sendResponse
+            Just body
+                | extractJsonString "method" body == "exit" -> return ()
+                | otherwise -> do
+                    (newState, responseOpt, notifs) <- handleLSPRequestIO state body
+                    mapM_ send notifs
+                    mapM_ send responseOpt
+                    loop newState
+    send body = BS.hPut stdout (encodeMessage body) >> hFlush stdout
 
 -- | Pure LSP Request Handler for Testing and Server Dispatch
 handleLSPRequest :: LSPState -> String -> (LSPState, Maybe String, [String])
@@ -127,41 +139,151 @@ handleLSPRequest state rawJson =
                 char = extractJsonInt "character" rawJson
                 content = Map.findWithDefault "" uri (lspDocs state)
                 loc = getDefinitionLocation content line char uri
-                resp = case loc of
-                    Just (targetUri, targetLine, targetChar) ->
-                        "{\"jsonrpc\":\"2.0\",\"id\":" ++ formatId reqId ++ ",\"result\":{\"uri\":\"" ++ escapeJson targetUri ++ "\",\"range\":{\"start\":{\"line\":" ++ show targetLine ++ ",\"character\":" ++ show targetChar ++ "},\"end\":{\"line\":" ++ show targetLine ++ ",\"character\":" ++ show (targetChar + 10) ++ "}}}}"
-                    Nothing -> "{\"jsonrpc\":\"2.0\",\"id\":" ++ formatId reqId ++ ",\"result\":null}"
-            in (state, Just resp, [])
+            in (state, Just (definitionResponse reqId loc), [])
 
         "shutdown" ->
             (state, Just ("{\"jsonrpc\":\"2.0\",\"id\":" ++ formatId reqId ++ ",\"result\":null}"), [])
 
-        _ ->
-            (state, Nothing, [])
+        -- A notification has no id and must not be answered; a request must get a reply,
+        -- and silence makes a client wait forever.
+        _ | reqId == "null" -> (state, Nothing, [])
+          | otherwise ->
+            (state, Just ("{\"jsonrpc\":\"2.0\",\"id\":" ++ formatId reqId ++
+                          ",\"error\":{\"code\":-32601,\"message\":\"Method not found: " ++
+                          escapeJson method ++ "\"}}"), [])
 
 updateDoc :: LSPState -> String -> String -> (LSPState, String)
-updateDoc state uri content =
+updateDoc = updateDocWith emptyRegistry []
+
+-- | Lint the document together with whatever its imports brought in, so a concept
+--   defined in an imported file is not reported as undeclared. Problems that belong to
+--   the imported files themselves are filtered out: they are not this document's fault.
+updateDocWith :: Registry -> [String] -> LSPState -> String -> String -> (LSPState, String)
+updateDocWith impReg impErrs state uri content =
     case parse parseRegistry uri (T.pack content) of
         Left bundle ->
-            let (errLine, errCol, errMsg) = case bundle of
-                    _ -> (0 :: Int, 0 :: Int, errorBundlePretty bundle)
-                diag = "{\"range\":{\"start\":{\"line\":" ++ show errLine ++ ",\"character\":" ++ show errCol ++ "},\"end\":{\"line\":" ++ show errLine ++ ",\"character\":100}},\"severity\":1,\"source\":\"ontologic-parser\",\"message\":\"" ++ escapeJson errMsg ++ "\"}"
-                notif = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/publishDiagnostics\",\"params\":{\"uri\":\"" ++ escapeJson uri ++ "\",\"diagnostics\":[" ++ diag ++ "]}}"
-                newState = state { lspDocs = Map.insert uri content (lspDocs state) }
-            in (newState, notif)
+            let (l, c) = parseErrorPosition bundle
+                diag = mkDiag l c "ontologic-parser" (errorBundlePretty bundle)
+            in ( state { lspDocs = Map.insert uri content (lspDocs state) }
+               , publishDiagnostics uri [diag] )
         Right reg ->
-            let lintErrors = lintRegistry reg
-                diags = map makeLintDiag lintErrors
-                notif = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/publishDiagnostics\",\"params\":{\"uri\":\"" ++ escapeJson uri ++ "\",\"diagnostics\":[" ++ intercalateComma diags ++ "]}}"
+            let merged = deduplicateRegistry (reg <> impReg)
+                inherited = map lintMessage (lintRegistryFindings impReg)
+                own = filter ((`notElem` inherited) . lintMessage) (lintRegistryFindings merged)
+                place f = case lintSymbol f >>= symbolPosition content of
+                    Just (l, c) -> (l, c)
+                    Nothing     -> (0, 0)
+                diags = [ mkDiag (importLine content e) 0 "ontologic-imports" e | e <- impErrs ] ++
+                        [ let (l, c) = place f in mkDiag l c "ontologic-linter" (lintMessage f) | f <- own ]
                 newState = state
                     { lspDocs = Map.insert uri content (lspDocs state)
-                    , lspRegistries = Map.insert uri reg (lspRegistries state)
+                    , lspRegistries = Map.insert uri merged (lspRegistries state)
                     }
-            in (newState, notif)
+            in (newState, publishDiagnostics uri diags)
 
-makeLintDiag :: String -> String
-makeLintDiag msg =
-    "{\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":100}},\"severity\":1,\"source\":\"ontologic-linter\",\"message\":\"" ++ escapeJson msg ++ "\"}"
+mkDiag :: Int -> Int -> String -> String -> String
+mkDiag line char source msg =
+    "{\"range\":{\"start\":{\"line\":" ++ show line ++ ",\"character\":" ++ show char ++
+    "},\"end\":{\"line\":" ++ show line ++ ",\"character\":100}},\"severity\":1,\"source\":\"" ++ source ++
+    "\",\"message\":\"" ++ escapeJson msg ++ "\"}"
+
+publishDiagnostics :: String -> [String] -> String
+publishDiagnostics uri diags =
+    "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/publishDiagnostics\",\"params\":{\"uri\":\"" ++
+    escapeJson uri ++ "\",\"diagnostics\":[" ++ intercalateComma diags ++ "]}}"
+
+-- | Line and column of the first parse error, zero-based for LSP.
+parseErrorPosition :: ParseErrorBundle T.Text Void -> (Int, Int)
+parseErrorPosition bundle =
+    let err = NE.head (bundleErrors bundle)
+        (_, pst) = reachOffset (errorOffset err) (bundlePosState bundle)
+        pos = pstateSourcePos pst
+    in (unPos (sourceLine pos) - 1, unPos (sourceColumn pos) - 1)
+
+-- | Line and column of a symbol: its def-* declaration if present, else its first
+--   whole-token occurrence. Nothing when the symbol does not appear in this document
+--   (it came from an import), and the caller then falls back to (0, 0).
+symbolPosition :: String -> Name -> Maybe (Int, Int)
+symbolPosition content sym =
+    case [ (i, col) | (i, l) <- numbered, definesWord sym l, Just col <- [tokenColumn sym l] ] of
+        ((i, c):_) -> Just (i, c)
+        [] -> case [ (i, c) | (i, l) <- numbered, Just c <- [tokenColumn sym l] ] of
+            ((i, c):_) -> Just (i, c)
+            []         -> Nothing
+  where
+    numbered = zip [0 ..] (lines content)
+
+-- | Column of sym in the line, when it appears as a whole identifier.
+tokenColumn :: Name -> String -> Maybe Int
+tokenColumn sym l = go 0 l
+  where
+    go _ [] = Nothing
+    go i rest
+        | sym `isPrefixOf` rest && boundaryBefore i && boundaryAfter (drop (length sym) rest) = Just i
+        | otherwise = go (i + 1) (tail rest)
+    boundaryBefore 0 = True
+    boundaryBefore i = not (isIdent (l !! (i - 1)))
+    boundaryAfter [] = True
+    boundaryAfter (c:_) = not (isIdent c)
+    isIdent c = isAlphaNum c || c `elem` ("_:-" :: String)
+
+-- | The line of the failing (import "...") form; the message ends with the path.
+importLine :: String -> String -> Int
+importLine content msg =
+    let path = reverse (takeWhile (/= ' ') (reverse msg))
+    in case [ i | (i, l) <- zip [0 ..] (lines content), "(import" `isInfixOf` l, path `isInfixOf` l ] of
+        (i:_) -> i
+        []    -> 0
+
+-- | file:///a/b.logic -> /a/b.logic, with %XX decoded.
+uriToPath :: String -> Maybe FilePath
+uriToPath uri
+    | "file://" `isPrefixOf` uri = Just (decode (drop 7 uri))
+    | otherwise = Nothing
+  where
+    decode ('%':a:b:cs) | all isHexDigit [a, b] = chr (read ("0x" ++ [a, b])) : decode cs
+    decode (c:cs) = c : decode cs
+    decode [] = []
+
+-- | Registry of everything the document imports, the files used, and any unresolved imports.
+loadDocumentImports :: FilePath -> Registry -> IO (Registry, [FilePath], [String])
+loadDocumentImports docPath reg = do
+    libs <- stdlibSearchPaths
+    let dirs = takeDirectory docPath : libs
+    results <- mapM (loadImportFrom dirs . importPath) (imports reg)
+    return ( mconcat [ r | Right (_, r) <- results ]
+           , [ f | Right (f, _) <- results ]
+           , [ e | Left e <- results ] )
+
+-- | Server-side entry point: handles the requests that need the filesystem and
+--   delegates the rest to the pure handler.
+handleLSPRequestIO :: LSPState -> String -> IO (LSPState, Maybe String, [String])
+handleLSPRequestIO state raw
+    | method `elem` ["textDocument/didOpen", "textDocument/didChange"] =
+        case (uriToPath uri, parse parseRegistry uri (T.pack text)) of
+            (Just p, Right reg) -> do
+                (impReg, impFiles, impErrs) <- loadDocumentImports p reg
+                let (st, notif) = updateDocWith impReg impErrs state uri text
+                return (st { lspImportFiles = Map.insert uri impFiles (lspImportFiles st) }, Nothing, [notif])
+            _ -> return (handleLSPRequest state raw)
+    | method == "textDocument/definition" = do
+        let content = Map.findWithDefault "" uri (lspDocs state)
+            word = getWordAtPosition content (extractJsonInt "line" raw) (extractJsonInt "character" raw)
+        loc <- case findDefinitionLine word (lines content) 0 uri of
+            Just l  -> return (Just l)
+            Nothing -> searchImports word (Map.findWithDefault [] uri (lspImportFiles state))
+        return (state, Just (definitionResponse (extractJsonId raw) loc), [])
+    | otherwise = return (handleLSPRequest state raw)
+  where
+    method = extractJsonString "method" raw
+    uri = extractJsonString "uri" raw
+    text = extractJsonString "text" raw
+    searchImports _ [] = return Nothing
+    searchImports word (f:fs) = do
+        content <- readFile f
+        case findDefinitionLine word (lines content) 0 ("file://" ++ f) of
+            Just l  -> return (Just l)
+            Nothing -> searchImports word fs
 
 getCompletions :: Registry -> String
 getCompletions reg =
@@ -218,9 +340,24 @@ getDefinitionLocation content line char uri =
 findDefinitionLine :: String -> [String] -> Int -> String -> Maybe (String, Int, Int)
 findDefinitionLine _ [] _ _ = Nothing
 findDefinitionLine word (l:ls) lineIdx uri
-    | ("(def-concept " ++ word) `isInfixOf` l || ("(def-property " ++ word) `isInfixOf` l || ("(def-relation " ++ word) `isInfixOf` l =
-        Just (uri, lineIdx, 0)
+    | definesWord word l = Just (uri, lineIdx, 0)
     | otherwise = findDefinitionLine word ls (lineIdx + 1) uri
+
+-- | True when the line is a def-* form whose declared name is exactly word. Substring
+--   matching sent "Tank" to the definition of "TankTruck".
+definesWord :: String -> String -> Bool
+definesWord word l =
+    case words (map (\c -> if c `elem` ("()" :: String) then ' ' else c) l) of
+        (kw:name:_) -> kw `elem` ["def-concept", "def-property", "def-relation"] && name == word
+        _ -> False
+
+definitionResponse :: String -> Maybe (String, Int, Int) -> String
+definitionResponse reqId loc = case loc of
+    Just (targetUri, targetLine, targetChar) ->
+        "{\"jsonrpc\":\"2.0\",\"id\":" ++ formatId reqId ++ ",\"result\":{\"uri\":\"" ++ escapeJson targetUri ++
+        "\",\"range\":{\"start\":{\"line\":" ++ show targetLine ++ ",\"character\":" ++ show targetChar ++
+        "},\"end\":{\"line\":" ++ show targetLine ++ ",\"character\":" ++ show (targetChar + 10) ++ "}}}}"
+    Nothing -> "{\"jsonrpc\":\"2.0\",\"id\":" ++ formatId reqId ++ ",\"result\":null}"
 
 getWordAtPosition :: String -> Int -> Int -> String
 getWordAtPosition content lineIdx charIdx =
@@ -237,40 +374,39 @@ getWordAtPosition content lineIdx charIdx =
 
 -- Helpers for minimal JSON parsing / formatting without heavy dependencies
 extractJsonString :: String -> String -> String
-extractJsonString key json =
-    let pattern = "\"" ++ key ++ "\":\""
-    in case findSubstring pattern json of
-        Nothing -> ""
+extractJsonString key json = case afterKey key json of
+    Just ('"':r) -> unescapeJson (extractUntilUnescapedQuote r)
+    _            -> ""
+
+-- | The text after "key" : , skipping whitespace on both sides of the colon. The old
+--   helpers matched the literal "\"key\":\"" and so missed any pretty-printed JSON.
+afterKey :: String -> String -> Maybe String
+afterKey key json = go json
+  where
+    pat = "\"" ++ key ++ "\""
+    go s = case findSubstring pat s of
+        Nothing -> Nothing
         Just idx ->
-            let rest = drop (idx + length pattern) json
-                raw = extractUntilUnescapedQuote rest
-            in unescapeJson raw
+            let afterPat = drop (idx + length pat) s
+            in case dropWhile isSpace afterPat of
+                (':':r) -> Just (dropWhile isSpace r)
+                _       -> go afterPat
 
 extractJsonId :: String -> String
-extractJsonId json =
-    let pattern = "\"id\":"
-    in case findSubstring pattern json of
-        Nothing -> "null"
-        Just idx ->
-            let rest = dropWhile (`elem` (" \t" :: String)) (drop (idx + length pattern) json)
-            in case rest of
-                ('"':cs) -> "\"" ++ extractUntilUnescapedQuote cs ++ "\""
-                ('n':'u':'l':'l':_) -> "null"
-                _ ->
-                    let numStr = takeWhile (`elem` ("0123456789-" :: String)) rest
-                    in if null numStr then "null" else numStr
+extractJsonId json = case afterKey "id" json of
+    Just ('"':r) -> "\"" ++ extractUntilUnescapedQuote r ++ "\""
+    Just rest@(_:_)
+        | "null" `isPrefixOf` rest -> "null"
+        | otherwise -> let numStr = takeWhile (`elem` ("0123456789-" :: String)) rest
+                       in if null numStr then "null" else numStr
+    _ -> "null"
 
 extractJsonInt :: String -> String -> Int
-extractJsonInt key json =
-    let pattern = "\"" ++ key ++ "\":"
-    in case findSubstring pattern json of
-        Nothing -> 0
-        Just idx ->
-            let rest = dropWhile (`elem` (" \t" :: String)) (drop (idx + length pattern) json)
-                numStr = takeWhile (`elem` ("0123456789-" :: String)) rest
-            in case reads numStr of
-                [(n, _)] -> n
-                _        -> 0
+extractJsonInt key json = case afterKey key json of
+    Just rest -> case reads (takeWhile (`elem` ("0123456789-" :: String)) rest) of
+        [(n, _)] -> n
+        _        -> 0
+    Nothing -> 0
 
 extractUntilUnescapedQuote :: String -> String
 extractUntilUnescapedQuote [] = []
@@ -285,6 +421,8 @@ unescapeJson ('\\':'r':cs)  = '\r' : unescapeJson cs
 unescapeJson ('\\':'t':cs)  = '\t' : unescapeJson cs
 unescapeJson ('\\':'"':cs)  = '"'  : unescapeJson cs
 unescapeJson ('\\':'\\':cs) = '\\' : unescapeJson cs
+unescapeJson ('\\':'u':a:b:c:d:cs)
+    | all isHexDigit [a, b, c, d] = chr (read ("0x" ++ [a, b, c, d])) : unescapeJson cs
 unescapeJson (c:cs)         = c    : unescapeJson cs
 
 findSubstring :: String -> String -> Maybe Int

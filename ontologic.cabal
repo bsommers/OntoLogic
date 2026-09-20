@@ -68,6 +68,7 @@ library
       src
   build-depends:
       base >=4.7 && <5
+    , bytestring
     , containers
     , directory
     , filepath
@@ -112,6 +113,7 @@ executable ontologic-exe
   ghc-options: -threaded -rtsopts -with-rtsopts=-N
   build-depends:
       base >=4.7 && <5
+    , bytestring
     , containers
     , directory
     , filepath
@@ -133,6 +135,7 @@ executable ontologic-lsp
   ghc-options: -threaded -rtsopts -with-rtsopts=-N
   build-depends:
       base >=4.7 && <5
+    , bytestring
     , containers
     , directory
     , filepath
@@ -162,6 +165,7 @@ test-suite ontologic-test
       IRSpec
       JavaSpec
       JsonSchemaSpec
+      LinterSpec
       LSPSpec
       MainSpec
       MermaidSpec
@@ -190,6 +194,7 @@ test-suite ontologic-test
   build-depends:
       QuickCheck
     , base >=4.7 && <5
+    , bytestring
     , containers
     , directory
     , filepath
