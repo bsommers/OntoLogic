@@ -149,6 +149,11 @@ spec = do
       exitCode `shouldBe` ExitSuccess
       stdout `shouldContain` "SMT Satisfiable (SAT)"
 
+    it "rejects an unknown --prover value (#16)" $ do
+      (exitCode, stdout, _) <- readProcessWithExitCode "stack" ["exec", "ontologic-exe", "--", "-i", "logic/fleet.logic", "--solve", "-p", "z4"] ""
+      exitCode `shouldBe` ExitFailure 1
+      stdout `shouldContain` "Unknown prover 'z4'"
+
 
 
 

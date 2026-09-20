@@ -2,7 +2,10 @@ module Solver
     ( SolverResult(..)
     , SubsumptionResult(..)
     , Prover(..)
+    , RunFailure(..)
+    , classifyOutput
     , parseProver
+    , resolveProver
     , proverName
     , runProver
     , runZ3
@@ -22,8 +25,9 @@ import OntoLogic
 import IR
 import System.Process (readProcessWithExitCode)
 import System.Exit (ExitCode(..))
+import System.IO.Error (isDoesNotExistError)
 import Control.Exception (try, IOException)
-import Data.List (isPrefixOf)
+import Data.List (isPrefixOf, isInfixOf)
 import Data.Char (toLower)
 
 -- | Supported automated theorem prover backends
@@ -63,58 +67,61 @@ data SubsumptionResult
     | ProofError String
     deriving (Show, Eq)
 
+data RunFailure
+    = NotInstalled String   -- ^ executable not found; AutoProver may try the next one
+    | SolverFailed String   -- ^ solver ran and failed; report as-is
+    deriving (Show, Eq)
+
+failureMessage :: RunFailure -> String
+failureMessage (NotInstalled m) = m
+failureMessage (SolverFailed m) = m
+
+trimStart :: String -> String
+trimStart = dropWhile (`elem` (" \t\r\n" :: String))
+
+-- | Decide whether a finished solver run produced a usable answer.
+-- A leading sat/unsat/unknown verdict is kept even with a non-zero exit (e.g. get-model after unsat).
+classifyOutput :: String -> ExitCode -> String -> String -> Either RunFailure String
+classifyOutput label code out err
+    | any (`isPrefixOf` trimmed) ["sat", "unsat", "unknown"] = Right out
+    | code == ExitSuccess && not ("(error" `isInfixOf` out) = Right out
+    | otherwise = Left (SolverFailed (label ++ " failed (" ++ show code ++ "):\n" ++ trimStart (out ++ err)))
+  where
+    trimmed = trimStart out
+
+runBinary :: String -> FilePath -> [String] -> String -> IO (Either RunFailure String)
+runBinary label exe args smtInput = do
+    result <- try (readProcessWithExitCode exe args smtInput) :: IO (Either IOException (ExitCode, String, String))
+    return $ case result of
+        Left ex
+            | isDoesNotExistError ex ->
+                Left (NotInstalled ("Failed to execute " ++ label ++ " solver: " ++ show ex ++ "\nEnsure '" ++ exe ++ "' is installed and available in PATH."))
+            | otherwise -> Left (SolverFailed ("Failed to execute " ++ label ++ " solver: " ++ show ex))
+        Right (code, out, err) -> classifyOutput label code out err
+
+runProverRaw :: Prover -> String -> IO (Either RunFailure String)
+runProverRaw Z3 = runBinary "Z3" "z3" ["-in"]
+runProverRaw CVC5 = runBinary "CVC5" "cvc5" ["--lang=smt2", "--produce-models", "-"]
+runProverRaw Vampire = runBinary "Vampire" "vampire" ["--input_syntax", "smtlib2", "--mode", "smtcomp", "-"]
+runProverRaw AutoProver = \smtInput -> tryEach smtInput [Z3, CVC5, Vampire]
+  where
+    -- Fall through only when a solver is not installed; a real failure is reported.
+    tryEach _ [] = return (Left (NotInstalled "No compatible SMT solver found in PATH (tried z3, cvc5, vampire). Please install Z3 or CVC5."))
+    tryEach smtIn (p:ps) = do
+        r <- runProverRaw p smtIn
+        case r of
+            Left (NotInstalled _) -> tryEach smtIn ps
+            other -> return other
+
 -- | Run raw SMT-LIB2 code through the selected SMT solver backend
 runProver :: Prover -> String -> IO (Either String String)
-runProver Z3 smtInput = do
-    result <- try (readProcessWithExitCode "z3" ["-in"] smtInput) :: IO (Either IOException (ExitCode, String, String))
-    case result of
-        Left ex -> return (Left $ "Failed to execute Z3 solver: " ++ show ex ++ "\nEnsure 'z3' is installed and available in PATH.")
-        Right (ExitFailure code, stdout, stderr) ->
-            let trimmed = dropWhile (`elem` (" \t\r\n" :: String)) stdout
-            in if "unsat" `isPrefixOf` trimmed
-               then return (Right stdout)
-               else return (Left $ "Z3 exited with error code " ++ show code ++ ": " ++ stderr)
-        Right (ExitSuccess, stdout, _) ->
-            return (Right stdout)
+runProver p smtInput = either (Left . failureMessage) Right <$> runProverRaw p smtInput
 
-runProver CVC5 smtInput = do
-    result <- try (readProcessWithExitCode "cvc5" ["--lang=smt2", "--produce-models", "-"] smtInput) :: IO (Either IOException (ExitCode, String, String))
-    case result of
-        Left ex -> return (Left $ "Failed to execute CVC5 solver: " ++ show ex ++ "\nEnsure 'cvc5' is installed and available in PATH.")
-        Right (ExitFailure code, stdout, stderr) ->
-            let trimmed = dropWhile (`elem` (" \t\r\n" :: String)) stdout
-            in if "unsat" `isPrefixOf` trimmed
-               then return (Right stdout)
-               else return (Left $ "CVC5 exited with error code " ++ show code ++ ": " ++ stderr)
-        Right (ExitSuccess, stdout, _) ->
-            return (Right stdout)
-
-runProver Vampire smtInput = do
-    result <- try (readProcessWithExitCode "vampire" ["--input_syntax", "smtlib2", "--mode", "smtcomp", "-"] smtInput) :: IO (Either IOException (ExitCode, String, String))
-    case result of
-        Left ex -> return (Left $ "Failed to execute Vampire solver: " ++ show ex ++ "\nEnsure 'vampire' is installed and available in PATH.")
-        Right (ExitFailure code, stdout, stderr) ->
-            let trimmed = dropWhile (`elem` (" \t\r\n" :: String)) stdout
-            in if "unsat" `isPrefixOf` trimmed
-               then return (Right stdout)
-               else return (Left $ "Vampire exited with error code " ++ show code ++ ": " ++ stderr)
-        Right (ExitSuccess, stdout, _) ->
-            return (Right stdout)
-
-runProver AutoProver smtInput = do
-    -- Try Z3 first, fallback to CVC5, then Vampire
-    z3Res <- runProver Z3 smtInput
-    case z3Res of
-        Right out -> return (Right out)
-        Left _ -> do
-            cvc5Res <- runProver CVC5 smtInput
-            case cvc5Res of
-                Right out -> return (Right out)
-                Left _ -> do
-                    vampRes <- runProver Vampire smtInput
-                    case vampRes of
-                        Right out -> return (Right out)
-                        Left _ -> return (Left "No compatible SMT solver found in PATH (tried z3, cvc5, vampire). Please install Z3 or CVC5.")
+-- | Parse a --prover value; Nothing means the default (auto).
+resolveProver :: Maybe String -> Either String Prover
+resolveProver Nothing = Right AutoProver
+resolveProver (Just s) =
+    maybe (Left ("Unknown prover '" ++ s ++ "'. Valid options: z3, cvc5, vampire, auto")) Right (parseProver s)
 
 -- | Run raw SMT-LIB2 code through the Z3 solver via standard input
 runZ3 :: String -> IO (Either String String)
@@ -136,7 +143,7 @@ checkConsistencyWith p reg = do
     case res of
         Left err -> return (SolverError err)
         Right out ->
-            let trimmed = dropWhile (`elem` (" \t\r\n" :: String)) out
+            let trimmed = trimStart out
             in if "sat" `isPrefixOf` trimmed
                then return (Sat out)
                else if "unsat" `isPrefixOf` trimmed
@@ -169,7 +176,7 @@ proveSubsumptionWith p reg child parent = do
     case res of
         Left err -> return (ProofError err)
         Right out ->
-            let trimmed = dropWhile (`elem` (" \t\r\n" :: String)) out
+            let trimmed = trimStart out
             in if "unsat" `isPrefixOf` trimmed
                then return Subsumed
                else if "sat" `isPrefixOf` trimmed
@@ -180,35 +187,35 @@ proveSubsumptionWith p reg child parent = do
 proveSubsumption :: Registry -> String -> String -> IO SubsumptionResult
 proveSubsumption = proveSubsumptionWith AutoProver
 
--- | Find all unsatisfiable concepts with specified prover
-findUnsatConceptsWith :: Prover -> Registry -> IO [String]
-findUnsatConceptsWith p reg = do
-    let modelIR = compileRegistry reg
-        classes = irClasses modelIR
-    unsatResults <- mapM (checkSingleClassSatisfiability p) classes
-    return [ compClassName cls | (cls, isUnsat) <- zip classes unsatResults, isUnsat ]
+-- | Find all unsatisfiable concepts; Left if the solver could not run.
+findUnsatConceptsWith :: Prover -> Registry -> IO (Either String [String])
+findUnsatConceptsWith p reg = go (irClasses (compileRegistry reg)) []
+  where
+    go [] acc = return (Right (reverse acc))
+    go (cls:rest) acc = do
+        r <- checkSingleClassSatisfiability p cls
+        case r of
+            Left err    -> return (Left err)
+            Right True  -> go rest (compClassName cls : acc)
+            Right False -> go rest acc
 
 -- | Find all unsatisfiable (logically empty/contradictory) concepts using AutoProver
-findUnsatConcepts :: Registry -> IO [String]
+findUnsatConcepts :: Registry -> IO (Either String [String])
 findUnsatConcepts = findUnsatConceptsWith AutoProver
 
-checkSingleClassSatisfiability :: Prover -> CompiledClass -> IO Bool
+-- | Right True when the class is unsatisfiable.
+checkSingleClassSatisfiability :: Prover -> CompiledClass -> IO (Either String Bool)
 checkSingleClassSatisfiability p cls = do
     let cName = sanitizeIdent (compClassName cls)
-        props = compProperties cls
         smtCode =
             "; SMT check for concept " ++ cName ++ "\n" ++
             "(set-logic ALL)\n" ++
             "(declare-sort Entity 0)\n" ++
             "(declare-const " ++ cName ++ " Entity)\n" ++
-            concatMap (emitPropertyFunction cName) props ++
+            concatMap (emitPropertyFunction cName) (compProperties cls) ++
             "(check-sat)\n"
     res <- runProver p smtCode
-    case res of
-        Right out ->
-            let trimmed = dropWhile (`elem` (" \t\r\n" :: String)) out
-            in return ("unsat" `isPrefixOf` trimmed)
-        Left _ -> return False
+    return (fmap (\out -> "unsat" `isPrefixOf` trimStart out) res)
 
 -- | Emit SMT-LIB2 for consistency checking
 emitSMTForConsistency :: Registry -> String

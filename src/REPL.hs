@@ -136,10 +136,11 @@ evalREPLCommand state input
             _ -> return (state, "⚠️  Usage: :prove <ConceptA> <ConceptB>")
 
     | input == ":unsat" = do
-        unsatList <- findUnsatConceptsWith (replProver state) (replRegistry state)
-        if null unsatList
-            then return (state, "✅ All concepts are satisfiable (0 empty concepts) via " ++ proverName (replProver state) ++ ".")
-            else return (state, "❌ Unsatisfiable / Contradictory Concepts Found via " ++ proverName (replProver state) ++ ":\n" ++ unlines (map ("  - " ++) unsatList))
+        res <- findUnsatConceptsWith (replProver state) (replRegistry state)
+        case res of
+            Left err -> return (state, "❌ SMT Solver Error:\n" ++ err)
+            Right [] -> return (state, "✅ All concepts are satisfiable (0 empty concepts) via " ++ proverName (replProver state) ++ ".")
+            Right unsatList -> return (state, "❌ Unsatisfiable / Contradictory Concepts Found via " ++ proverName (replProver state) ++ ":\n" ++ unlines (map ("  - " ++) unsatList))
 
     | input == ":clear" =
         return (initialREPLState { replProver = replProver state }, "✨ Session registry cleared.")

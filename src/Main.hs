@@ -25,7 +25,7 @@ import Emitters.OpenApi (emitOpenApi)
 import Emitters.GraphQL (emitGraphQL)
 import Emitters.SMT (emitSMT)
 import REPL (runREPL)
-import Solver (checkConsistencyWith, parseProver, Prover(..), SolverResult(..))
+import Solver (checkConsistencyWith, resolveProver, SolverResult(..))
 import LSP (runLSPServer)
 
 data Args = Args
@@ -81,18 +81,16 @@ main = do
                                     (t, Nothing) -> putStrLn ("Error: --output is required for target: " ++ t) >> exitFailure
 
 runSolverCheck :: Maybe String -> Registry -> IO ()
-runSolverCheck maybeP reg = do
-    let prover = case maybeP of
-            Just pStr -> case parseProver pStr of
-                Just p  -> p
-                Nothing -> AutoProver
-            Nothing   -> AutoProver
-    res <- checkConsistencyWith prover reg
-    case res of
-        Sat _ -> putStrLn "✅ SMT Satisfiable (SAT) — Ontology is logically consistent."
-        Unsat -> putStrLn "❌ SMT Unsatisfiable (UNSAT) — Logical contradiction detected!" >> exitFailure
-        Unknown out -> putStrLn ("⚠️  SMT Solver Result: " ++ out)
-        SolverError err -> putStrLn ("❌ SMT Solver Error: " ++ err) >> exitFailure
+runSolverCheck maybeP reg =
+    case resolveProver maybeP of
+        Left msg -> putStrLn msg >> exitFailure
+        Right prover -> do
+            res <- checkConsistencyWith prover reg
+            case res of
+                Sat _ -> putStrLn "✅ SMT Satisfiable (SAT) — Ontology is logically consistent."
+                Unsat -> putStrLn "❌ SMT Unsatisfiable (UNSAT) — Logical contradiction detected!" >> exitFailure
+                Unknown out -> putStrLn ("⚠️  SMT Solver Result: " ++ out)
+                SolverError err -> putStrLn ("❌ SMT Solver Error: " ++ err) >> exitFailure
 
 processTarget :: String -> String -> Maybe String -> Bool -> Registry -> IO ()
 processTarget "lint" _ _ _ _ = putStrLn "✅ Logic Validated successfully."

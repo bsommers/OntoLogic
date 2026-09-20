@@ -3,6 +3,11 @@ module SolverSpec (spec) where
 import Test.Hspec
 import OntoLogic
 import Solver
+import Control.Exception (bracket_)
+import System.Environment (lookupEnv, setEnv, unsetEnv)
+import System.Exit (ExitCode(..))
+import Data.Either (isLeft)
+import Data.List (isInfixOf)
 
 spec :: Spec
 spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
@@ -123,7 +128,7 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
                     , imports = []
                     }
             unsatList <- findUnsatConceptsWith CVC5 reg
-            unsatList `shouldBe` ["ContradictoryNode"]
+            unsatList `shouldBe` Right ["ContradictoryNode"]
 
     describe "AutoProver Fallback & Subsumption General" $ do
         it "disproves subsumption and returns a counterexample when concepts are unrelated" $ do
@@ -156,4 +161,30 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
                     , imports = []
                     }
             unsatList <- findUnsatConcepts reg
-            unsatList `shouldBe` ["BrokenConcept"]
+            unsatList `shouldBe` Right ["BrokenConcept"]
+
+    describe "Solver failure reporting (#16)" $ do
+        it "keeps the solver's stdout diagnostics in the error" $
+            classifyOutput "Z3" (ExitFailure 1) "(error \"line 3 column 20: unknown constant e-3\")\n" ""
+                `shouldSatisfy` either (\e -> case e of SolverFailed m -> "unknown constant e-3" `isInfixOf` m; _ -> False) (const False)
+
+        it "accepts unsat followed by a get-model error" $
+            classifyOutput "Z3" (ExitFailure 1) "unsat\n(error \"model is not available\")\n" ""
+                `shouldBe` Right "unsat\n(error \"model is not available\")\n"
+
+        it "reports an error from findUnsatConcepts when no solver is installed" $ do
+            let reg = emptyReg { concepts = [("A", Nothing)] }
+            res <- withPath "/nonexistent" (findUnsatConceptsWith AutoProver reg)
+            res `shouldSatisfy` isLeft
+
+        it "rejects unknown prover names" $ do
+            resolveProver (Just "z4") `shouldSatisfy` isLeft
+            resolveProver Nothing `shouldBe` Right AutoProver
+
+withPath :: String -> IO a -> IO a
+withPath p act = do
+    old <- lookupEnv "PATH"
+    bracket_ (setEnv "PATH" p) (maybe (unsetEnv "PATH") (setEnv "PATH") old) act
+
+emptyReg :: Registry
+emptyReg = Registry [] [] [] [] [] []

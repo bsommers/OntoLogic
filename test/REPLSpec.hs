@@ -4,6 +4,8 @@ import Test.Hspec
 import REPL
 import OntoLogic
 import Solver (Prover(..))
+import Control.Exception (bracket_)
+import System.Environment (lookupEnv, setEnv, unsetEnv)
 
 spec :: Spec
 spec = describe "Interactive REPL Engine" $ do
@@ -105,5 +107,16 @@ spec = describe "Interactive REPL Engine" $ do
 
         (_, pOutErr) <- evalREPLCommand s3 ":prover not-a-prover"
         pOutErr `shouldContain` "Unknown prover backend 'not-a-prover'"
+
+    it ":unsat reports an error, not success, when no solver is installed (#16)" $ do
+        (s1, _) <- evalREPLCommand initialREPLState "(def-concept Robot)"
+        (_, out) <- withPath "/nonexistent" (evalREPLCommand s1 ":unsat")
+        out `shouldContain` "SMT Solver Error"
+        out `shouldNotContain` "All concepts are satisfiable"
+
+withPath :: String -> IO a -> IO a
+withPath p act = do
+    old <- lookupEnv "PATH"
+    bracket_ (setEnv "PATH" p) (maybe (unsetEnv "PATH") (setEnv "PATH") old) act
 
 
