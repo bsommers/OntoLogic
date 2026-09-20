@@ -6,6 +6,8 @@ import Text.Megaparsec.Char
 import qualified Text.Megaparsec.Char.Lexer as L
 import Data.Text (Text)
 import Data.Void
+import Control.Monad (when)
+import Data.List (isPrefixOf)
 import OntoLogic
 
 type Parser = Parsec Void Text
@@ -18,6 +20,13 @@ lexeme = L.lexeme sc
 
 symbol :: Text -> Parser Text
 symbol = L.symbol sc
+
+identChar :: Parser Char
+identChar = alphaNumChar <|> char '_' <|> char ':' <|> char '-'
+
+-- | A reserved word that is not the prefix of a longer identifier.
+keyword :: Text -> Parser Text
+keyword w = lexeme (try (string w <* notFollowedBy identChar))
 
 parens :: Parser a -> Parser a
 parens = between (symbol "(") (symbol ")")
@@ -39,45 +48,45 @@ data Item = IConcept Name (Maybe Name)
 
 parseItem :: Parser Item
 parseItem = parens (
-        (try parseDefConcept) <|>
-        (try parseDefProperty) <|>
-        (try parseDefRelation) <|>
-        (try parseImport) <|>
-        (try parseNamespace) <|>
-        (try parseDefAxiom) <|>
+        parseDefConcept <|>
+        parseDefProperty <|>
+        parseDefRelation <|>
+        parseImport <|>
+        parseNamespace <|>
+        parseDefAxiom <|>
         (IAxiom <$> parseFOL)
     )
 
 parseDefAxiom :: Parser Item
 parseDefAxiom = do
-    _ <- symbol "def-axiom"
+    _ <- keyword "def-axiom"
     _ <- optional (try stringLiteral)
     fol <- parens parseFOL <|> parseFOL
     return $ IAxiom fol
 
 parseImport :: Parser Item
 parseImport = do
-    _ <- symbol "import"
+    _ <- keyword "import"
     path <- stringLiteral
     return $ IImport (ImportDecl path)
 
 parseNamespace :: Parser Item
 parseNamespace = do
-    _ <- symbol "namespace"
+    _ <- keyword "namespace"
     prefix <- identifier
     uri <- optional (try stringLiteral <|> identifier)
     return $ INamespace (NamespaceDecl prefix uri)
 
 parseDefConcept :: Parser Item
 parseDefConcept = do
-    _ <- symbol "def-concept"
+    _ <- keyword "def-concept"
     name <- identifier
     parent <- optional identifier
     return $ IConcept name parent
 
 parseDefProperty :: Parser Item
 parseDefProperty = do
-    _ <- symbol "def-property"
+    _ <- keyword "def-property"
     name <- identifier
     dom <- identifier
     rngStr <- identifier
@@ -86,7 +95,7 @@ parseDefProperty = do
 
 parseDefRelation :: Parser Item
 parseDefRelation = do
-    _ <- symbol "def-relation"
+    _ <- keyword "def-relation"
     name <- identifier
     dom <- identifier
     rng <- identifier
@@ -105,55 +114,62 @@ parseFOL =
 
 parseForAll :: Parser FOL
 parseForAll = do
-    _ <- try (symbol "forall")
+    _ <- keyword "forall"
     vars <- parens (some identifier)
     body <- parens parseFOL
     return $ foldr ForAll body vars
 
 parseExists :: Parser FOL
 parseExists = do
-    _ <- try (symbol "exists")
+    _ <- keyword "exists"
     vars <- parens (some identifier)
     body <- parens parseFOL
     return $ foldr Exists body vars
 
 parseImplies :: Parser FOL
 parseImplies = do
-    _ <- try (symbol "implies")
+    _ <- keyword "implies"
     p <- parens parseFOL
     q <- parens parseFOL
     return $ Implies p q
 
 parseIff :: Parser FOL
 parseIff = do
-    _ <- try (symbol "iff")
+    _ <- keyword "iff"
     p <- parens parseFOL
     q <- parens parseFOL
     return $ Iff p q
 
 parseAnd :: Parser FOL
 parseAnd = do
-    _ <- try (symbol "and")
+    _ <- keyword "and"
     p <- parens parseFOL
     q <- parens parseFOL
     return $ And p q
 
 parseOr :: Parser FOL
 parseOr = do
-    _ <- try (symbol "or")
+    _ <- keyword "or"
     p <- parens parseFOL
     q <- parens parseFOL
     return $ Or p q
 
 parseNot :: Parser FOL
 parseNot = do
-    _ <- try (symbol "not")
+    _ <- keyword "not"
     p <- parens parseFOL
     return $ Not p
 
+reservedWords :: [String]
+reservedWords = ["forall", "exists", "implies", "iff", "and", "or", "not", "import", "namespace"]
+
 parsePredicate :: Parser FOL
 parsePredicate = do
+    o <- getOffset
     op <- identifier
+    when ("def-" `isPrefixOf` op || op `elem` reservedWords) $ do
+        setOffset o
+        fail ("unknown form '" ++ op ++ "'")
     args <- many parseTerm
     return $ Predicate op args
 
@@ -164,13 +180,10 @@ parseTerm = (Constant <$> try stringLiteral)
         <|> (Var <$> identifier)
 
 identifier :: Parser String
-identifier = lexeme ((:) <$> (letterChar <|> char '_') <*> many (alphaNumChar <|> char '_' <|> char ':' <|> char '-'))
+identifier = lexeme ((:) <$> (letterChar <|> char '_') <*> many identChar)
 
 stringLiteral :: Parser String
 stringLiteral = lexeme (char '"' >> manyTill L.charLiteral (char '"'))
-
-emptyRegistry :: Registry
-emptyRegistry = Registry [] [] [] [] [] []
 
 addItem :: Item -> Registry -> Registry
 addItem (IConcept n p) r = r { concepts = (n, p) : concepts r }

@@ -3,13 +3,15 @@ module ImportSpec (spec) where
 
 import Test.Hspec
 import Text.Megaparsec (parse, errorBundlePretty)
-import System.Directory (createDirectoryIfMissing, removeDirectoryRecursive)
+import System.Directory (createDirectoryIfMissing, removeDirectoryRecursive, getTemporaryDirectory, withCurrentDirectory, getCurrentDirectory)
 import System.FilePath ((</>))
+import System.Environment (setEnv, unsetEnv)
+import Control.Exception (bracket_)
 import qualified Data.Text.IO as TIO
 
 import OntoLogic
 import Parser (parseRegistry, parseFOL)
-import Loader (loadRegistryWithImports)
+import Loader (loadRegistryWithImports, loadRegistryWithLibPaths)
 import Linter (lintRegistry)
 import Emitters.Owl (emitOwl)
 
@@ -157,3 +159,22 @@ spec = do
                   }
           owl = emitOwl reg
       owl `shouldContain` "xmlns:cco=\"http://www.ontologyrepository.com/CommonCoreOntologies/\""
+
+  describe "standard library lookup (#29)" $ do
+    it "resolves a stdlib import from another directory via ONTOLOGIC_PATH" $ do
+      repo <- getCurrentDirectory
+      tmp <- (</> "ontologic-import-29") <$> getTemporaryDirectory
+      createDirectoryIfMissing True tmp
+      writeFile (tmp </> "pump.logic") "(import \"bfo_2020.logic\")\n(def-concept Pump bfo:Process)\n"
+      res <- bracket_ (setEnv "ONTOLOGIC_PATH" (repo </> "ontologic-lib")) (unsetEnv "ONTOLOGIC_PATH") $
+               withCurrentDirectory tmp (loadRegistryWithImports "pump.logic")
+      either expectationFailure (\reg -> lookup "Pump" (concepts reg) `shouldBe` Just (Just "bfo:Process")) res
+
+    it "does not let the current directory shadow a stdlib import" $ do
+      repo <- getCurrentDirectory
+      tmp <- (</> "ontologic-shadow-29") <$> getTemporaryDirectory
+      createDirectoryIfMissing True (tmp </> "sub")
+      writeFile (tmp </> "bfo_2020.logic") "(def-concept Shadow)\n"
+      writeFile (tmp </> "sub" </> "m.logic") "(import \"bfo_2020.logic\")\n"
+      res <- withCurrentDirectory tmp (loadRegistryWithLibPaths [repo </> "ontologic-lib"] "sub/m.logic")
+      either expectationFailure (\reg -> lookup "Shadow" (concepts reg) `shouldBe` Nothing) res

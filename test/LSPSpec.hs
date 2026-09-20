@@ -2,6 +2,9 @@ module LSPSpec (spec) where
 
 import Test.Hspec
 import LSP
+import System.Timeout (timeout)
+import Control.Exception (evaluate)
+import Data.Maybe (isJust)
 
 spec :: Spec
 spec = describe "Language Server Protocol (LSP) Engine" $ do
@@ -79,3 +82,10 @@ spec = describe "Language Server Protocol (LSP) Engine" $ do
             Just resp -> do
                 resp `shouldContain` "file:///def.logic"
                 resp `shouldContain` "\"line\":0"
+
+    it "answers hover on a document with an inheritance cycle (#21)" $ do
+        let openReq = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"uri\":\"file:///c.logic\",\"text\":\"(def-concept A B)\\n(def-concept B A)\\n(def-concept C)\\n(def-property w C Integer)\\n\"}}"
+            (s1, _, _) = handleLSPRequest initialLSPState openReq
+            hoverReq = "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///c.logic\"},\"position\":{\"line\":0,\"character\":13}}}"
+        r <- timeout 3000000 (evaluate (length (show (handleLSPRequest s1 hoverReq))))
+        r `shouldSatisfy` isJust

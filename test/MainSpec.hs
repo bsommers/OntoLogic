@@ -3,7 +3,7 @@ module MainSpec (spec) where
 import Test.Hspec
 import System.Process (readProcessWithExitCode)
 import System.Exit (ExitCode(..))
-import System.Directory (removeDirectoryRecursive, doesFileExist, createDirectoryIfMissing)
+import System.Directory (removeDirectoryRecursive, doesFileExist, createDirectoryIfMissing, getTemporaryDirectory, getCurrentDirectory)
 import System.FilePath ((</>))
 import Data.List (isPrefixOf, tails)
 
@@ -185,6 +185,12 @@ spec = do
       exitCode `shouldBe` ExitSuccess
       stdout `shouldContain` "Logic Validated successfully"
 
-
-
-
+    it "accepts --lib-path for stdlib imports (#29)" $ do
+      tmp <- (</> "ontologic-libpath-29") <$> getTemporaryDirectory
+      createDirectoryIfMissing True tmp
+      writeFile (tmp </> "pump.logic") "(import \"bfo_2020.logic\")\n(def-concept Pump bfo:Process)\n"
+      repo <- getCurrentDirectory
+      (exitCode, stdout, _) <- readProcessWithExitCode "stack"
+        ["exec", "ontologic-exe", "--", "-i", tmp </> "pump.logic", "-t", "lint", "--lib-path", repo </> "ontologic-lib"] ""
+      exitCode `shouldBe` ExitSuccess
+      stdout `shouldContain` "Logic Validated successfully"

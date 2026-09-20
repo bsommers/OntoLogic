@@ -4,23 +4,14 @@ module REPL (runREPL, evalREPLCommand, REPLState(..), initialREPLState) where
 import System.IO (hFlush, stdout, isEOF)
 import qualified Data.Text as T
 import Text.Megaparsec (parse, errorBundlePretty)
-import Data.List (isPrefixOf)
+import Data.List (isPrefixOf, intercalate)
 
 import OntoLogic
 import Parser (parseRegistry)
 import Linter (lintRegistry)
 import Loader (loadRegistryWithImports)
 import IR (compileRegistry)
-import Emitters.Java (emitJava)
-import Emitters.Python (emitPython)
-import Emitters.Rust (emitRust)
-import Emitters.Go (emitGo)
-import Emitters.JsonSchema (emitJsonSchema)
-import Emitters.Shacl (emitShacl)
-import Emitters.TypeScript (emitTypeScript)
-import Emitters.OpenApi (emitOpenApi)
-import Emitters.GraphQL (emitGraphQL)
-import Emitters.SMT (emitSMT)
+import Targets (lookupTarget, targets, targetName, targetEmit, defaultEmitOptions)
 import Solver
     ( checkConsistencyWith
     , proveSubsumptionWith
@@ -39,7 +30,7 @@ data REPLState = REPLState
     } deriving (Show, Eq)
 
 initialREPLState :: REPLState
-initialREPLState = REPLState (Registry [] [] [] [] [] []) Nothing AutoProver
+initialREPLState = REPLState emptyRegistry Nothing AutoProver
 
 -- | Main interactive REPL loop
 runREPL :: IO ()
@@ -82,7 +73,7 @@ evalREPLCommand state input
             , "  :prove <A> <B>        Prove whether concept A is subsumed by concept B (A ⊑ B)"
             , "  :unsat                Detect empty/contradictory concepts using SMT solver"
             , "  :ir                   Display compiled ModelIR representation"
-            , "  :emit <target>        Emit code (python, java, rust, go, ts, openapi, graphql, smt, json, shacl)"
+            , "  :emit <target>        Emit code (" ++ intercalate ", " (map targetName targets) ++ ")"
             , "  :clear                Reset active session registry"
             , "  :quit / :q            Exit the REPL"
             , "  (def-concept ...)     Add DSL concept, property, relation, or axiom directly"
@@ -163,25 +154,9 @@ evalREPLCommand state input
 
     | ":emit " `isPrefixOf` input =
         let target = trim (drop 6 input)
-            reg = replRegistry state
-        in case target of
-            "python"    -> return (state, emitPython reg)
-            "java"      -> return (state, unlines (map snd (emitJava reg)))
-            "rust"      -> return (state, emitRust reg)
-            "go"        -> return (state, emitGo reg)
-            "golang"    -> return (state, emitGo reg)
-            "ts"        -> return (state, emitTypeScript reg)
-            "typescript" -> return (state, emitTypeScript reg)
-            "zod"       -> return (state, emitTypeScript reg)
-            "openapi"   -> return (state, emitOpenApi reg)
-            "graphql"   -> return (state, emitGraphQL reg)
-            "gql"       -> return (state, emitGraphQL reg)
-            "smt"       -> return (state, emitSMT reg)
-            "smtlib"    -> return (state, emitSMT reg)
-            "json"      -> return (state, emitJsonSchema reg)
-            "jsonschema" -> return (state, emitJsonSchema reg)
-            "shacl"     -> return (state, emitShacl reg)
-            other       -> return (state, "❌ Unknown emit target: " ++ other)
+        in case lookupTarget target of
+            Nothing  -> return (state, "❌ Unknown emit target: " ++ target ++ ". Valid targets: " ++ intercalate ", " (map targetName targets))
+            Just tgt -> return (state, concatMap snd (targetEmit tgt defaultEmitOptions (replRegistry state)))
 
     | otherwise = do
         -- Try parsing as DSL S-expression
@@ -197,12 +172,3 @@ trim :: String -> String
 trim = f . f
   where f = reverse . dropWhile (`elem` (" \t\r\n" :: String))
 
-mergeRegistries :: Registry -> Registry -> Registry
-mergeRegistries r1 r2 = Registry
-    { concepts   = concepts r1 ++ concepts r2
-    , axioms     = axioms r1 ++ axioms r2
-    , properties = properties r1 ++ properties r2
-    , relations  = relations r1 ++ relations r2
-    , imports    = imports r1 ++ imports r2
-    , namespaces = namespaces r1 ++ namespaces r2
-    }

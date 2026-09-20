@@ -1,7 +1,9 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Loader 
     ( loadRegistryWithImports
+    , loadRegistryWithLibPaths
     , loadRegistryWithImportsFromSearchPaths
+    , stdlibSearchPaths
     , resolveImports
     ) where
 
@@ -9,18 +11,40 @@ import qualified Data.Text.IO as TIO
 import Text.Megaparsec (parse, errorBundlePretty)
 import System.FilePath ((</>), takeDirectory, isAbsolute, normalise)
 import System.Directory (doesFileExist, doesDirectoryExist, canonicalizePath)
+import System.Environment (lookupEnv, getExecutablePath)
+import System.FilePath (splitSearchPath)
+import Control.Monad (filterM)
+import Paths_ontologic (getDataDir)
 import qualified Data.Set as Set
-import Data.List (intercalate, nub)
+import Data.List (intercalate)
 
 import OntoLogic
 import Parser (parseRegistry)
 
--- | Load a .logic file and all its transitive imports relative to file's location
+-- | Standard-library directories that exist, highest priority first.
+stdlibSearchPaths :: IO [FilePath]
+stdlibSearchPaths = do
+    envPaths <- maybe [] splitSearchPath <$> lookupEnv "ONTOLOGIC_PATH"
+    exeDir <- takeDirectory <$> getExecutablePath
+    dataDir <- getDataDir
+    filterM doesDirectoryExist $
+        envPaths ++
+        [ exeDir </> ".." </> "ontologic-lib"   -- release layout: bin/ontologic + ontologic-lib/
+        , exeDir </> "ontologic-lib"
+        , dataDir </> "ontologic-lib"            -- cabal/stack install
+        , "ontologic-lib"                        -- running from a source checkout
+        , "."                                    -- last: CWD-relative paths still work, but cannot shadow the stdlib
+        ]
+
+-- | Load a .logic file and its transitive imports using the default library paths.
 loadRegistryWithImports :: FilePath -> IO (Either String Registry)
-loadRegistryWithImports rootFile = do
-    hasStdLib <- doesDirectoryExist "ontologic-lib"
-    let defaultPaths = if hasStdLib then [".", "ontologic-lib"] else ["."]
-    loadRegistryWithImportsFromSearchPaths defaultPaths rootFile
+loadRegistryWithImports = loadRegistryWithLibPaths []
+
+-- | Like 'loadRegistryWithImports', searching the given directories before the defaults.
+loadRegistryWithLibPaths :: [FilePath] -> FilePath -> IO (Either String Registry)
+loadRegistryWithLibPaths extra rootFile = do
+    defaults <- stdlibSearchPaths
+    loadRegistryWithImportsFromSearchPaths (extra ++ defaults) rootFile
 
 -- | Load with additional search paths (e.g. standard library directories)
 loadRegistryWithImportsFromSearchPaths :: [FilePath] -> FilePath -> IO (Either String Registry)
@@ -93,27 +117,3 @@ resolveImports searchPaths rootCanonPath = do
         then return $ Right (normalise candidate)
         else findImportFile dirs rawPath
 
-mergeRegistries :: Registry -> Registry -> Registry
-mergeRegistries r1 r2 = Registry
-    { concepts   = concepts r1 ++ concepts r2
-    , axioms     = axioms r1 ++ axioms r2
-    , properties = properties r1 ++ properties r2
-    , relations  = relations r1 ++ relations r2
-    , imports    = imports r1 ++ imports r2
-    , namespaces = namespaces r1 ++ namespaces r2
-    }
-
-emptyRegistry :: Registry
-emptyRegistry = Registry [] [] [] [] [] []
-
-deduplicateRegistry :: Registry -> Registry
-deduplicateRegistry reg = Registry
-    { concepts   = nub (concepts reg)
-    , axioms     = nub (axioms reg)
-    , properties = nub (properties reg)
-    , relations  = nub (relations reg)
-    , imports    = nub (imports reg)
-    , namespaces = nubByPrefix (namespaces reg)
-    }
-  where
-    nubByPrefix ns = foldr (\n acc -> if any (\x -> nsPrefix x == nsPrefix n) acc then acc else n : acc) [] ns

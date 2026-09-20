@@ -5,6 +5,8 @@ import REPL
 import OntoLogic
 import Solver (Prover(..))
 import Control.Exception (bracket_)
+import System.Timeout (timeout)
+import Data.Maybe (isJust)
 import System.Environment (lookupEnv, setEnv, unsetEnv)
 
 spec :: Spec
@@ -113,6 +115,11 @@ spec = describe "Interactive REPL Engine" $ do
         (_, out) <- withPath "/nonexistent" (evalREPLCommand s1 ":unsat")
         out `shouldContain` "SMT Solver Error"
         out `shouldNotContain` "All concepts are satisfiable"
+
+    it ":emit responds for a registry with an inheritance cycle (#21)" $ do
+        (s1, _) <- evalREPLCommand initialREPLState "(def-concept A B) (def-concept B A) (def-concept C) (def-property w C Integer)"
+        r <- timeout 3000000 (evalREPLCommand s1 ":emit python" >>= \(_, o) -> return $! length o)
+        r `shouldSatisfy` isJust
 
 withPath :: String -> IO a -> IO a
 withPath p act = do

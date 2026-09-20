@@ -1,0 +1,73 @@
+module Targets
+    ( Target(..)
+    , EmitOptions(..)
+    , defaultEmitOptions
+    , targets
+    , lookupTarget
+    , targetHelp
+    ) where
+
+import Data.List (intercalate)
+import OntoLogic
+import Emitters.Java (emitJavaWithPackage)
+import Emitters.Python (emitPython)
+import Emitters.Rust (emitRust)
+import Emitters.Go (emitGo)
+import Emitters.TypeScript (emitTypeScript)
+import Emitters.OpenApi (emitOpenApi)
+import Emitters.GraphQL (emitGraphQL)
+import Emitters.SMT (emitSMT)
+import Emitters.Neo4j (emitCypher)
+import Emitters.Owl (emitOwl)
+import Emitters.JsonSchema (emitJsonSchema)
+import Emitters.Shacl (emitShacl)
+import Emitters.Mermaid (emitMermaid)
+import Emitters.D2 (emitD2)
+
+-- | Options that emitters may consult.
+data EmitOptions = EmitOptions
+    { optJavaPackage :: String
+    } deriving (Show, Eq)
+
+defaultEmitOptions :: EmitOptions
+defaultEmitOptions = EmitOptions { optJavaPackage = "com.hivemq.generated" }
+
+-- | One code-generation target, shared by the CLI and the REPL.
+data Target = Target
+    { targetName    :: String
+    , targetAliases :: [String]
+    , targetLabel   :: String         -- ^ "Generated <label> in <dir>"
+    , targetWarnAs  :: Maybe String   -- ^ report unmapped axioms under this name
+    , targetEmit    :: EmitOptions -> Registry -> [(FilePath, String)]  -- ^ (file name, contents)
+    }
+
+single :: FilePath -> (Registry -> String) -> EmitOptions -> Registry -> [(FilePath, String)]
+single file f _ reg = [(file, f reg)]
+
+targets :: [Target]
+targets =
+    [ Target "java" [] "Java models" (Just "Java")
+        (\o reg -> [ (n ++ ".java", c) | (n, c) <- emitJavaWithPackage (optJavaPackage o) reg ])
+    , Target "python" [] "Python models" (Just "Python") (single "models.py" emitPython)
+    , Target "rust" [] "Rust models" (Just "Rust") (single "models.rs" emitRust)
+    , Target "go" ["golang"] "Go models" (Just "Go") (single "models.go" emitGo)
+    , Target "ts" ["typescript", "zod"] "TypeScript/Zod models" Nothing (single "models.ts" emitTypeScript)
+    , Target "openapi" [] "OpenAPI 3.1 schema" Nothing (single "openapi.yaml" emitOpenApi)
+    , Target "graphql" ["gql"] "GraphQL schema" Nothing (single "schema.graphql" emitGraphQL)
+    , Target "smt" ["smtlib"] "SMT-LIB2 specification" Nothing (single "spec.smt2" emitSMT)
+    , Target "neo4j" [] "Neo4j Cypher" Nothing (single "graph.cypher" emitCypher)
+    , Target "owl" [] "OWL ontology" Nothing (single "ontology.owl" emitOwl)
+    , Target "jsonschema" ["json"] "JSON Schema" (Just "JSON Schema") (single "schema.json" emitJsonSchema)
+    , Target "shacl" [] "SHACL shapes" Nothing (single "shapes.ttl" emitShacl)
+    , Target "mermaid" [] "Mermaid diagram" Nothing (single "class_diagram.mmd" emitMermaid)
+    , Target "d2" [] "D2 diagram" Nothing (single "diagram.d2" emitD2)
+    ]
+
+lookupTarget :: String -> Maybe Target
+lookupTarget t =
+    case filter (\x -> t == targetName x || t `elem` targetAliases x) targets of
+        (x:_) -> Just x
+        []    -> Nothing
+
+targetHelp :: String
+targetHelp = "Target: " ++ intercalate ", " (map targetName targets ++ ["lint", "solve", "repl", "lsp"])

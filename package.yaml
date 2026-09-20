@@ -6,6 +6,9 @@ author:              "OntoLogic Team"
 maintainer:          "bsommers"
 copyright:           "2024 OntoLogic"
 
+data-files:
+- ontologic-lib/*.logic
+
 dependencies:
 - base >= 4.7 && < 5
 - text

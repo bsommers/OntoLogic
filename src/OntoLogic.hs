@@ -4,6 +4,8 @@ module OntoLogic where
 import GHC.Generics
 import Data.Hashable
 import Text.Read (readMaybe)
+import Data.List (nub)
+import qualified Data.Set as Set
 
 type Name = String
 
@@ -156,6 +158,38 @@ data Registry = Registry
     , namespaces :: [NamespaceDecl]
     } deriving (Show, Eq, Generic)
 
+emptyRegistry :: Registry
+emptyRegistry = Registry [] [] [] [] [] []
+
+mergeRegistries :: Registry -> Registry -> Registry
+mergeRegistries r1 r2 = Registry
+    { concepts   = concepts r1 ++ concepts r2
+    , axioms     = axioms r1 ++ axioms r2
+    , properties = properties r1 ++ properties r2
+    , relations  = relations r1 ++ relations r2
+    , imports    = imports r1 ++ imports r2
+    , namespaces = namespaces r1 ++ namespaces r2
+    }
+
+instance Semigroup Registry where
+    (<>) = mergeRegistries
+
+instance Monoid Registry where
+    mempty = emptyRegistry
+
+-- | Drop repeated entries; for namespaces keep the last declaration of each prefix.
+deduplicateRegistry :: Registry -> Registry
+deduplicateRegistry reg = Registry
+    { concepts   = nub (concepts reg)
+    , axioms     = nub (axioms reg)
+    , properties = nub (properties reg)
+    , relations  = nub (relations reg)
+    , imports    = nub (imports reg)
+    , namespaces = nubByPrefix (namespaces reg)
+    }
+  where
+    nubByPrefix = foldr (\n acc -> if any (\x -> nsPrefix x == nsPrefix n) acc then acc else n : acc) []
+
 data Property = Property 
     { propName  :: Name
     , domain    :: Name
@@ -184,12 +218,13 @@ isInherited :: Name -> Property -> [(Name, Maybe Name)] -> Bool
 isInherited name p conceptsList =
     domain p `elem` getAncestors name conceptsList
 
+-- | Parents, grandparents, ... of a concept, nearest first. Stops at a cycle.
 getAncestors :: Name -> [(Name, Maybe Name)] -> [Name]
-getAncestors name conceptsList =
-    case lookup name conceptsList of
-        Nothing -> []
-        Just Nothing -> []
-        Just (Just parent) -> parent : getAncestors parent conceptsList
+getAncestors name conceptsList = go (Set.singleton name) name
+  where
+    go seen n = case lookup n conceptsList of
+        Just (Just parent) | not (Set.member parent seen) -> parent : go (Set.insert parent seen) parent
+        _ -> []
 
 -- | Sanitize qualified/namespaced identifiers for target languages (Java, Python, Mermaid)
 sanitizeIdent :: String -> String

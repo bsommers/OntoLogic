@@ -104,7 +104,7 @@ handleLSPRequest state rawJson =
 
         "textDocument/completion" ->
             let uri = extractJsonString "uri" rawJson
-                reg = Map.findWithDefault (Registry [] [] [] [] [] []) uri (lspRegistries state)
+                reg = Map.findWithDefault emptyRegistry uri (lspRegistries state)
                 items = getCompletions reg
                 resp = "{\"jsonrpc\":\"2.0\",\"id\":" ++ formatId reqId ++ ",\"result\":[" ++ items ++ "]}"
             in (state, Just resp, [])
@@ -114,7 +114,7 @@ handleLSPRequest state rawJson =
                 line = extractJsonInt "line" rawJson
                 char = extractJsonInt "character" rawJson
                 content = Map.findWithDefault "" uri (lspDocs state)
-                reg = Map.findWithDefault (Registry [] [] [] [] [] []) uri (lspRegistries state)
+                reg = Map.findWithDefault emptyRegistry uri (lspRegistries state)
                 hoverText = getHoverInfo content line char reg
                 resp = case hoverText of
                     Just md -> "{\"jsonrpc\":\"2.0\",\"id\":" ++ formatId reqId ++ ",\"result\":{\"contents\":{\"kind\":\"markdown\",\"value\":\"" ++ escapeJson md ++ "\"}}}"

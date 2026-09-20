@@ -5,6 +5,8 @@ import Test.Hspec
 import Text.Megaparsec (parse, errorBundlePretty)
 import OntoLogic
 import Parser (parseFOL, parseTerm, parseRegistry)
+import Control.Monad (forM_)
+import qualified Data.Text as T
 import Linter (lintRegistry)
 
 spec :: Spec
@@ -127,3 +129,25 @@ spec = do
                          , Property "temp" "Actuator" PTInteger
                          ] [] [] []
       lintRegistry reg `shouldBe` []
+
+  describe "keyword boundaries (#20)" $
+    forM_ ["orderedBy", "origin", "notifies", "android", "iffy", "impliesX", "forallX", "existsIn"] $ \name ->
+      it ("parses a predicate named " ++ name) $ do
+        let src = T.pack ("(forall (x) (implies (Order x) (" ++ name ++ " x x)))")
+        case parse parseRegistry "t" src of
+          Left err -> expectationFailure (errorBundlePretty err)
+          Right reg -> axioms reg `shouldBe`
+            [ForAll "x" (Implies (Predicate "Order" [Var "x"]) (Predicate name [Var "x", Var "x"]))]
+
+  describe "malformed definitions (#23)" $ do
+    let bad = [ ("(def-concpt Typo)", "def-concpt")
+              , ("(def-property capacity Tank)", "def-property")
+              , ("(def-relation ownedBy Tank)", "def-relation")
+              ]
+    forM_ bad $ \(src, needle) ->
+      it ("rejects " ++ src) $
+        case parse parseRegistry "t" (T.pack ("(def-concept Tank)\n" ++ src)) of
+          Left err -> errorBundlePretty err `shouldContain` "2:"
+          Right reg -> expectationFailure ("parsed as " ++ show (axioms reg) ++ " (" ++ needle ++ ")")
+    it "still parses a valid axiom" $
+      parse parseRegistry "t" (T.pack "(forall (x) (implies (Tank x) (gt capacity 1)))") `shouldSatisfy` either (const False) (const True)

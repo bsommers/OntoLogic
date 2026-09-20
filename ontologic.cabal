@@ -14,6 +14,22 @@ copyright:      2024 OntoLogic
 license:        Apache-2.0
 license-file:   LICENSE
 build-type:     Simple
+data-files:
+    ontologic-lib/bfo_2020.logic
+    ontologic-lib/cco_core.logic
+    ontologic-lib/ecosystem.logic
+    ontologic-lib/factory_domain.logic
+    ontologic-lib/iso_42001_eu_ai_act.logic
+    ontologic-lib/mitre_atlas.logic
+    ontologic-lib/mitre_attack.logic
+    ontologic-lib/mitre_d3fend.logic
+    ontologic-lib/nist_ai_rmf.logic
+    ontologic-lib/nist_csf.logic
+    ontologic-lib/nist_sp800_53.logic
+    ontologic-lib/ocsf_schema.logic
+    ontologic-lib/sigma_rules.logic
+    ontologic-lib/stix_cve.logic
+    ontologic-lib/uco_observables.logic
 
 source-repository head
   type: git
@@ -44,6 +60,7 @@ library
       Parser
       REPL
       Solver
+      Targets
   other-modules:
       Paths_ontologic
   hs-source-dirs:
@@ -86,6 +103,7 @@ executable ontologic-exe
       Parser
       REPL
       Solver
+      Targets
       Paths_ontologic
   hs-source-dirs:
       src
@@ -148,6 +166,7 @@ test-suite ontologic-test
       ParserSpec
       PropertySpec
       PythonSpec
+      RegistrySpec
       RelationSpec
       REPLSpec
       RustSpec
@@ -155,6 +174,7 @@ test-suite ontologic-test
       SMTSpec
       SolverSpec
       StandardLibrarySpec
+      TargetsSpec
       TelemetryMonitoringSpec
       ThreatModelingSpec
       TypeScriptSpec

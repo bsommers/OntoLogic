@@ -198,6 +198,12 @@ Supported types: `Integer`, `Float`, `Double`, `String`, `Boolean`, or custom co
 (import "ontologic-lib/cco_core.logic")
 ```
 
+Standard-library imports are resolved without a path (`(import "bfo_2020.logic")`) by searching, in order:
+`$ONTOLOGIC_PATH` (a `:`-separated list), the directory next to the installed binary, the package data
+directory, `./ontologic-lib`, and finally the current directory. Add your own directories with a repeatable
+`--lib-path DIR`. Because the current directory is searched **last**, a stray file there cannot shadow a
+standard-library module.
+
 ### 6. Repository Ontology Directories
 
 This repository carries two ontology directories with different owners, both intentional:

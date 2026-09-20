@@ -3,6 +3,9 @@ module IRSpec (spec) where
 import Test.Hspec
 import OntoLogic
 import IR
+import System.Timeout (timeout)
+import Control.Exception (evaluate)
+import Data.Maybe (isJust)
 
 spec :: Spec
 spec = do
@@ -65,3 +68,12 @@ spec = do
                   }
           modelIR = compileRegistry reg
       irUnmappedAxioms modelIR `shouldBe` [conditionalAxiom]
+
+  describe "cyclic inheritance (#21)" $ do
+    -- Registry fields: concepts, axioms, properties, relations, imports, namespaces
+    let cyclic = Registry [("A", Just "B"), ("B", Just "A"), ("C", Nothing)] [] [Property "w" "C" PTInteger] [] [] []
+    it "getAncestors terminates on a cycle" $
+      getAncestors "A" (concepts cyclic) `shouldBe` ["B"]
+    it "compileRegistry terminates on a cycle" $ do
+      r <- timeout 2000000 (evaluate (length (show (compileRegistry cyclic))))
+      r `shouldSatisfy` isJust
