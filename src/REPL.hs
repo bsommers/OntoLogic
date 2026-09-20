@@ -1,7 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 module REPL (runREPL, evalREPLCommand, REPLState(..), initialREPLState) where
 
-import System.IO (hFlush, stdout)
+import System.IO (hFlush, stdout, isEOF)
 import qualified Data.Text as T
 import Text.Megaparsec (parse, errorBundlePretty)
 import Data.List (isPrefixOf)
@@ -53,16 +53,20 @@ runREPL = do
     loop state = do
         putStr "ontologic> "
         hFlush stdout
-        line <- getLine
-        case trim line of
-            ":quit" -> putStrLn "Goodbye!"
-            ":q"    -> putStrLn "Goodbye!"
-            "exit"  -> putStrLn "Goodbye!"
-            ""      -> loop state
-            cmd     -> do
-                (newState, output) <- evalREPLCommand state cmd
-                putStrLn output
-                loop newState
+        eof <- isEOF
+        if eof
+            then putStrLn "\nGoodbye!"
+            else do
+                line <- getLine
+                case trim line of
+                    ":quit" -> putStrLn "Goodbye!"
+                    ":q"    -> putStrLn "Goodbye!"
+                    "exit"  -> putStrLn "Goodbye!"
+                    ""      -> loop state
+                    cmd     -> do
+                        (newState, output) <- evalREPLCommand state cmd
+                        putStrLn output
+                        loop newState
 
 -- | Evaluate a single REPL command or expression
 evalREPLCommand :: REPLState -> String -> IO (REPLState, String)

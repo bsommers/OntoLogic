@@ -149,6 +149,12 @@ spec = do
       exitCode `shouldBe` ExitSuccess
       stdout `shouldContain` "SMT Satisfiable (SAT)"
 
+    it "exits 0 without an exception when REPL input ends (#32)" $ do
+      (exitCode, stdout, stderr) <- readProcessWithExitCode "stack" ["exec", "ontologic-exe", "--", "--repl"] ":help\n"
+      exitCode `shouldBe` ExitSuccess
+      stdout `shouldContain` "Goodbye!"
+      stderr `shouldNotContain` "end of file"
+
     it "rejects an unknown --prover value (#16)" $ do
       (exitCode, stdout, _) <- readProcessWithExitCode "stack" ["exec", "ontologic-exe", "--", "-i", "logic/fleet.logic", "--solve", "-p", "z4"] ""
       exitCode `shouldBe` ExitFailure 1
