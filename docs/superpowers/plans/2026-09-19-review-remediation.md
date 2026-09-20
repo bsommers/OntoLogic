@@ -54,7 +54,7 @@
 Within a wave, tasks with no dependency between them can run in parallel on separate branches.
 
 **Decision points:**
-- Task 0.6 — **open:** how `ontology/component.logic` resolves its import (vendor `factory_domain.logic`, recommended, or rely on `ONTOLOGIC_PATH`); and what `"stratum": 50` should be next to `poset_tier: 20`. Both directories are kept; the spider's conventions are raised upstream instead of changed here.
+- Task 0.6 — **resolved:** vendor `factory_domain.logic` into `ontologic-lib/`, and set `"stratum"` to **20**. Both directories are kept; the spider's conventions are raised upstream instead of changed here.
 - Task 2.5 — **resolved:** `--solve` reports consistency and coherence separately.
 - Task 5.1 — **open:** how code symbols are represented, since the DSL has no individuals. Option 1 (class layer in `.logic`, instances in TTL) is assumed by the steps.
 
@@ -686,8 +686,8 @@ git commit -m "fix(repl): exit cleanly on EOF / Ctrl-D (#32)"
 
 This task therefore fixes only what is wrong for this repo, and documents the rest. The spider-level items become a separate issue against `factory_instructions` (Step 6).
 
-**Decision needed first:** how `ontology/component.logic` should resolve its import.
-1. **Recommended: vendor `factory_domain.logic` into `ontologic-lib/`.** `docs/DOMAIN_ONTOLOGY_EXPANSION_PLAN.md` names OntoLogic the authority repository, and `factory_instructions` already keeps its own copies of `bfo_2020.logic` and `cco_core.logic` taken from here, so the tier-3 file belongs in this library. Risk: a second copy that can drift from `factory_instructions`.
+**Decision, resolved 2026-09-19 — Option 1 (vendor).** The owner chose to vendor, and set the stratum question below to **20**.
+1. **Chosen: vendor `factory_domain.logic` into `ontologic-lib/`.** `docs/DOMAIN_ONTOLOGY_EXPANSION_PLAN.md` names OntoLogic the authority repository, and `factory_instructions` already keeps its own copies of `bfo_2020.logic` and `cco_core.logic` taken from here, so the tier-3 file belongs in this library. Risk: a second copy that can drift from `factory_instructions`.
 2. Leave the import external and resolve it with `ONTOLOGIC_PATH` (Task 1.6). No copy, but the component ontology then can't be linted from a clean checkout, and any path in a script would be machine-specific.
 
 The steps below assume option 1.
@@ -739,7 +739,11 @@ and replace `"test_command": "pytest test/ -q"` with `"test_command": "stack tes
 
 `manifest_sha256` and `last_reconciled` are written by the DarkOS reconciler (`darkos` in `factory_instructions`). Re-run it if it's available; otherwise leave both fields untouched and say so in the PR. Do not hand-edit the hash.
 
-Ask the owner about `"stratum": 50` versus `poset_tier: 20` in the bindings, and record the answer in the PR rather than guessing.
+`"stratum": 50` is wrong: the owner confirmed **20**. Set `"stratum": 20` in `docs/capabilities.json` so it matches `poset_tier: 20` in the bindings, and fix the `**Stratum Tier:** Tier 50` line in `docs/CAPABILITIES.md`. Add to the Step 1 test:
+
+```haskell
+      manifest `shouldContain` "\"stratum\": 20"
+```
 
 - [ ] **Step 3: Vendor the tier-3 library**
 

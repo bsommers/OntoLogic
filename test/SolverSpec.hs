@@ -181,6 +181,13 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
             resolveProver (Just "z4") `shouldSatisfy` isLeft
             resolveProver Nothing `shouldBe` Right AutoProver
 
+    describe "Exit codes (#31)" $
+        it "maps every solver result to a documented exit code" $ do
+            solverExitCode (Sat "model") `shouldBe` ExitSuccess
+            solverExitCode Unsat `shouldBe` ExitFailure 1
+            solverExitCode (SolverError "boom") `shouldBe` ExitFailure 1
+            solverExitCode (Unknown "unknown") `shouldBe` ExitFailure 2
+
 withPath :: String -> IO a -> IO a
 withPath p act = do
     old <- lookupEnv "PATH"

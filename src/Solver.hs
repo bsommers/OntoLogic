@@ -1,5 +1,6 @@
 module Solver
     ( SolverResult(..)
+    , solverExitCode
     , SubsumptionResult(..)
     , Prover(..)
     , RunFailure(..)
@@ -122,6 +123,13 @@ resolveProver :: Maybe String -> Either String Prover
 resolveProver Nothing = Right AutoProver
 resolveProver (Just s) =
     maybe (Left ("Unknown prover '" ++ s ++ "'. Valid options: z3, cvc5, vampire, auto")) Right (parseProver s)
+
+-- | CLI exit code for a consistency result: 0 = SAT, 1 = UNSAT or error, 2 = unknown.
+solverExitCode :: SolverResult -> ExitCode
+solverExitCode (Sat _)         = ExitSuccess
+solverExitCode Unsat           = ExitFailure 1
+solverExitCode (SolverError _) = ExitFailure 1
+solverExitCode (Unknown _)     = ExitFailure 2
 
 -- | Run raw SMT-LIB2 code through the Z3 solver via standard input
 runZ3 :: String -> IO (Either String String)

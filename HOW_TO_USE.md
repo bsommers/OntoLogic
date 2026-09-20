@@ -225,6 +225,8 @@ stack exec ontologic-exe -- -i ontologic-lib/ocsf_schema.logic --solve --prover 
 stack exec ontologic-exe -- -i ontologic-lib/ocsf_schema.logic --solve -p cvc5
 ```
 
+`--solve` exit codes: `0` = satisfiable (consistent), `1` = unsatisfiable or solver error, `2` = the solver answered `unknown`.
+
 ### 2. REPL Theorem Proving & Reasoning
 In the interactive REPL (`ontologic --repl`):
 - `:prover [name]`: View active prover or switch backend (`:prover cvc5`, `:prover z3`, `:prover auto`).

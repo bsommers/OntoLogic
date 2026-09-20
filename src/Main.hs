@@ -1,7 +1,7 @@
 module Main where
 
 import Options.Applicative
-import System.Exit (exitFailure)
+import System.Exit (exitFailure, exitWith)
 import System.Process (callProcess)
 import System.Directory (createDirectoryIfMissing)
 import Control.Exception (try, IOException)
@@ -25,7 +25,7 @@ import Emitters.OpenApi (emitOpenApi)
 import Emitters.GraphQL (emitGraphQL)
 import Emitters.SMT (emitSMT)
 import REPL (runREPL)
-import Solver (checkConsistencyWith, resolveProver, SolverResult(..))
+import Solver (checkConsistencyWith, resolveProver, solverExitCode, SolverResult(..))
 import LSP (runLSPServer)
 
 data Args = Args
@@ -86,11 +86,12 @@ runSolverCheck maybeP reg =
         Left msg -> putStrLn msg >> exitFailure
         Right prover -> do
             res <- checkConsistencyWith prover reg
-            case res of
-                Sat _ -> putStrLn "✅ SMT Satisfiable (SAT) — Ontology is logically consistent."
-                Unsat -> putStrLn "❌ SMT Unsatisfiable (UNSAT) — Logical contradiction detected!" >> exitFailure
-                Unknown out -> putStrLn ("⚠️  SMT Solver Result: " ++ out)
-                SolverError err -> putStrLn ("❌ SMT Solver Error: " ++ err) >> exitFailure
+            putStrLn $ case res of
+                Sat _ -> "✅ SMT Satisfiable (SAT) — Ontology is logically consistent."
+                Unsat -> "❌ SMT Unsatisfiable (UNSAT) — Logical contradiction detected!"
+                Unknown out -> "⚠️  SMT Solver Result (unknown): " ++ out
+                SolverError err -> "❌ SMT Solver Error: " ++ err
+            exitWith (solverExitCode res)
 
 processTarget :: String -> String -> Maybe String -> Bool -> Registry -> IO ()
 processTarget "lint" _ _ _ _ = putStrLn "✅ Logic Validated successfully."
