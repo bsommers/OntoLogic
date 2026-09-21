@@ -142,6 +142,26 @@ data ImportDecl = ImportDecl
 instance Hashable ImportDecl
 
 -- | Namespace declaration for module prefixing
+-- | The URI a namespace prefix expands to, when it is declared with one.
+namespaceUri :: String -> [NamespaceDecl] -> Maybe String
+namespaceUri pfx nss = lookup pfx [ (nsPrefix n, u) | n <- nss, Just u <- [nsUri n] ]
+
+-- | Absolute IRI for a declared name.
+--
+--   A @prefix:Local@ name whose prefix is declared resolves into that namespace by
+--   plain concatenation, which is exactly how Turtle expands a prefixed name. Matching
+--   Turtle here is what makes the OWL and SHACL output name the same resources: before
+--   this, OWL put the whole @bfo:Entity@ in the fragment of its own base and produced
+--   @.../BFO_#bfo:Entity@, which overlapped with SHACL's @.../BFO_Entity@ not at all.
+--
+--   Anything else -- no prefix, or a prefix nobody declared -- lands in the document's
+--   own base, where it is at least unambiguous.
+resolveIri :: [NamespaceDecl] -> String -> Name -> String
+resolveIri nss base name =
+    case break (== ':') name of
+        (pfx, ':':local) | Just uri <- namespaceUri pfx nss -> uri ++ local
+        _ -> base ++ "#" ++ name
+
 -- | Neutral base IRI used when the ontology declares no namespace URI. Nothing in the
 --   language ties output to a particular organisation, so the fallback must not either.
 defaultBaseIri :: String

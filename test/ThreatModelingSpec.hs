@@ -18,6 +18,8 @@ import Emitters.Neo4j (emitCypher)
 import Emitters.Mermaid (emitMermaid)
 import Emitters.D2 (emitD2)
 
+-- OWL IRIs are absolute as of #49: a prefixed name resolves into its declared
+-- namespace, so the old "#prefix:Local" expectation encoded the double-prefix bug.
 spec :: Spec
 spec = do
   describe "Tier 3.1: STIX 2.1 & CVE Vulnerability Ontology (stix_cve.logic)" $ do
@@ -117,8 +119,8 @@ spec = do
         Right reg -> do
           let owlXml = emitOwl reg
           owlXml `shouldContain` "xmlns:attack=\"https://attack.mitre.org/\""
-          owlXml `shouldContain` "<owl:Class rdf:about=\"#attack:AttackTechnique\">"
-          owlXml `shouldContain` "<owl:ObjectProperty rdf:about=\"#attack:mitigated_by\">"
+          owlXml `shouldContain` "<owl:Class rdf:about=\"https://attack.mitre.org/AttackTechnique\">"
+          owlXml `shouldContain` "<owl:ObjectProperty rdf:about=\"https://attack.mitre.org/mitigated_by\">"
 
     it "generates Neo4j Cypher schema for Attack Graph traversal" $ do
       loadRes <- loadRegistryWithImports attackPath

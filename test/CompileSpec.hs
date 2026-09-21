@@ -3,7 +3,7 @@
 -- Each case skips (rather than fails) when its toolchain is missing, so a
 -- partial local environment stays usable; CI installs all of them and the
 -- workflow prints their versions, so a silent skip there is visible.
-module CompileSpec (spec) where
+module CompileSpec (spec, skipOrFail) where
 
 import Test.Hspec
 import Data.List (isInfixOf, isPrefixOf, tails)

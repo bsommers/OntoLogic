@@ -40,7 +40,8 @@ jobs:
 
       - name: Install Python Dependencies
         run: |
-          pip install pydantic
+          # rdflib: IriSpec resolves the OWL and SHACL output with a real RDF parser (#49)
+          pip install pydantic rdflib
 
       - name: Set up Node for the TypeScript check
         uses: actions/setup-node@v4
@@ -69,6 +70,7 @@ jobs:
           node --version && npm --version
           d2 --version
           python3 -c "import pydantic; print('pydantic', pydantic.VERSION)"
+          python3 -c "import rdflib; print('rdflib', rdflib.__version__)"
 
       - name: Cache Stack dependencies
         uses: actions/cache@v4
@@ -94,7 +96,7 @@ jobs:
         env:
           # Turn a missing toolchain into a failure: the generated-code checks in
           # CompileSpec must actually run here, not silently report PENDING. This covers
-          # go, rustc, pydantic, npm and d2 — the ones installed above. The genuinely
+          # go, rustc, pydantic, npm, d2 and rdflib — the ones installed above. The genuinely
           # optional checks (mmdc, which pulls chromium, and the neo4j service) use
           # withOptionalTool and always skip when absent.
           ONTOLOGIC_REQUIRE_TOOLCHAINS: '1'

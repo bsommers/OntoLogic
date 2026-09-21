@@ -18,6 +18,8 @@ import Emitters.Neo4j (emitCypher)
 import Emitters.Mermaid (emitMermaid)
 import Emitters.D2 (emitD2)
 
+-- OWL IRIs are absolute as of #49: a prefixed name resolves into its declared
+-- namespace, so the old "#prefix:Local" expectation encoded the double-prefix bug.
 spec :: Spec
 spec = do
   describe "Tier 3.4: MITRE ATLAS Adversarial AI & Threat Matrix (mitre_atlas.logic)" $ do
@@ -130,7 +132,7 @@ spec = do
         Right reg -> do
           let owlXml = emitOwl reg
           owlXml `shouldContain` "xmlns:nist-ai=\"https://airc.nist.gov/AI_RMF/\""
-          owlXml `shouldContain` "<owl:Class rdf:about=\"#nist-ai:AISystem\">"
+          owlXml `shouldContain` "<owl:Class rdf:about=\"https://airc.nist.gov/AI_RMF/AISystem\">"
 
     it "generates Java Jakarta DecimalMin and DecimalMax annotations for AI metrics" $ do
       loadRes <- loadRegistryWithImports nistAIPath

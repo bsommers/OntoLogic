@@ -14,6 +14,8 @@ import Emitters.D2 (emitD2)
 import Emitters.Java (emitJava)
 import Emitters.Python (emitPython)
 
+-- OWL IRIs are absolute as of #49: a prefixed name resolves into its declared
+-- namespace, so the old "#prefix:Local" expectation encoded the double-prefix bug.
 spec :: Spec
 spec = do
   describe "Relational Axioms & Syntax" $ do
@@ -86,9 +88,9 @@ spec = do
 
     it "emits W3C OWL ObjectProperty block" $ do
       let owl = emitOwl sampleReg
-      owl `shouldContain` "<owl:ObjectProperty rdf:about=\"#connected_to\">"
-      owl `shouldContain` "<rdfs:domain rdf:resource=\"#Sensor\"/>"
-      owl `shouldContain` "<rdfs:range rdf:resource=\"#Gateway\"/>"
+      owl `shouldContain` "<owl:ObjectProperty rdf:about=\"http://example.org/ontologic#connected_to\">"
+      owl `shouldContain` "<rdfs:domain rdf:resource=\"http://example.org/ontologic#Sensor\"/>"
+      owl `shouldContain` "<rdfs:range rdf:resource=\"http://example.org/ontologic#Gateway\"/>"
 
     it "emits Mermaid association arrows" $ do
       let mermaid = emitMermaid sampleReg

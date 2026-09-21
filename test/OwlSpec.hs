@@ -13,6 +13,8 @@ import System.Exit (ExitCode(..))
 load :: String -> Registry
 load src = either (error . errorBundlePretty) id (parse parseRegistry "t" (pack src))
 
+-- OWL IRIs are absolute as of #49: a prefixed name resolves into its declared
+-- namespace, so the old "#prefix:Local" expectation encoded the double-prefix bug.
 spec :: Spec
 spec = do
   describe "OWL Emitter" $ do
@@ -30,8 +32,8 @@ spec = do
       xml `shouldSatisfy` isInfixOf "xmlns:owl=\"http://www.w3.org/2002/07/owl#\""
       xml `shouldSatisfy` isInfixOf "xmlns:rdfs=\"http://www.w3.org/2000/01/rdf-schema#\""
       xml `shouldSatisfy` isInfixOf "<owl:Ontology"
-      xml `shouldSatisfy` isInfixOf "<owl:Class rdf:about=\"#Asset\"/>"
-      xml `shouldSatisfy` isInfixOf "<owl:Class rdf:about=\"#Device\"><rdfs:subClassOf rdf:resource=\"#Asset\"/></owl:Class>"
+      xml `shouldSatisfy` isInfixOf "<owl:Class rdf:about=\"http://example.org/ontologic#Asset\"/>"
+      xml `shouldSatisfy` isInfixOf "<owl:Class rdf:about=\"http://example.org/ontologic#Device\"><rdfs:subClassOf rdf:resource=\"http://example.org/ontologic#Asset\"/></owl:Class>"
       xml `shouldSatisfy` isInfixOf "</rdf:RDF>"
 
     it "emitted OWL passes python3 xml.etree well-formedness validation" $ do

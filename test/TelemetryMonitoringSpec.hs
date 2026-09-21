@@ -18,6 +18,8 @@ import Emitters.Neo4j (emitCypher)
 import Emitters.Mermaid (emitMermaid)
 import Emitters.D2 (emitD2)
 
+-- OWL IRIs are absolute as of #49: a prefixed name resolves into its declared
+-- namespace, so the old "#prefix:Local" expectation encoded the double-prefix bug.
 spec :: Spec
 spec = do
   describe "Tier 3.9: OCSF v1.1.0 Telemetry Schema Ontology (ocsf_schema.logic)" $ do
@@ -60,8 +62,8 @@ spec = do
         Right reg -> do
           let owlXml = emitOwl reg
           owlXml `shouldContain` "xmlns:ocsf=\"https://schema.ocsf.io/1.1.0/\""
-          owlXml `shouldContain` "<owl:Class rdf:about=\"#ocsf:NetworkActivityEvent\">"
-          owlXml `shouldContain` "<owl:ObjectProperty rdf:about=\"#ocsf:source_endpoint\">"
+          owlXml `shouldContain` "<owl:Class rdf:about=\"https://schema.ocsf.io/1.1.0/NetworkActivityEvent\">"
+          owlXml `shouldContain` "<owl:ObjectProperty rdf:about=\"https://schema.ocsf.io/1.1.0/source_endpoint\">"
 
     it "generates Python Pydantic models with severity and confidence bounds" $ do
       loadRes <- loadRegistryWithImports ocsfPath

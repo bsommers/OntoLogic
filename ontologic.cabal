@@ -163,6 +163,7 @@ test-suite ontologic-test
       GraphQLSpec
       ImportSpec
       InheritedBoundsSpec
+      IriSpec
       IRSpec
       JavaSpec
       JsonSchemaSpec

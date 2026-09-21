@@ -18,6 +18,8 @@ import Emitters.Neo4j (emitCypher)
 import Emitters.Mermaid (emitMermaid)
 import Emitters.D2 (emitD2)
 
+-- OWL IRIs are absolute as of #49: a prefixed name resolves into its declared
+-- namespace, so the old "#prefix:Local" expectation encoded the double-prefix bug.
 spec :: Spec
 spec = do
   describe "Tier 3.7: NIST Cybersecurity Framework (CSF 2.0) Ontology (nist_csf.logic)" $ do
@@ -60,8 +62,8 @@ spec = do
         Right reg -> do
           let owlXml = emitOwl reg
           owlXml `shouldContain` "xmlns:csf=\"https://csrc.nist.gov/projects/cybersecurity-framework/\""
-          owlXml `shouldContain` "<owl:Class rdf:about=\"#csf:CSFFunction\">"
-          owlXml `shouldContain` "<owl:ObjectProperty rdf:about=\"#csf:has_category\">"
+          owlXml `shouldContain` "<owl:Class rdf:about=\"https://csrc.nist.gov/projects/cybersecurity-framework/CSFFunction\">"
+          owlXml `shouldContain` "<owl:ObjectProperty rdf:about=\"https://csrc.nist.gov/projects/cybersecurity-framework/has_category\">"
 
   describe "Tier 3.8: NIST SP 800-53 Rev 5 & OSCAL (nist_sp800_53.logic)" $ do
     let nistPath = "ontologic-lib/nist_sp800_53.logic"

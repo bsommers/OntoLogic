@@ -18,6 +18,8 @@ import Emitters.Neo4j (emitCypher)
 import Emitters.Mermaid (emitMermaid)
 import Emitters.D2 (emitD2)
 
+-- OWL IRIs are absolute as of #49: a prefixed name resolves into its declared
+-- namespace, so the old "#prefix:Local" expectation encoded the double-prefix bug.
 spec :: Spec
 spec = do
   describe "Tier 1: BFO 2020 Standard Library (bfo_2020.logic)" $ do
@@ -55,8 +57,8 @@ spec = do
         Right reg -> do
           let owlXml = emitOwl reg
           owlXml `shouldContain` "xmlns:bfo=\"http://purl.obolibrary.org/obo/BFO_\""
-          owlXml `shouldContain` "<owl:Class rdf:about=\"#bfo:MaterialEntity\">"
-          owlXml `shouldContain` "<owl:ObjectProperty rdf:about=\"#bfo:part_of\">"
+          owlXml `shouldContain` "<owl:Class rdf:about=\"http://purl.obolibrary.org/obo/BFO_MaterialEntity\">"
+          owlXml `shouldContain` "<owl:ObjectProperty rdf:about=\"http://purl.obolibrary.org/obo/BFO_part_of\">"
 
     it "compiles to Intermediate Representation (IR) with complete hierarchy" $ do
       loadRes <- loadRegistryWithImports bfoPath
