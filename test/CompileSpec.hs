@@ -6,6 +6,10 @@
 module CompileSpec (spec, skipOrFail) where
 
 import Test.Hspec
+import Control.Concurrent (threadDelay)
+import Control.Exception (finally)
+import Control.Monad (unless, void)
+import Data.Char (isSpace)
 import Data.List (isInfixOf, isPrefixOf, tails)
 import Data.Text (pack)
 import System.Directory (findExecutable, createDirectoryIfMissing, getTemporaryDirectory)
@@ -60,6 +64,35 @@ withTool exe act = findExecutable exe >>= maybe (skipOrFail (exe ++ " not instal
 withOptionalTool :: String -> (FilePath -> IO ()) -> IO ()
 withOptionalTool exe act =
     findExecutable exe >>= maybe (pendingWith (exe ++ " not installed (optional)")) act
+
+-- | Run an action against the compose neo4j service. A container this starts is removed
+--   afterwards, even if the action fails; one that was already running is left alone.
+--   The server takes several seconds to accept connections after `up`, so readiness is
+--   polled rather than probed once.
+withNeo4j :: FilePath -> IO () -> IO ()
+withNeo4j docker act = do
+    (_, running, _) <- runIn "." docker ["compose", "ps", "-q", "neo4j"]
+    let alreadyUp = not (all isSpace running)
+        teardown = unless alreadyUp $
+            void (runIn "." docker ["compose", "rm", "--stop", "--force", "neo4j"])
+    (upCode, _, upErr) <- runIn "." docker ["compose", "up", "-d", "neo4j"]
+    if upCode /= ExitSuccess
+        then teardown >> pendingWith ("neo4j service unavailable: " ++ take 200 upErr)
+        else flip finally teardown $ do
+            ready <- waitFor (60 :: Int)
+            case ready of
+                Left err -> pendingWith ("neo4j not accepting connections: " ++ take 200 err)
+                Right () -> act
+  where
+    waitFor n = do
+        (code, _, err) <- runIn "." docker (cypherShell ++ ["RETURN 1"])
+        case code of
+            ExitSuccess -> return (Right ())
+            _ | n <= 1    -> return (Left err)
+              | otherwise -> threadDelay 1000000 >> waitFor (n - 1)
+
+cypherShell :: [String]
+cypherShell = words "compose exec -T neo4j cypher-shell -u neo4j -p password"
 
 -- | A scratch dir inside the repo. The snap-packaged mmdc is confined and cannot read
 --   /tmp or hidden directories, so the diagram renderers get a working directory here.
@@ -152,24 +185,14 @@ spec = describe "generated code compiles (#25)" $ do
     -- "Invalid input 'CONSTRAINT'". Not wired into CI: that needs a neo4j service
     -- container plus a cypher-shell install, and Community still cannot apply the
     -- constraints, so the local docker path is what this guards.
-    it "a real neo4j parses every generated statement" $ withOptionalTool "docker" $ \docker -> do
-        (upCode, _, upErr) <- runIn "." docker ["compose", "up", "-d", "neo4j"]
-        if upCode /= ExitSuccess
-            then pendingWith ("neo4j service unavailable: " ++ take 200 upErr)
-            else do
-                ready <- runIn "." docker
-                    (words "compose exec -T neo4j cypher-shell -u neo4j -p password" ++ ["RETURN 1"])
-                case ready of
-                    (ExitFailure _, _, err) -> pendingWith ("neo4j not accepting connections: " ++ take 200 err)
-                    _ -> do
-                        loaded <- loadRegistryWithImports "ontologic-lib/bfo_2020.logic"
-                        case loaded of
-                            Left err -> expectationFailure ("could not load bfo_2020: " ++ err)
-                            Right reg -> do
-                                (_, out, err) <- runInWith "." docker
-                                    (words "compose exec -T neo4j cypher-shell -u neo4j -p password")
-                                    (emitCypher reg)
-                                (out ++ err) `shouldNotSatisfy` isInfixOf "Invalid input"
+    it "a real neo4j parses every generated statement" $ withOptionalTool "docker" $ \docker ->
+        withNeo4j docker $ do
+            loaded <- loadRegistryWithImports "ontologic-lib/bfo_2020.logic"
+            case loaded of
+                Left err -> expectationFailure ("could not load bfo_2020: " ++ err)
+                Right reg -> do
+                    (_, out, err) <- runInWith "." docker cypherShell (emitCypher reg)
+                    (out ++ err) `shouldNotSatisfy` isInfixOf "Invalid input"
 
     -- Both renderers accept namespaced names only once they are quoted (d2) or moved
     -- into a label (mermaid). d2 is the more dangerous case: it accepts the unquoted
