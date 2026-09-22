@@ -72,7 +72,7 @@
 "CISORole": { shape: class }
 "SecurityAnalystRole": { shape: class }
 "ExecutiveRole": { shape: class }
-"Software": { shape: class }
+"SoftwareCode": { shape: class }
 "ControlLogic": { shape: class }
 "SensorData": { shape: class }
 "Contract": { shape: class }
@@ -87,6 +87,7 @@
 "ExtractionProcess": { shape: class }
 "RefiningProcess": { shape: class }
 "ComputingProcess": { shape: class }
+"SoftwareProcess": { shape: class }
 "DeploymentProcess": { shape: class }
 "ScalingProcess": { shape: class }
 "BusinessProcess": { shape: class }
@@ -94,7 +95,7 @@
 "SecurityProcess": { shape: class }
 "AuthenticationProcess": { shape: class }
 "EncryptionProcess": { shape: class }
-"TrustedEntity": { shape: class }
+"TrustedRole": { shape: class }
 
 "Continuant" -> "Entity"
 "IndependentContinuant" -> "Continuant"
@@ -169,8 +170,8 @@
 "CISORole" -> "Role"
 "SecurityAnalystRole" -> "Role"
 "ExecutiveRole" -> "Role"
-"Software" -> "InformationContentEntity"
-"ControlLogic" -> "Software"
+"SoftwareCode" -> "InformationContentEntity"
+"ControlLogic" -> "SoftwareCode"
 "SensorData" -> "InformationContentEntity"
 "Contract" -> "InformationContentEntity"
 "SLA" -> "InformationContentEntity"
@@ -184,6 +185,7 @@
 "ExtractionProcess" -> "IndustrialProcess"
 "RefiningProcess" -> "IndustrialProcess"
 "ComputingProcess" -> "Process"
+"SoftwareProcess" -> "ComputingProcess"
 "DeploymentProcess" -> "ComputingProcess"
 "ScalingProcess" -> "ComputingProcess"
 "BusinessProcess" -> "Process"
@@ -191,7 +193,7 @@
 "SecurityProcess" -> "Process"
 "AuthenticationProcess" -> "SecurityProcess"
 "EncryptionProcess" -> "SecurityProcess"
-"TrustedEntity" -> "Object"
+"TrustedRole" -> "Role"
 "Equipment"."is_active": Boolean
 "Equipment"."temperature": Integer
 "MaterialEntity"."has_pressure": Integer
@@ -201,4 +203,8 @@
 "SoftwareComponent"."is_healthy": Boolean
 "SecurityArtifact"."encryption_enabled": Boolean
 "Contract"."contract_value": Integer
+"Object"."participates_in": Process
+"InformationContentEntity"."concretizes": Process
+"Object"."bearer_of": Role
+"Process"."realizes": Role
 "DigitalCertificate"."is_valid": Boolean

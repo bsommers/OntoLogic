@@ -100,8 +100,8 @@
 (def-concept ExecutiveRole Role)
 
 ; --- 6. Information (Unified) ---
-(def-concept Software InformationContentEntity)
-(def-concept ControlLogic Software)
+(def-concept SoftwareCode InformationContentEntity) ; The Code (ICE)
+(def-concept ControlLogic SoftwareCode)
 (def-concept SensorData InformationContentEntity)
 (def-concept Contract InformationContentEntity)
 (def-concept SLA InformationContentEntity)
@@ -117,6 +117,7 @@
 (def-concept ExtractionProcess IndustrialProcess)
 (def-concept RefiningProcess IndustrialProcess)
 (def-concept ComputingProcess Process)
+(def-concept SoftwareProcess ComputingProcess) ; The Running Program (Process)
 (def-concept DeploymentProcess ComputingProcess)
 (def-concept ScalingProcess ComputingProcess)
 (def-concept BusinessProcess Process)
@@ -136,22 +137,29 @@
 (def-property encryption_enabled SecurityArtifact Boolean)
 (def-property contract_value Contract Integer)
 
+; --- BFO Relations ---
+(def-property participates_in Object Process) ; Object participates in Process
+(def-property concretizes InformationContentEntity Process) ; ICE concretized in a Process
+(def-property bearer_of Object Role) ; Object bears Role
+(def-property realizes Process Role) ; Process realizes Role (or Function)
+
 ; --- Axioms (Cross-Domain Highlights) ---
 
 ; 1. HiveMQ Edge Deployment: Edge Broker runs on Compute Node (e.g. Industrial PC)
 ; (Simplified relation via property/predicate proxy if needed, or just type check)
 
-; 2. Security: Valid Certificate implies Trust
-(def-concept TrustedEntity Object)
+; 2. Security: Valid Certificate implies TrustedRole
+(def-concept TrustedRole Role)
 (def-property is_valid DigitalCertificate Boolean)
 (forall (c)
     (implies (and (DigitalCertificate c) (eq is_valid True))
-             (exists (e) (TrustedEntity e))))
+             (exists (r) (TrustedRole r))))
 
-; 3. Auto-Scaling: High CPU usage triggers Scaling
+; 3. Auto-Scaling: High CPU usage in VM triggers Scaling Process
 (forall (vm)
     (implies (and (VirtualMachine vm) (gt cpu_usage 80))
-             (exists (p) (ScalingProcess p))))
+             (exists (p) (and (ScalingProcess p)
+                              (participates_in vm p)))))
 
 ; 4. Safety: Active Oven (Manufacturing) must be hot
 (forall (o)
@@ -160,4 +168,11 @@
 ; 5. Business: High Value Contract triggers Executive Review
 (forall (c)
     (implies (and (Contract c) (gt contract_value 100000))
-             (exists (r) (ExecutiveRole r))))
+             (exists (r) (and (ExecutiveRole r)
+                              (exists (o) (bearer_of o r))))))
+
+; 6. Software Execution: Running SoftwareProcess implies existence of SoftwareCode
+(forall (p)
+    (implies (SoftwareProcess p)
+             (exists (c) (and (SoftwareCode c)
+                              (concretizes c p))))) ; Abstracting: Code concretized in process execution (or via intermediate)

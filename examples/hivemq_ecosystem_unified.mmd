@@ -73,7 +73,7 @@ classDiagram
     class CISORole["CISORole"]
     class SecurityAnalystRole["SecurityAnalystRole"]
     class ExecutiveRole["ExecutiveRole"]
-    class Software["Software"]
+    class SoftwareCode["SoftwareCode"]
     class ControlLogic["ControlLogic"]
     class SensorData["SensorData"]
     class Contract["Contract"]
@@ -88,6 +88,7 @@ classDiagram
     class ExtractionProcess["ExtractionProcess"]
     class RefiningProcess["RefiningProcess"]
     class ComputingProcess["ComputingProcess"]
+    class SoftwareProcess["SoftwareProcess"]
     class DeploymentProcess["DeploymentProcess"]
     class ScalingProcess["ScalingProcess"]
     class BusinessProcess["BusinessProcess"]
@@ -95,7 +96,7 @@ classDiagram
     class SecurityProcess["SecurityProcess"]
     class AuthenticationProcess["AuthenticationProcess"]
     class EncryptionProcess["EncryptionProcess"]
-    class TrustedEntity["TrustedEntity"]
+    class TrustedRole["TrustedRole"]
     Entity <|-- Continuant
     Continuant <|-- IndependentContinuant
     IndependentContinuant <|-- MaterialEntity
@@ -169,8 +170,8 @@ classDiagram
     Role <|-- CISORole
     Role <|-- SecurityAnalystRole
     Role <|-- ExecutiveRole
-    InformationContentEntity <|-- Software
-    Software <|-- ControlLogic
+    InformationContentEntity <|-- SoftwareCode
+    SoftwareCode <|-- ControlLogic
     InformationContentEntity <|-- SensorData
     InformationContentEntity <|-- Contract
     InformationContentEntity <|-- SLA
@@ -184,6 +185,7 @@ classDiagram
     IndustrialProcess <|-- ExtractionProcess
     IndustrialProcess <|-- RefiningProcess
     Process <|-- ComputingProcess
+    ComputingProcess <|-- SoftwareProcess
     ComputingProcess <|-- DeploymentProcess
     ComputingProcess <|-- ScalingProcess
     Process <|-- BusinessProcess
@@ -191,7 +193,7 @@ classDiagram
     Process <|-- SecurityProcess
     SecurityProcess <|-- AuthenticationProcess
     SecurityProcess <|-- EncryptionProcess
-    Object <|-- TrustedEntity
+    Role <|-- TrustedRole
     Equipment : +Boolean is_active
     Equipment : +Integer temperature
     MaterialEntity : +Integer has_pressure
@@ -201,4 +203,8 @@ classDiagram
     SoftwareComponent : +Boolean is_healthy
     SecurityArtifact : +Boolean encryption_enabled
     Contract : +Integer contract_value
+    Object : +Process participates_in
+    InformationContentEntity : +Process concretizes
+    Object : +Role bearer_of
+    Process : +Role realizes
     DigitalCertificate : +Boolean is_valid

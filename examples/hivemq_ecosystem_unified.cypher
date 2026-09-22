@@ -219,11 +219,11 @@ MERGE (n)-[:SUBCLASS_OF]->(p);
 MERGE (n:OntologyClass {name: 'ExecutiveRole'})
 MERGE (p:OntologyClass {name: 'Role'})
 MERGE (n)-[:SUBCLASS_OF]->(p);
-MERGE (n:OntologyClass {name: 'Software'})
+MERGE (n:OntologyClass {name: 'SoftwareCode'})
 MERGE (p:OntologyClass {name: 'InformationContentEntity'})
 MERGE (n)-[:SUBCLASS_OF]->(p);
 MERGE (n:OntologyClass {name: 'ControlLogic'})
-MERGE (p:OntologyClass {name: 'Software'})
+MERGE (p:OntologyClass {name: 'SoftwareCode'})
 MERGE (n)-[:SUBCLASS_OF]->(p);
 MERGE (n:OntologyClass {name: 'SensorData'})
 MERGE (p:OntologyClass {name: 'InformationContentEntity'})
@@ -264,6 +264,9 @@ MERGE (n)-[:SUBCLASS_OF]->(p);
 MERGE (n:OntologyClass {name: 'ComputingProcess'})
 MERGE (p:OntologyClass {name: 'Process'})
 MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'SoftwareProcess'})
+MERGE (p:OntologyClass {name: 'ComputingProcess'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
 MERGE (n:OntologyClass {name: 'DeploymentProcess'})
 MERGE (p:OntologyClass {name: 'ComputingProcess'})
 MERGE (n)-[:SUBCLASS_OF]->(p);
@@ -285,8 +288,8 @@ MERGE (n)-[:SUBCLASS_OF]->(p);
 MERGE (n:OntologyClass {name: 'EncryptionProcess'})
 MERGE (p:OntologyClass {name: 'SecurityProcess'})
 MERGE (n)-[:SUBCLASS_OF]->(p);
-MERGE (n:OntologyClass {name: 'TrustedEntity'})
-MERGE (p:OntologyClass {name: 'Object'})
+MERGE (n:OntologyClass {name: 'TrustedRole'})
+MERGE (p:OntologyClass {name: 'Role'})
 MERGE (n)-[:SUBCLASS_OF]->(p);
 // Constraints
 CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Equipment`) REQUIRE n.`is_active` IS NOT NULL;
@@ -298,4 +301,8 @@ CREATE CONSTRAINT IF NOT EXISTS FOR (n:`MQTTBroker`) REQUIRE n.`active_connectio
 CREATE CONSTRAINT IF NOT EXISTS FOR (n:`SoftwareComponent`) REQUIRE n.`is_healthy` IS NOT NULL;
 CREATE CONSTRAINT IF NOT EXISTS FOR (n:`SecurityArtifact`) REQUIRE n.`encryption_enabled` IS NOT NULL;
 CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Contract`) REQUIRE n.`contract_value` IS NOT NULL;
+CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Object`) REQUIRE n.`participates_in` IS NOT NULL;
+CREATE CONSTRAINT IF NOT EXISTS FOR (n:`InformationContentEntity`) REQUIRE n.`concretizes` IS NOT NULL;
+CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Object`) REQUIRE n.`bearer_of` IS NOT NULL;
+CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Process`) REQUIRE n.`realizes` IS NOT NULL;
 CREATE CONSTRAINT IF NOT EXISTS FOR (n:`DigitalCertificate`) REQUIRE n.`is_valid` IS NOT NULL;
