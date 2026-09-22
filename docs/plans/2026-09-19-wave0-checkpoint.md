@@ -100,9 +100,10 @@ leak** above; deleting the merged `feature/core-improvements` branch.
 All state claims above re-checked and hold (main = origin/main = `540a26e`, suite 326/0, no leaked
 container, #48 only open issue, milestones 0 open, CI runs green). Two corrections:
 
-- **Remote branches `fix/neo4j-test-teardown` and `fix/49-owl-iris` still exist on origin** (the #53 branch was
-  deleted only locally). Both are fully in main: the first has a tree identical to main, the second's is
-  identical to `28eb053`. With `feature/core-improvements`, that is **three** safe-to-delete remote branches
-  — not deleted, needs the user's approval.
+- **Stale remote-tracking refs, not real branches.** `fix/neo4j-test-teardown` and `fix/49-owl-iris` looked
+  like leftovers on origin, but that was a local fetch without `-p`; the GitHub API lists only `main`,
+  `barry_smith_PR` and `feature/core-improvements`. Always `git fetch -p` before judging remote branches.
+  Only **one** merged branch was deletable, `feature/core-improvements` — deleted 2026-09-22 on the user's
+  "do it".
 - **Cache clone** `~/.cache/feed-brain-gh/repos/OntoLogic` is at `269173a`, now **2** commits behind main
   (#52 and #53). Still harmless — neither touches ecosystem files.
