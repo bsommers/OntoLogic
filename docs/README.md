@@ -6,13 +6,17 @@ Welcome to the OntoLogic documentation folder. This directory contains detailed 
 
 ## 📚 Documents
 
-1.  **[Purpose & Motivation](file:///home/bill/src/grok/OntoLogic/docs/purpose_and_motivation.md)**: Explains the operational problem of distributed logic drift in IoT fleets and how OntoLogic's "Logic-as-Code" provides a single source of truth.
-2.  **[Compiler Architecture](file:///home/bill/src/grok/OntoLogic/docs/architecture.md)**: Details the parser frontend, FOL intermediate representation (AST), validation linter, and multi-target compilation emitters.
-3.  **[User Guide](file:///home/bill/src/grok/OntoLogic/docs/using.md)**: Provides S-expression syntax specifications, CLI flags, build configurations, and diagram rendering instructions.
-4.  **[Suggested Improvements](file:///home/bill/src/grok/OntoLogic/docs/SUGGESTED_IMPROVEMENTS.md)**: Critical architectural review, bug audits, semantic gaps, and prioritized modernization roadmap.
-5.  **[Gemini 3.7 Architectural Review & Strategic Recommendations](file:///home/bill/src/grok/OntoLogic/docs/GEMINI_3_7_REVIEW.md)**: Comprehensive codebase security audit, semantic gap analysis, and phased roadmap by Gemini 3.7 Flash (Medium Reasoning).
-6.  **[Replay Playbook & Learnings](file:///home/bill/src/grok/OntoLogic/docs/superpowers/REPLAY_PLAYBOOK.md)**: Complete central manual of architecture learnings, edge cases, and runbook to replay and rebuild the entire compiler and test suite cleanly from scratch.
-7.  **[Superpowers Plans](file:///home/bill/src/grok/OntoLogic/docs/superpowers/plans/)**: Formal implementation plans for Milestone 1 (Core Improvements), Milestone 2 (Robust Testing Suite), and Milestone 3 (Security Hardening, Error Handling & CI).
+1.  **[Purpose & Motivation](purpose_and_motivation.md)**: Explains the operational problem of distributed logic drift in IoT fleets and how OntoLogic's "Logic-as-Code" provides a single source of truth.
+2.  **[Compiler Architecture](architecture.md)**: Details the parser frontend, FOL intermediate representation (AST), validation linter, and multi-target compilation emitters.
+3.  **[User Guide](using.md)**: Provides S-expression syntax specifications, CLI flags, build configurations, and diagram rendering instructions.
+4.  **[Suggested Improvements](SUGGESTED_IMPROVEMENTS.md)**: Critical architectural review, bug audits, semantic gaps, and prioritized modernization roadmap.
+5.  **[Gemini 3.7 Architectural Review & Strategic Recommendations](GEMINI_3_7_REVIEW.md)**: Comprehensive codebase security audit, semantic gap analysis, and phased roadmap by Gemini 3.7 Flash (Medium Reasoning).
+6.  **[Replay Playbook & Learnings](superpowers/REPLAY_PLAYBOOK.md)**: Complete central manual of architecture learnings, edge cases, and runbook to replay and rebuild the entire compiler and test suite cleanly from scratch.
+7.  **[Superpowers Plans](superpowers/plans/)**: Formal implementation plans for Milestone 1 (Core Improvements), Milestone 2 (Robust Testing Suite), and Milestone 3 (Security Hardening, Error Handling & CI).
+8.  **[BFO Critique & Recommendations](AI_Barry_Smith_Recommendations.md)**: Formal review of ecosystem ontology against Basic Formal Ontology (BFO) principles by Barry Smith.
+9.  **[Strategic Value of Ontology](ONTOLOGY_VALUE.md)**: Distinguishing taxonomy from ontology, solving IIoT data context issues, and grounding AI.
+10. **[Role-Based Organizational Value](COMPANY_ROLES.md)**: Why every role in the organization benefits from formal ontology.
+11. **[Case for Rigorous Ontology](RATIONALE.md)**: Technical rationale for BFO, First-Order Logic (FOL), and Haskell in industrial AI systems.
 
 ---
 
