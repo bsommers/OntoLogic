@@ -222,16 +222,6 @@ MERGE (n)-[:SUBCLASS_OF]->(p);
 MERGE (n:OntologyClass {name: 'FailureRisk'})
 MERGE (p:OntologyClass {name: 'InformationContentEntity'})
 MERGE (n)-[:SUBCLASS_OF]->(p);
-// Constraints
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Equipment`) REQUIRE n.`is_active` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Equipment`) REQUIRE n.`temperature` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`MaterialEntity`) REQUIRE n.`has_pressure` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`MaterialEntity`) REQUIRE n.`has_vibration_level` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Pipeline`) REQUIRE n.`flow_rate` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Mixer`) REQUIRE n.`rpm` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`PackagingMachine`) REQUIRE n.`items_per_minute` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Scanner`) REQUIRE n.`defect_detected` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Scanner`) REQUIRE n.`scan_resolution_microns` IS NOT NULL;
 // Axiom Validations
 // Axiom validation: BluewristScanner scan_resolution_microns lt 50
 MATCH (n:`BluewristScanner`) WHERE NOT (n.`scan_resolution_microns` < 50) RETURN elementId(n) AS invalid_node_id;

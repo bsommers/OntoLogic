@@ -291,18 +291,3 @@ MERGE (n)-[:SUBCLASS_OF]->(p);
 MERGE (n:OntologyClass {name: 'TrustedRole'})
 MERGE (p:OntologyClass {name: 'Role'})
 MERGE (n)-[:SUBCLASS_OF]->(p);
-// Constraints
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Equipment`) REQUIRE n.`is_active` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Equipment`) REQUIRE n.`temperature` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`MaterialEntity`) REQUIRE n.`has_pressure` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Mixer`) REQUIRE n.`rpm` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`ComputeNode`) REQUIRE n.`cpu_usage` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`MQTTBroker`) REQUIRE n.`active_connections` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`SoftwareComponent`) REQUIRE n.`is_healthy` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`SecurityArtifact`) REQUIRE n.`encryption_enabled` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Contract`) REQUIRE n.`contract_value` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Object`) REQUIRE n.`participates_in` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`InformationContentEntity`) REQUIRE n.`concretizes` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Object`) REQUIRE n.`bearer_of` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Process`) REQUIRE n.`realizes` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`DigitalCertificate`) REQUIRE n.`is_valid` IS NOT NULL;

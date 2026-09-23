@@ -78,9 +78,3 @@ MERGE (n)-[:SUBCLASS_OF]->(p);
 MERGE (n:OntologyClass {name: 'WeldingFunction'})
 MERGE (p:OntologyClass {name: 'Function'})
 MERGE (n)-[:SUBCLASS_OF]->(p);
-// Constraints
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Object`) REQUIRE n.`participates_in` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Object`) REQUIRE n.`has_quality` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Object`) REQUIRE n.`realizes` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Process`) REQUIRE n.`duration` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`ManufacturingProcess`) REQUIRE n.`is_running` IS NOT NULL;

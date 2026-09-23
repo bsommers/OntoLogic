@@ -90,9 +90,3 @@ MERGE (n)-[:SUBCLASS_OF]->(p);
 MERGE (n:OntologyClass {name: 'SafetyOfficerRole'})
 MERGE (p:OntologyClass {name: 'Role'})
 MERGE (n)-[:SUBCLASS_OF]->(p);
-// Constraints
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`HaulTruck`) REQUIRE n.`payload_weight` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`HeavyMachinery`) REQUIRE n.`engine_temp` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Crusher`) REQUIRE n.`vibration_level` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`GasSensor`) REQUIRE n.`methane_level` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`HeavyMachinery`) REQUIRE n.`is_autonomous` IS NOT NULL;

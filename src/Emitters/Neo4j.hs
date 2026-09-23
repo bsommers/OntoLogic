@@ -1,4 +1,12 @@
-module Emitters.Neo4j where
+module Emitters.Neo4j
+    ( emitCypher
+    , emitConstraintsCypher
+    , emitConstraint
+    , emitNode
+    , emitRelation
+    , cypherLabel
+    , escapeCypherString
+    ) where
 
 import OntoLogic
 
@@ -7,11 +15,17 @@ emitCypher reg =
     "// Nodes and Hierarchy\n" ++
     concatMap emitNode (concepts reg) ++
     (if null (relations reg) then "" else "// Relationships\n" ++ concatMap emitRelation (relations reg)) ++
-    "// Constraints\n" ++
-    concatMap emitConstraint (properties reg) ++
     (if null auditQueries then "" else "// Axiom Validations\n" ++ auditQueries)
   where
     auditQueries = concatMap (emitAuditQueries reg) (concepts reg)
+
+-- | Emit property existence constraints.
+-- These require Neo4j Enterprise Edition; Community Edition rejects them (#48).
+-- Emitted to a separate constraints.cypher file so graph.cypher loads cleanly on Community.
+emitConstraintsCypher :: Registry -> String
+emitConstraintsCypher reg =
+    "// Property Existence Constraints (requires Neo4j Enterprise Edition)\n" ++
+    concatMap emitConstraint (properties reg)
 
 -- | A Cypher label or property key, backticked so a namespaced name stays one token.
 cypherLabel :: String -> String

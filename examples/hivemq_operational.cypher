@@ -117,8 +117,3 @@ MERGE (n)-[:SUBCLASS_OF]->(p);
 MERGE (n:OntologyClass {name: 'ExecutiveRole'})
 MERGE (p:OntologyClass {name: 'Role'})
 MERGE (n)-[:SUBCLASS_OF]->(p);
-// Constraints
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Contract`) REQUIRE n.`contract_value` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`SLA`) REQUIRE n.`sla_uptime_target` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Customer`) REQUIRE n.`customer_satisfaction` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Product`) REQUIRE n.`is_deployed` IS NOT NULL;

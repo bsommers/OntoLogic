@@ -30,3 +30,10 @@ spec = describe "Shared emit-target table (#34)" $ do
     it "produces at least one file per target" $
         forM_ targets $ \t ->
             targetEmit t defaultEmitOptions (emptyRegistry { concepts = [("A", Nothing)] }) `shouldSatisfy` (not . null)
+
+    it "emits graph.cypher and constraints.cypher for neo4j (#48)" $ do
+        case lookupTarget "neo4j" of
+            Nothing -> expectationFailure "neo4j target not found"
+            Just tgt -> do
+                let files = map fst (targetEmit tgt defaultEmitOptions (emptyRegistry { concepts = [("A", Nothing)] }))
+                files `shouldBe` ["graph.cypher", "constraints.cypher"]

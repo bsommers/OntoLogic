@@ -62,10 +62,15 @@ ontologic -i <input.logic> -t <target> -o <output_directory> [options]
 | `go` / `golang` | Go structs with JSON tags & validation | `models.go` | `ontologic -i model.logic -t go -o ./go` |
 | `jsonschema` / `json`| JSON Schema (Draft 2020-12) | `schema.json` | `ontologic -i model.logic -t jsonschema -o ./schema` |
 | `shacl` | W3C SHACL Shapes (Turtle format) | `shapes.ttl` | `ontologic -i model.logic -t shacl -o ./rdf --base-iri https://acme.test/onto` |
-| `neo4j` | Cypher taxonomy schema & audit queries | `graph.cypher` | `ontologic -i model.logic -t neo4j -o ./cypher` |
+| `neo4j` | Cypher taxonomy schema & audit queries | `graph.cypher`, `constraints.cypher` | `ontologic -i model.logic -t neo4j -o ./cypher` |
 | `owl` | W3C OWL/RDF XML ontology | `ontology.owl` | `ontologic -i model.logic -t owl -o ./owl --base-iri https://acme.test/onto` |
 | `mermaid` | Mermaid class diagram (`--render` for SVG) | `class_diagram.mmd` | `ontologic -i model.logic -t mermaid -o ./diag --render` |
 | `d2` | D2 declarative architecture diagram (`--render` for SVG) | `diagram.d2` | `ontologic -i model.logic -t d2 -o ./diag --render` |
+
+> **Note on Neo4j Cypher Target (`neo4j`)**:
+> OntoLogic emits two files for Neo4j:
+> - `graph.cypher`: Node taxonomies, relationships, and axiom validation queries. Fully compatible with Neo4j Community Edition.
+> - `constraints.cypher`: Property existence constraints (`IS NOT NULL`). These require Neo4j Enterprise Edition and are separated so `graph.cypher` can always load cleanly on Community instances (#48).
 
 ---
 

@@ -33,13 +33,6 @@ MERGE (n)-[:SUBCLASS_OF]->(p);
 MERGE (n:OntologyClass {name: 'SecurityCamera'})
 MERGE (p:OntologyClass {name: 'Camera'})
 MERGE (n)-[:SUBCLASS_OF]->(p);
-// Constraints
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Machine`) REQUIRE n.`is_active` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Machine`) REQUIRE n.`temperature` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Machine`) REQUIRE n.`humidity` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Mixer`) REQUIRE n.`rpm` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Camera`) REQUIRE n.`is_recording` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`PackagingMachine`) REQUIRE n.`items_per_minute` IS NOT NULL;
 // Axiom Validations
 // Axiom validation: ProofingChamber humidity gte 60
 MATCH (n:`ProofingChamber`) WHERE NOT (n.`humidity` >= 60) RETURN elementId(n) AS invalid_node_id;

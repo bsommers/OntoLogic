@@ -94,12 +94,6 @@ MERGE (n)-[:SUBCLASS_OF]->(p);
 MERGE (n:OntologyClass {name: 'TrustedEntity'})
 MERGE (p:OntologyClass {name: 'Object'})
 MERGE (n)-[:SUBCLASS_OF]->(p);
-// Constraints
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`DigitalCertificate`) REQUIRE n.`is_valid` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`PrivateKey`) REQUIRE n.`key_length` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`SoftwareComponent`) REQUIRE n.`has_vulnerability` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`SecurityArtifact`) REQUIRE n.`encryption_enabled` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Vulnerability`) REQUIRE n.`risk_score` IS NOT NULL;
 // Axiom Validations
 // Axiom validation: PrivateKey key_length gte 2048
 MATCH (n:`PrivateKey`) WHERE NOT (n.`key_length` >= 2048) RETURN elementId(n) AS invalid_node_id;

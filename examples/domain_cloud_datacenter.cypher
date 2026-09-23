@@ -93,10 +93,3 @@ MERGE (n)-[:SUBCLASS_OF]->(p);
 MERGE (n:OntologyClass {name: 'DeveloperRole'})
 MERGE (p:OntologyClass {name: 'Role'})
 MERGE (n)-[:SUBCLASS_OF]->(p);
-// Constraints
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`ComputeNode`) REQUIRE n.`cpu_usage` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`ComputeNode`) REQUIRE n.`memory_usage` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`MQTTBroker`) REQUIRE n.`active_connections` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`KubernetesCluster`) REQUIRE n.`replica_count` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`SoftwareComponent`) REQUIRE n.`is_healthy` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Object`) REQUIRE n.`region` IS NOT NULL;

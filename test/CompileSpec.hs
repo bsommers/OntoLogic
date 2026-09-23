@@ -25,7 +25,7 @@ import Emitters.Go (emitGo)
 import Emitters.Rust (emitRust)
 import Emitters.Python (emitPython)
 import Emitters.TypeScript (emitTypeScript)
-import Emitters.Neo4j (emitCypher)
+import Emitters.Neo4j (emitCypher, emitConstraintsCypher)
 import Emitters.D2 (emitD2)
 import Emitters.Mermaid (emitMermaid)
 
@@ -179,20 +179,19 @@ spec = describe "generated code compiles (#25)" $ do
                 (code, out ++ err) `shouldBe` (ExitSuccess, "")
 
     -- Neo4j Community rejects property-existence constraints outright ("requires Neo4j
-    -- Enterprise Edition"), so a clean exit is not available here. What #26 is about is
-    -- whether the statements parse: before the fix the missing terminator glued
-    -- CREATE CONSTRAINT onto the preceding MERGE and the server reported
-    -- "Invalid input 'CONSTRAINT'". Not wired into CI: that needs a neo4j service
-    -- container plus a cypher-shell install, and Community still cannot apply the
-    -- constraints, so the local docker path is what this guards.
-    it "a real neo4j parses every generated statement" $ withOptionalTool "docker" $ \docker ->
+    -- Enterprise Edition"), so they are emitted to a separate constraints.cypher (#48).
+    -- The main graph.cypher now loads cleanly on Community Edition with exit 0.
+    it "a real neo4j parses and applies every generated graph statement" $ withOptionalTool "docker" $ \docker ->
         withNeo4j docker $ do
             loaded <- loadRegistryWithImports "ontologic-lib/bfo_2020.logic"
             case loaded of
                 Left err -> expectationFailure ("could not load bfo_2020: " ++ err)
                 Right reg -> do
-                    (_, out, err) <- runInWith "." docker cypherShell (emitCypher reg)
+                    (code, out, err) <- runInWith "." docker cypherShell (emitCypher reg)
+                    code `shouldBe` ExitSuccess
                     (out ++ err) `shouldNotSatisfy` isInfixOf "Invalid input"
+                    (out ++ err) `shouldNotSatisfy` isInfixOf "Property existence constraint requires Neo4j Enterprise Edition"
+                    emitConstraintsCypher reg `shouldContain` "CREATE CONSTRAINT IF NOT EXISTS FOR (n:`bfo:Entity`) REQUIRE n.`bfo:identifier` IS NOT NULL;"
 
     -- Both renderers accept namespaced names only once they are quoted (d2) or moved
     -- into a label (mermaid). d2 is the more dangerous case: it accepts the unquoted

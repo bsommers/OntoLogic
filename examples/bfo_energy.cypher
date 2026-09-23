@@ -141,10 +141,3 @@ MERGE (n)-[:SUBCLASS_OF]->(p);
 MERGE (n:OntologyClass {name: 'FailureRisk'})
 MERGE (p:OntologyClass {name: 'InformationContentEntity'})
 MERGE (n)-[:SUBCLASS_OF]->(p);
-// Constraints
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`MaterialEntity`) REQUIRE n.`has_pressure` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`MaterialEntity`) REQUIRE n.`has_temperature` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`MaterialEntity`) REQUIRE n.`has_vibration_level` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Valve`) REQUIRE n.`valve_position` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Equipment`) REQUIRE n.`is_active` IS NOT NULL;
-CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Pipeline`) REQUIRE n.`flow_rate` IS NOT NULL;

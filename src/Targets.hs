@@ -17,7 +17,7 @@ import Emitters.TypeScript (emitTypeScript)
 import Emitters.OpenApi (emitOpenApi)
 import Emitters.GraphQL (emitGraphQL)
 import Emitters.SMT (emitSMT)
-import Emitters.Neo4j (emitCypher)
+import Emitters.Neo4j (emitCypher, emitConstraintsCypher)
 import Emitters.Owl (emitOwlWithBase)
 import Emitters.JsonSchema (emitJsonSchema)
 import Emitters.Shacl (emitShaclWithBase)
@@ -59,7 +59,11 @@ targets =
     , Target "openapi" [] "OpenAPI 3.1 schema" Nothing (single "openapi.yaml" emitOpenApi)
     , Target "graphql" ["gql"] "GraphQL schema" Nothing (single "schema.graphql" emitGraphQL)
     , Target "smt" ["smtlib"] "SMT-LIB2 specification" Nothing (single "spec.smt2" emitSMT)
-    , Target "neo4j" [] "Neo4j Cypher" Nothing (single "graph.cypher" emitCypher)
+    , Target "neo4j" [] "Neo4j Cypher" Nothing
+        (\_ reg ->
+            [ ("graph.cypher", emitCypher reg)
+            , ("constraints.cypher", emitConstraintsCypher reg)
+            ])
     , Target "owl" [] "OWL ontology" Nothing
         (\o reg -> [("ontology.owl", emitOwlWithBase (resolveBaseIri (optBaseIri o) reg) reg)])
     , Target "jsonschema" ["json"] "JSON Schema" (Just "JSON Schema") (single "schema.json" emitJsonSchema)
