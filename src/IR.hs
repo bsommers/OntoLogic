@@ -18,9 +18,10 @@ data CompiledProperty = CompiledProperty
 
 -- | Compiled representation of a class and its resolved properties
 data CompiledClass = CompiledClass
-    { compClassName   :: Name
-    , compParentClass :: Maybe Name
-    , compProperties  :: [CompiledProperty]
+    { compClassName         :: Name
+    , compParentClass       :: Maybe Name
+    , compProperties        :: [CompiledProperty]
+    , compConditionalAxioms :: [ConditionalConstraint]
     } deriving (Show, Eq, Generic)
 
 -- | Compiled representation of a relationship connecting two classes
@@ -62,8 +63,9 @@ topologicalSortConcepts conceptList =
 -- | Compile a single concept into its CompiledClass representation
 compileClass :: [(Name, Maybe Name)] -> [FOL] -> [Property] -> [Relation] -> (Name, Maybe Name) -> CompiledClass
 compileClass conceptsList axs allProps allRels (name, parent) =
-    let localMap  = groupConstraints (getLocalConstraints name axs)
-        mergedMap = groupConstraints (getInheritedConstraints name conceptsList axs)
+    let localMap       = groupConstraints (getLocalConstraints name axs)
+        mergedMap      = groupConstraints (getInheritedConstraints name conceptsList axs)
+        conditionalAxs = getLocalConditionalConstraints name axs
 
         -- Preserves original definition order from allProps
         resolvedProps = concatMap (resolveProperty name conceptsList localMap mergedMap) allProps
@@ -81,6 +83,7 @@ compileClass conceptsList axs allProps allRels (name, parent) =
         { compClassName = name
         , compParentClass = parent
         , compProperties = resolvedProps ++ resolvedRelProps
+        , compConditionalAxioms = conditionalAxs
         }
 
 compileRelation :: [FOL] -> Relation -> CompiledRelation

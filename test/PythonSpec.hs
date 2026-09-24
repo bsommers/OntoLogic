@@ -206,6 +206,38 @@ spec = do
       exitCode `shouldBe` ExitSuccess
       stderr `shouldBe` ""
 
+    it "emitted Python model enforces conditional constraints via @model_validator" $ do
+      let reg = Registry
+                  { concepts = [("Controller", Nothing)]
+                  , axioms = [ForAll "c" (Implies (And (Predicate "Controller" [Var "c"])
+                                                       (Predicate "eq" [Var "safety_status", Constant "False"]))
+                                                  (Predicate "eq" [Var "active", Constant "False"]))]
+                  , properties = [Property "safety_status" "Controller" PTString, Property "active" "Controller" PTBoolean]
+                  , relations = []
+                  , imports = []
+                  , namespaces = []
+                  }
+          code = emitPython reg
+          script = 
+            code ++ "\n" ++
+            "import sys\n" ++
+            "from pydantic import ValidationError\n" ++
+            "# Valid: safety_status True and active True\n" ++
+            "c1 = Controller(safety_status='True', active=True)\n" ++
+            "assert c1.active is True\n" ++
+            "# Valid: safety_status False and active False\n" ++
+            "c2 = Controller(safety_status='False', active=False)\n" ++
+            "assert c2.active is False\n" ++
+            "# Invalid: safety_status False and active True should fail\n" ++
+            "try:\n" ++
+            "    Controller(safety_status='False', active=True)\n" ++
+            "    sys.exit(1)\n" ++
+            "except ValidationError:\n" ++
+            "    pass\n"
+      (exitCode, _, stderr) <- readProcessWithExitCode "python3" ["-c", script] ""
+      exitCode `shouldBe` ExitSuccess
+      stderr `shouldBe` ""
+
 
 
 

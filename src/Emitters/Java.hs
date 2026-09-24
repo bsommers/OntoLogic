@@ -3,6 +3,7 @@ module Emitters.Java where
 import OntoLogic
 import IR
 import Data.Char (toUpper)
+import Text.Read (readMaybe)
 
 emitJava :: Registry -> [(String, String)]
 emitJava = emitJavaWithPackage "ontologic.generated"
@@ -15,10 +16,73 @@ emitJavaWithPackage pkg reg =
 emitJavaClass :: String -> CompiledClass -> String
 emitJavaClass pkg cls =
     "package " ++ pkg ++ ";\n" ++
-    "import jakarta.validation.constraints.*;\n\n" ++
+    "import jakarta.validation.constraints.*;\n" ++
+    (if null (compConditionalAxioms cls) then "" else "import java.util.Objects;\n") ++
+    "\n" ++
     "public class " ++ sanitizeIdent (compClassName cls) ++ maybe "" (\p -> " extends " ++ sanitizeIdent p) (compParentClass cls) ++ " {\n" ++
     concatMap (emitFieldOrGetter (compClassName cls)) (compProperties cls) ++
+    concatMap emitJavaConditionalConstraint (zip [1..] (compConditionalAxioms cls)) ++
     "}\n"
+
+emitJavaConditionalConstraint :: (Int, ConditionalConstraint) -> String
+emitJavaConditionalConstraint (idx, ax) =
+    "    @AssertTrue(message = \"Constraint failed: " ++ escapeJava (condDescription ax) ++ "\")\n" ++
+    "    public boolean isValidConstraint" ++ show idx ++ "() {\n" ++
+    "        if (" ++ emitJavaExpr (condPremise ax) ++ ") {\n" ++
+    "            return " ++ emitJavaExpr (condConclusion ax) ++ ";\n" ++
+    "        }\n" ++
+    "        return true;\n" ++
+    "    }\n\n"
+
+emitJavaExpr :: FOL -> String
+emitJavaExpr (Predicate op args)
+    | op `elem` ["eq", "ne", "gt", "gte", "lt", "lte"] =
+        case args of
+            [Var prop, Constant val] -> emitJavaBinary op prop val
+            [Constant val, Var prop] -> emitJavaBinary (invertCompOp op) prop val
+            _ -> "true"
+    | otherwise =
+        case args of
+            (Var prop:_) -> "(\"True\".equalsIgnoreCase(String.valueOf(this." ++ sanitizeIdent prop ++ ")) || Boolean.TRUE.equals(this." ++ sanitizeIdent prop ++ "))"
+            []           -> "(\"True\".equalsIgnoreCase(String.valueOf(this." ++ sanitizeIdent op ++ ")) || Boolean.TRUE.equals(this." ++ sanitizeIdent op ++ "))"
+            _            -> "true"
+emitJavaExpr (And p1 p2) = "(" ++ emitJavaExpr p1 ++ " && " ++ emitJavaExpr p2 ++ ")"
+emitJavaExpr (Or p1 p2)  = "(" ++ emitJavaExpr p1 ++ " || " ++ emitJavaExpr p2 ++ ")"
+emitJavaExpr (Not p)     = "!(" ++ emitJavaExpr p ++ ")"
+emitJavaExpr _           = "true"
+
+emitJavaBinary :: String -> Name -> String -> String
+emitJavaBinary op prop val =
+    let fld = "this." ++ sanitizeIdent prop
+    in case op of
+        "eq" | val `elem` ["True", "true"]   -> "(\"True\".equalsIgnoreCase(String.valueOf(" ++ fld ++ ")) || Boolean.TRUE.equals(" ++ fld ++ "))"
+             | val `elem` ["False", "false"] -> "(\"False\".equalsIgnoreCase(String.valueOf(" ++ fld ++ ")) || Boolean.FALSE.equals(" ++ fld ++ "))"
+             | isNumber val                  -> "(" ++ fld ++ " != null && " ++ fld ++ " == " ++ val ++ ")"
+             | otherwise                     -> "Objects.equals(" ++ fld ++ ", \"" ++ escapeJava val ++ "\")"
+        "ne" | val `elem` ["True", "true"]   -> "(!\"True\".equalsIgnoreCase(String.valueOf(" ++ fld ++ ")) && !Boolean.TRUE.equals(" ++ fld ++ "))"
+             | val `elem` ["False", "false"] -> "(!\"False\".equalsIgnoreCase(String.valueOf(" ++ fld ++ ")) && !Boolean.FALSE.equals(" ++ fld ++ "))"
+             | isNumber val                  -> "(" ++ fld ++ " == null || " ++ fld ++ " != " ++ val ++ ")"
+             | otherwise                     -> "!Objects.equals(" ++ fld ++ ", \"" ++ escapeJava val ++ "\")"
+        "gt"  -> "(" ++ fld ++ " != null && " ++ fld ++ " > " ++ val ++ ")"
+        "gte" -> "(" ++ fld ++ " != null && " ++ fld ++ " >= " ++ val ++ ")"
+        "lt"  -> "(" ++ fld ++ " != null && " ++ fld ++ " < " ++ val ++ ")"
+        "lte" -> "(" ++ fld ++ " != null && " ++ fld ++ " <= " ++ val ++ ")"
+        _     -> "true"
+
+invertCompOp :: String -> String
+invertCompOp "gt"  = "lt"
+invertCompOp "gte" = "lte"
+invertCompOp "lt"  = "gt"
+invertCompOp "lte" = "gte"
+invertCompOp op    = op
+
+escapeJava :: String -> String
+escapeJava = concatMap (\c -> if c == '"' then "\\\"" else [c])
+
+isNumber :: String -> Bool
+isNumber s = case (readMaybe s :: Maybe Double) of
+    Just _  -> True
+    Nothing -> False
 
 capitalize :: String -> String
 capitalize [] = []

@@ -13,7 +13,7 @@
 ;; Factory Systems & Agent Swarms
 ;; ----------------------------------------------------------------------------
 (def-concept dsf:DarkSoftwareFactory cco:EngineeredSystem)
-(def-concept dsf:AutonomousSwarm cco:GroupOfAgents)
+(def-concept dsf:AutonomousSwarm cco:AgentSwarm)
 
 (def-concept dsf:FactoryRole cco:AgentRole)
 (def-concept dsf:FactoryManagerRole dsf:FactoryRole)
@@ -47,7 +47,7 @@
 (def-concept dsf:ToulminBacking cco:DescriptiveICE)
 (def-concept dsf:ToulminRebuttal cco:DescriptiveICE)
 
-(def-concept dsf:VerificationGate cco:Act)
+(def-concept dsf:VerificationGate cco:ActOfVerification)
 (def-concept dsf:DualGateIntrospection dsf:VerificationGate)
 (def-concept dsf:SafetyOfficerGate dsf:VerificationGate)
 (def-concept dsf:CapabilityRecord cco:DescriptiveICE)

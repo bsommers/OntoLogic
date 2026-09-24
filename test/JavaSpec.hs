@@ -162,3 +162,33 @@ spec = do
       case files of
         [("Asset", code)] -> code `shouldContain` "package com.custom.models;\n"
         _ -> expectationFailure "Expected single Asset file"
+
+    it "emits @AssertTrue for conditional constraints and compiles with javac" $ do
+      let reg = Registry
+                  { concepts = [("Controller", Nothing)]
+                  , axioms = [ForAll "c" (Implies (And (Predicate "Controller" [Var "c"])
+                                                       (Predicate "eq" [Var "safety_status", Constant "False"]))
+                                                  (Predicate "eq" [Var "active", Constant "False"]))]
+                  , properties = [Property "safety_status" "Controller" PTString, Property "active" "Controller" PTBoolean]
+                  , relations = []
+                  , imports = []
+                  , namespaces = []
+                  }
+          files = emitJava reg
+      case files of
+        [("Controller", code)] -> do
+          code `shouldContain` "@AssertTrue"
+          code `shouldContain` "public boolean isValidConstraint1()"
+          let tmpDir = "/tmp/javac_assert_test"
+          createDirectoryIfMissing True tmpDir
+          writeFile (tmpDir </> "Controller.java") code
+          home <- getHomeDirectory
+          (_, jarOut, _) <- readProcessWithExitCode "find" [home </> ".gradle" </> "caches", "-name", "jakarta.validation-api-*.jar"] ""
+          let jarPath = case lines jarOut of
+                          (j:_) -> j
+                          [] -> ""
+          (exitCode, _, stderr) <- readProcessWithExitCode "javac" ["-cp", jarPath, tmpDir </> "Controller.java", "-d", tmpDir] ""
+          removeDirectoryRecursive tmpDir
+          exitCode `shouldBe` ExitSuccess
+          stderr `shouldBe` ""
+        _ -> expectationFailure "Expected single Controller file"

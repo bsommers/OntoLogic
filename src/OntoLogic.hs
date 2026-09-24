@@ -4,7 +4,7 @@ module OntoLogic where
 import GHC.Generics
 import Data.Hashable
 import Text.Read (readMaybe)
-import Data.List (nub)
+import Data.List (nub, intercalate)
 import qualified Data.Set as Set
 
 type Name = String
@@ -127,6 +127,15 @@ data Term = Var Name | Constant String deriving (Show, Eq, Generic)
 
 instance Hashable FOL
 instance Hashable Term
+
+-- | Multi-premise or conditional constraint (e.g. if safety_status == False then active == False)
+data ConditionalConstraint = ConditionalConstraint
+    { condPremise     :: FOL
+    , condConclusion  :: FOL
+    , condDescription :: String
+    } deriving (Show, Eq, Generic)
+
+instance Hashable ConditionalConstraint
 
 data Relation = Relation
     { relName   :: Name
@@ -270,6 +279,51 @@ getAncestors name conceptsList = go (Set.singleton name) name
 -- | Sanitize qualified/namespaced identifiers for target languages (Java, Python, Mermaid)
 sanitizeIdent :: String -> String
 sanitizeIdent = map (\c -> if c `elem` [':', '-', '.'] then '_' else c)
+
+-- | Extract multi-premise or conditional constraints where conceptName is the subject.
+getLocalConditionalConstraints :: Name -> [FOL] -> [ConditionalConstraint]
+getLocalConditionalConstraints conceptName = concatMap (extract [])
+  where
+    extract bound (ForAll v body) = extract (v : bound) body
+    -- Pattern 1: (forall (x) (implies (C x) (implies premise conclusion)))
+    extract bound (Implies (Predicate name [Var x]) (Implies premise conclusion))
+        | name == conceptName && x `elem` bound =
+            [ConditionalConstraint premise conclusion (formatConditional premise conclusion)]
+    -- Pattern 2: (forall (x) (implies (and ... (C x) ...) conclusion))
+    extract bound (Implies ant conclusion) =
+        let conjuncts = flattenAnd ant
+            isTargetConcept (Predicate name [Var x]) = name == conceptName && x `elem` bound
+            isTargetConcept _ = False
+        in case filter isTargetConcept conjuncts of
+            [_] ->
+                let remaining = filter (not . isTargetConcept) conjuncts
+                in if null remaining
+                   then []
+                   else let premise = foldr1 And remaining
+                        in [ConditionalConstraint premise conclusion (formatConditional premise conclusion)]
+            _ -> []
+    extract _ _ = []
+
+flattenAnd :: FOL -> [FOL]
+flattenAnd (And p q) = flattenAnd p ++ flattenAnd q
+flattenAnd p = [p]
+
+formatFOL :: FOL -> String
+formatFOL (Predicate op args) = op ++ "(" ++ intercalate ", " (map formatTerm args) ++ ")"
+formatFOL (And p1 p2) = formatFOL p1 ++ " and " ++ formatFOL p2
+formatFOL (Or p1 p2)  = formatFOL p1 ++ " or " ++ formatFOL p2
+formatFOL (Not p)     = "not " ++ formatFOL p
+formatFOL (Implies p1 p2) = formatFOL p1 ++ " implies " ++ formatFOL p2
+formatFOL (Iff p1 p2) = formatFOL p1 ++ " iff " ++ formatFOL p2
+formatFOL (ForAll v p) = "forall " ++ v ++ " (" ++ formatFOL p ++ ")"
+formatFOL (Exists v p) = "exists " ++ v ++ " (" ++ formatFOL p ++ ")"
+
+formatTerm :: Term -> String
+formatTerm (Var v) = v
+formatTerm (Constant c) = c
+
+formatConditional :: FOL -> FOL -> String
+formatConditional p c = "if " ++ formatFOL p ++ " then " ++ formatFOL c
 
 
 

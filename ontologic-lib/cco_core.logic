@@ -14,6 +14,7 @@
 (def-concept cco:Person cco:Agent)
 (def-concept cco:Organization cco:Agent)
 (def-concept cco:GroupOfAgents bfo:MaterialEntity)
+(def-concept cco:AgentSwarm bfo:MaterialEntity)
 (def-concept cco:AutonomousSoftwareAgent cco:Agent)
 
 ;; ----------------------------------------------------------------------------
@@ -44,6 +45,8 @@
 ;; ----------------------------------------------------------------------------
 (def-concept cco:Act bfo:Process)
 (def-concept cco:PlannedProcess cco:Act)
+(def-concept cco:ActOfArtifactCreation cco:PlannedProcess)
+(def-concept cco:ActOfVerification cco:PlannedProcess)
 (def-concept cco:SystemFailure bfo:Process)
 (def-concept cco:SecurityEvent cco:Act)
 (def-concept cco:MaintenanceProcess cco:PlannedProcess)

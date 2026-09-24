@@ -268,8 +268,10 @@ spec = do
       loadRes <- loadRegistryWithImports dsfPath
       case loadRes of
         Left err -> expectationFailure err
-        Right reg ->
+        Right reg -> do
           lookup "dsf:DarkSoftwareFactory" (concepts reg) `shouldBe` Just (Just "cco:EngineeredSystem")
+          lookup "dsf:AutonomousSwarm" (concepts reg) `shouldBe` Just (Just "cco:AgentSwarm")
+          lookup "dsf:VerificationGate" (concepts reg) `shouldBe` Just (Just "cco:ActOfVerification")
 
     it "passes the semantic linter across the whole vendored stack (#30)" $ do
       loadRes <- loadRegistryWithImports dsfPath
