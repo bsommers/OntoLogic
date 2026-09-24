@@ -1,10 +1,26 @@
 name: CI
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: [ main, 'feature/**' ]
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+      - '**.svg'
+      - '.codegraph/**'
+      - 'LICENSE'
   pull_request:
     branches: [ main ]
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+      - '**.svg'
+      - '.codegraph/**'
+      - 'LICENSE'
 
 jobs:
   haskell-test:
