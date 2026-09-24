@@ -3,12 +3,16 @@
 "IndependentContinuant": { shape: class }
 "MaterialEntity": { shape: class }
 "Object": { shape: class }
-"Occurrent": { shape: class }
-"Process": { shape: class }
+"GDC": { shape: class }
+"InformationContentEntity": { shape: class }
+"SDC": { shape: class }
+"RealizableEntity": { shape: class }
 "Role": { shape: class }
 "Function": { shape: class }
-"InformationContentEntity": { shape: class }
+"Occurrent": { shape: class }
+"Process": { shape: class }
 "SoftwareComponent": { shape: class }
+"SoftwareCode": { shape: class }
 "SecurityArtifact": { shape: class }
 "DigitalCertificate": { shape: class }
 "PrivateKey": { shape: class }
@@ -26,22 +30,28 @@
 "EncryptionProcess": { shape: class }
 "KeyRotationProcess": { shape: class }
 "PenetrationTestingProcess": { shape: class }
+"ComputingProcess": { shape: class }
+"SoftwareProcess": { shape: class }
 "SecurityRole": { shape: class }
 "CISORole": { shape: class }
 "SecurityAnalystRole": { shape: class }
 "AttackerRole": { shape: class }
-"TrustedEntity": { shape: class }
+"TrustedRole": { shape: class }
 
 "Continuant" -> "Entity"
 "IndependentContinuant" -> "Continuant"
 "MaterialEntity" -> "IndependentContinuant"
 "Object" -> "MaterialEntity"
+"GDC" -> "Continuant"
+"InformationContentEntity" -> "GDC"
+"SDC" -> "Continuant"
+"RealizableEntity" -> "SDC"
+"Role" -> "RealizableEntity"
+"Function" -> "RealizableEntity"
 "Occurrent" -> "Entity"
 "Process" -> "Occurrent"
-"Role" -> "Continuant"
-"Function" -> "Continuant"
-"InformationContentEntity" -> "Continuant"
-
+"SoftwareComponent" -> "Object"
+"SoftwareCode" -> "InformationContentEntity"
 "SecurityArtifact" -> "InformationContentEntity"
 "DigitalCertificate" -> "SecurityArtifact"
 "PrivateKey" -> "SecurityArtifact"
@@ -59,13 +69,19 @@
 "EncryptionProcess" -> "SecurityProcess"
 "KeyRotationProcess" -> "SecurityProcess"
 "PenetrationTestingProcess" -> "SecurityProcess"
+"ComputingProcess" -> "Process"
+"SoftwareProcess" -> "ComputingProcess"
 "SecurityRole" -> "Role"
 "CISORole" -> "SecurityRole"
 "SecurityAnalystRole" -> "SecurityRole"
 "AttackerRole" -> "SecurityRole"
-"TrustedEntity" -> "Object"
+"TrustedRole" -> "Role"
 "DigitalCertificate"."is_valid": Boolean
 "PrivateKey"."key_length": Integer
 "SoftwareComponent"."has_vulnerability": Boolean
 "SecurityArtifact"."encryption_enabled": Boolean
 "Vulnerability"."risk_score": Integer
+"Object"."participates_in": Process
+"Object"."bearer_of": Role
+"Process"."realizes": RealizableEntity
+"InformationContentEntity"."concretizes": Process

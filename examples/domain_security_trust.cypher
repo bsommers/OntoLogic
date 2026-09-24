@@ -12,22 +12,36 @@ MERGE (n)-[:SUBCLASS_OF]->(p);
 MERGE (n:OntologyClass {name: 'Object'})
 MERGE (p:OntologyClass {name: 'MaterialEntity'})
 MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'GDC'})
+MERGE (p:OntologyClass {name: 'Continuant'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'InformationContentEntity'})
+MERGE (p:OntologyClass {name: 'GDC'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'SDC'})
+MERGE (p:OntologyClass {name: 'Continuant'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'RealizableEntity'})
+MERGE (p:OntologyClass {name: 'SDC'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Role'})
+MERGE (p:OntologyClass {name: 'RealizableEntity'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'Function'})
+MERGE (p:OntologyClass {name: 'RealizableEntity'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
 MERGE (n:OntologyClass {name: 'Occurrent'})
 MERGE (p:OntologyClass {name: 'Entity'})
 MERGE (n)-[:SUBCLASS_OF]->(p);
 MERGE (n:OntologyClass {name: 'Process'})
 MERGE (p:OntologyClass {name: 'Occurrent'})
 MERGE (n)-[:SUBCLASS_OF]->(p);
-MERGE (n:OntologyClass {name: 'Role'})
-MERGE (p:OntologyClass {name: 'Continuant'})
+MERGE (n:OntologyClass {name: 'SoftwareComponent'})
+MERGE (p:OntologyClass {name: 'Object'})
 MERGE (n)-[:SUBCLASS_OF]->(p);
-MERGE (n:OntologyClass {name: 'Function'})
-MERGE (p:OntologyClass {name: 'Continuant'})
+MERGE (n:OntologyClass {name: 'SoftwareCode'})
+MERGE (p:OntologyClass {name: 'InformationContentEntity'})
 MERGE (n)-[:SUBCLASS_OF]->(p);
-MERGE (n:OntologyClass {name: 'InformationContentEntity'})
-MERGE (p:OntologyClass {name: 'Continuant'})
-MERGE (n)-[:SUBCLASS_OF]->(p);
-MERGE (n:OntologyClass {name: 'SoftwareComponent'});
 MERGE (n:OntologyClass {name: 'SecurityArtifact'})
 MERGE (p:OntologyClass {name: 'InformationContentEntity'})
 MERGE (n)-[:SUBCLASS_OF]->(p);
@@ -79,6 +93,12 @@ MERGE (n)-[:SUBCLASS_OF]->(p);
 MERGE (n:OntologyClass {name: 'PenetrationTestingProcess'})
 MERGE (p:OntologyClass {name: 'SecurityProcess'})
 MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'ComputingProcess'})
+MERGE (p:OntologyClass {name: 'Process'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'SoftwareProcess'})
+MERGE (p:OntologyClass {name: 'ComputingProcess'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
 MERGE (n:OntologyClass {name: 'SecurityRole'})
 MERGE (p:OntologyClass {name: 'Role'})
 MERGE (n)-[:SUBCLASS_OF]->(p);
@@ -91,8 +111,8 @@ MERGE (n)-[:SUBCLASS_OF]->(p);
 MERGE (n:OntologyClass {name: 'AttackerRole'})
 MERGE (p:OntologyClass {name: 'SecurityRole'})
 MERGE (n)-[:SUBCLASS_OF]->(p);
-MERGE (n:OntologyClass {name: 'TrustedEntity'})
-MERGE (p:OntologyClass {name: 'Object'})
+MERGE (n:OntologyClass {name: 'TrustedRole'})
+MERGE (p:OntologyClass {name: 'Role'})
 MERGE (n)-[:SUBCLASS_OF]->(p);
 // Axiom Validations
 // Axiom validation: PrivateKey key_length gte 2048

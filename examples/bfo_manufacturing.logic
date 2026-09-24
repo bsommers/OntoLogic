@@ -34,41 +34,45 @@
 (def-concept ManufacturingProcess Process)
 (def-concept AssemblyProcess ManufacturingProcess)
 (def-concept WeldingProcess ManufacturingProcess)
+(def-concept ComputingProcess Process)
+(def-concept SoftwareProcess ComputingProcess) ; Running program execution (Occurrent)
 
 ; Domain Roles
 (def-concept OperatorRole Role)
 (def-concept SafetyRole Role)
 
 ; Domain Information
-(def-concept Software InformationContentEntity)
-(def-concept ControlLogic Software)
+(def-concept SoftwareCode InformationContentEntity) ; Software code specification (ICE / GDC)
+(def-concept ControlLogic SoftwareCode)
 
 ; --- Relations (Properties) ---
-; Modeling RO (Relation Ontology) style relations as properties where simple
-(def-property participates_in Object String) ; Simplified, ideally Object -> Process
-(def-property has_quality Object String)
-(def-property realizes Object String) ; Object realizes Role
+; BFO Relations between entities
+(def-property participates_in Object Process) ; Object participates in Process
+(def-property bearer_of Object Role) ; Object bears Role
+(def-property realizes Process Function) ; Process realizes Function
+(def-property concretizes InformationContentEntity Process) ; ICE concretized in Process execution
 
 (def-property duration Process Integer)
+(def-property is_running ManufacturingProcess Boolean)
 
 ; --- Axioms ---
 
-; 1. All Machines must participate in some Manufacturing Process (simplified existence check logic)
-; (forall (m) (implies (Machine m) (exists (p) ...))) - Parser limited on cross-type refs in properties
-; So we keep it simple:
-
-; 2. Roles: An OperatorRole is realized by a Human (if we had Human)
-; Let's say a WeldingRobot has a WeldingFunction
+; 1. Welding Robots have a WeldingFunction
 (def-concept WeldingFunction Function)
 (forall (r)
     (implies (Robot r) (exists (f) (Function f))))
 
-; 3. Process Logic: A WeldingProcess requires a WeldingRobot
-; (Abstracting this as we don't have multi-concept relations easily defined yet other than predicates)
-; (predicate requires Process Object)
+; 2. Process Participation: WeldingProcess has an Object participant
+(forall (p)
+    (implies (WeldingProcess p)
+             (exists (m) (and (Robot m) (participates_in m p)))))
 
-(def-property is_running ManufacturingProcess Boolean)
+; 3. Software Execution: Running SoftwareProcess concretizes SoftwareCode
+(forall (p)
+    (implies (SoftwareProcess p)
+             (exists (c) (and (SoftwareCode c) (concretizes c p)))))
 
 ; 4. Active processes must have positive duration
 (forall (p)
     (implies (and (ManufacturingProcess p) (eq is_running True)) (gt duration 0)))
+

@@ -68,7 +68,9 @@ classDiagram
     class RefiningProcess["RefiningProcess"]
     class TransportProcess["TransportProcess"]
     class MaintenanceProcess["MaintenanceProcess"]
-    class Software["Software"]
+    class ComputingProcess["ComputingProcess"]
+    class SoftwareProcess["SoftwareProcess"]
+    class SoftwareCode["SoftwareCode"]
     class ControlLogic["ControlLogic"]
     class SensorData["SensorData"]
     class SafetyProtocol["SafetyProtocol"]
@@ -142,8 +144,10 @@ classDiagram
     IndustrialProcess <|-- RefiningProcess
     IndustrialProcess <|-- TransportProcess
     IndustrialProcess <|-- MaintenanceProcess
-    InformationContentEntity <|-- Software
-    Software <|-- ControlLogic
+    Process <|-- ComputingProcess
+    ComputingProcess <|-- SoftwareProcess
+    InformationContentEntity <|-- SoftwareCode
+    SoftwareCode <|-- ControlLogic
     InformationContentEntity <|-- SensorData
     InformationContentEntity <|-- SafetyProtocol
     InformationContentEntity <|-- LimitBreachEvent
@@ -157,3 +161,7 @@ classDiagram
     PackagingMachine : +Integer items_per_minute
     Scanner : +Boolean defect_detected
     Scanner : +Integer scan_resolution_microns
+    Object : +Process participates_in
+    Object : +Role bearer_of
+    Process : +Function realizes
+    InformationContentEntity : +Process concretizes

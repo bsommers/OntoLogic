@@ -97,10 +97,12 @@
 (def-concept RefiningProcess IndustrialProcess)
 (def-concept TransportProcess IndustrialProcess)
 (def-concept MaintenanceProcess IndustrialProcess)
+(def-concept ComputingProcess Process)
+(def-concept SoftwareProcess ComputingProcess) ; Running program execution (Occurrent)
 
 ; Information (Unified)
-(def-concept Software InformationContentEntity)
-(def-concept ControlLogic Software)
+(def-concept SoftwareCode InformationContentEntity) ; Software code specification (ICE)
+(def-concept ControlLogic SoftwareCode)
 (def-concept SensorData InformationContentEntity)
 (def-concept SafetyProtocol InformationContentEntity)
 (def-concept LimitBreachEvent InformationContentEntity)
@@ -117,6 +119,12 @@
 
 (def-property defect_detected Scanner Boolean)
 (def-property scan_resolution_microns Scanner Integer)
+
+; --- BFO Relations ---
+(def-property participates_in Object Process)
+(def-property bearer_of Object Role)
+(def-property realizes Process Function)
+(def-property concretizes InformationContentEntity Process)
 
 ; --- Axioms (Selected Highlights) ---
 
@@ -141,3 +149,10 @@
 (forall (p)
     (implies (and (Pump p) (gt has_vibration_level 50))
              (exists (r) (FailureRisk r))))
+
+; 6. Software Execution: Running SoftwareProcess concretizes SoftwareCode
+(forall (p)
+    (implies (SoftwareProcess p)
+             (exists (c) (and (SoftwareCode c)
+                              (concretizes c p)))))
+

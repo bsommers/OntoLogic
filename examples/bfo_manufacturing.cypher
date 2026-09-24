@@ -63,17 +63,23 @@ MERGE (n)-[:SUBCLASS_OF]->(p);
 MERGE (n:OntologyClass {name: 'WeldingProcess'})
 MERGE (p:OntologyClass {name: 'ManufacturingProcess'})
 MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'ComputingProcess'})
+MERGE (p:OntologyClass {name: 'Process'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'SoftwareProcess'})
+MERGE (p:OntologyClass {name: 'ComputingProcess'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
 MERGE (n:OntologyClass {name: 'OperatorRole'})
 MERGE (p:OntologyClass {name: 'Role'})
 MERGE (n)-[:SUBCLASS_OF]->(p);
 MERGE (n:OntologyClass {name: 'SafetyRole'})
 MERGE (p:OntologyClass {name: 'Role'})
 MERGE (n)-[:SUBCLASS_OF]->(p);
-MERGE (n:OntologyClass {name: 'Software'})
+MERGE (n:OntologyClass {name: 'SoftwareCode'})
 MERGE (p:OntologyClass {name: 'InformationContentEntity'})
 MERGE (n)-[:SUBCLASS_OF]->(p);
 MERGE (n:OntologyClass {name: 'ControlLogic'})
-MERGE (p:OntologyClass {name: 'Software'})
+MERGE (p:OntologyClass {name: 'SoftwareCode'})
 MERGE (n)-[:SUBCLASS_OF]->(p);
 MERGE (n:OntologyClass {name: 'WeldingFunction'})
 MERGE (p:OntologyClass {name: 'Function'})

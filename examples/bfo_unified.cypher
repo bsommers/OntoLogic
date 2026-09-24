@@ -204,11 +204,17 @@ MERGE (n)-[:SUBCLASS_OF]->(p);
 MERGE (n:OntologyClass {name: 'MaintenanceProcess'})
 MERGE (p:OntologyClass {name: 'IndustrialProcess'})
 MERGE (n)-[:SUBCLASS_OF]->(p);
-MERGE (n:OntologyClass {name: 'Software'})
+MERGE (n:OntologyClass {name: 'ComputingProcess'})
+MERGE (p:OntologyClass {name: 'Process'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'SoftwareProcess'})
+MERGE (p:OntologyClass {name: 'ComputingProcess'})
+MERGE (n)-[:SUBCLASS_OF]->(p);
+MERGE (n:OntologyClass {name: 'SoftwareCode'})
 MERGE (p:OntologyClass {name: 'InformationContentEntity'})
 MERGE (n)-[:SUBCLASS_OF]->(p);
 MERGE (n:OntologyClass {name: 'ControlLogic'})
-MERGE (p:OntologyClass {name: 'Software'})
+MERGE (p:OntologyClass {name: 'SoftwareCode'})
 MERGE (n)-[:SUBCLASS_OF]->(p);
 MERGE (n:OntologyClass {name: 'SensorData'})
 MERGE (p:OntologyClass {name: 'InformationContentEntity'})

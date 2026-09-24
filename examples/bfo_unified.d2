@@ -67,7 +67,9 @@
 "RefiningProcess": { shape: class }
 "TransportProcess": { shape: class }
 "MaintenanceProcess": { shape: class }
-"Software": { shape: class }
+"ComputingProcess": { shape: class }
+"SoftwareProcess": { shape: class }
+"SoftwareCode": { shape: class }
 "ControlLogic": { shape: class }
 "SensorData": { shape: class }
 "SafetyProtocol": { shape: class }
@@ -142,8 +144,10 @@
 "RefiningProcess" -> "IndustrialProcess"
 "TransportProcess" -> "IndustrialProcess"
 "MaintenanceProcess" -> "IndustrialProcess"
-"Software" -> "InformationContentEntity"
-"ControlLogic" -> "Software"
+"ComputingProcess" -> "Process"
+"SoftwareProcess" -> "ComputingProcess"
+"SoftwareCode" -> "InformationContentEntity"
+"ControlLogic" -> "SoftwareCode"
 "SensorData" -> "InformationContentEntity"
 "SafetyProtocol" -> "InformationContentEntity"
 "LimitBreachEvent" -> "InformationContentEntity"
@@ -157,3 +161,7 @@
 "PackagingMachine"."items_per_minute": Integer
 "Scanner"."defect_detected": Boolean
 "Scanner"."scan_resolution_microns": Integer
+"Object"."participates_in": Process
+"Object"."bearer_of": Role
+"Process"."realizes": Function
+"InformationContentEntity"."concretizes": Process

@@ -20,9 +20,11 @@
 "ManufacturingProcess": { shape: class }
 "AssemblyProcess": { shape: class }
 "WeldingProcess": { shape: class }
+"ComputingProcess": { shape: class }
+"SoftwareProcess": { shape: class }
 "OperatorRole": { shape: class }
 "SafetyRole": { shape: class }
-"Software": { shape: class }
+"SoftwareCode": { shape: class }
 "ControlLogic": { shape: class }
 "WeldingFunction": { shape: class }
 
@@ -47,13 +49,16 @@
 "ManufacturingProcess" -> "Process"
 "AssemblyProcess" -> "ManufacturingProcess"
 "WeldingProcess" -> "ManufacturingProcess"
+"ComputingProcess" -> "Process"
+"SoftwareProcess" -> "ComputingProcess"
 "OperatorRole" -> "Role"
 "SafetyRole" -> "Role"
-"Software" -> "InformationContentEntity"
-"ControlLogic" -> "Software"
+"SoftwareCode" -> "InformationContentEntity"
+"ControlLogic" -> "SoftwareCode"
 "WeldingFunction" -> "Function"
-"Object"."participates_in": String
-"Object"."has_quality": String
-"Object"."realizes": String
+"Object"."participates_in": Process
+"Object"."bearer_of": Role
+"Process"."realizes": Function
+"InformationContentEntity"."concretizes": Process
 "Process"."duration": Integer
 "ManufacturingProcess"."is_running": Boolean

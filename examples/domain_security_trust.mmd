@@ -4,12 +4,16 @@ classDiagram
     class IndependentContinuant["IndependentContinuant"]
     class MaterialEntity["MaterialEntity"]
     class Object["Object"]
-    class Occurrent["Occurrent"]
-    class Process["Process"]
+    class GDC["GDC"]
+    class InformationContentEntity["InformationContentEntity"]
+    class SDC["SDC"]
+    class RealizableEntity["RealizableEntity"]
     class Role["Role"]
     class Function["Function"]
-    class InformationContentEntity["InformationContentEntity"]
+    class Occurrent["Occurrent"]
+    class Process["Process"]
     class SoftwareComponent["SoftwareComponent"]
+    class SoftwareCode["SoftwareCode"]
     class SecurityArtifact["SecurityArtifact"]
     class DigitalCertificate["DigitalCertificate"]
     class PrivateKey["PrivateKey"]
@@ -27,20 +31,27 @@ classDiagram
     class EncryptionProcess["EncryptionProcess"]
     class KeyRotationProcess["KeyRotationProcess"]
     class PenetrationTestingProcess["PenetrationTestingProcess"]
+    class ComputingProcess["ComputingProcess"]
+    class SoftwareProcess["SoftwareProcess"]
     class SecurityRole["SecurityRole"]
     class CISORole["CISORole"]
     class SecurityAnalystRole["SecurityAnalystRole"]
     class AttackerRole["AttackerRole"]
-    class TrustedEntity["TrustedEntity"]
+    class TrustedRole["TrustedRole"]
     Entity <|-- Continuant
     Continuant <|-- IndependentContinuant
     IndependentContinuant <|-- MaterialEntity
     MaterialEntity <|-- Object
+    Continuant <|-- GDC
+    GDC <|-- InformationContentEntity
+    Continuant <|-- SDC
+    SDC <|-- RealizableEntity
+    RealizableEntity <|-- Role
+    RealizableEntity <|-- Function
     Entity <|-- Occurrent
     Occurrent <|-- Process
-    Continuant <|-- Role
-    Continuant <|-- Function
-    Continuant <|-- InformationContentEntity
+    Object <|-- SoftwareComponent
+    InformationContentEntity <|-- SoftwareCode
     InformationContentEntity <|-- SecurityArtifact
     SecurityArtifact <|-- DigitalCertificate
     SecurityArtifact <|-- PrivateKey
@@ -58,13 +69,19 @@ classDiagram
     SecurityProcess <|-- EncryptionProcess
     SecurityProcess <|-- KeyRotationProcess
     SecurityProcess <|-- PenetrationTestingProcess
+    Process <|-- ComputingProcess
+    ComputingProcess <|-- SoftwareProcess
     Role <|-- SecurityRole
     SecurityRole <|-- CISORole
     SecurityRole <|-- SecurityAnalystRole
     SecurityRole <|-- AttackerRole
-    Object <|-- TrustedEntity
+    Role <|-- TrustedRole
     DigitalCertificate : +Boolean is_valid
     PrivateKey : +Integer key_length
     SoftwareComponent : +Boolean has_vulnerability
     SecurityArtifact : +Boolean encryption_enabled
     Vulnerability : +Integer risk_score
+    Object : +Process participates_in
+    Object : +Role bearer_of
+    Process : +RealizableEntity realizes
+    InformationContentEntity : +Process concretizes

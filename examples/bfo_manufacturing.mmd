@@ -21,9 +21,11 @@ classDiagram
     class ManufacturingProcess["ManufacturingProcess"]
     class AssemblyProcess["AssemblyProcess"]
     class WeldingProcess["WeldingProcess"]
+    class ComputingProcess["ComputingProcess"]
+    class SoftwareProcess["SoftwareProcess"]
     class OperatorRole["OperatorRole"]
     class SafetyRole["SafetyRole"]
-    class Software["Software"]
+    class SoftwareCode["SoftwareCode"]
     class ControlLogic["ControlLogic"]
     class WeldingFunction["WeldingFunction"]
     Entity <|-- Continuant
@@ -47,13 +49,16 @@ classDiagram
     Process <|-- ManufacturingProcess
     ManufacturingProcess <|-- AssemblyProcess
     ManufacturingProcess <|-- WeldingProcess
+    Process <|-- ComputingProcess
+    ComputingProcess <|-- SoftwareProcess
     Role <|-- OperatorRole
     Role <|-- SafetyRole
-    InformationContentEntity <|-- Software
-    Software <|-- ControlLogic
+    InformationContentEntity <|-- SoftwareCode
+    SoftwareCode <|-- ControlLogic
     Function <|-- WeldingFunction
-    Object : +String participates_in
-    Object : +String has_quality
-    Object : +String realizes
+    Object : +Process participates_in
+    Object : +Role bearer_of
+    Process : +Function realizes
+    InformationContentEntity : +Process concretizes
     Process : +Integer duration
     ManufacturingProcess : +Boolean is_running
