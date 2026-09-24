@@ -37,3 +37,40 @@ spec = describe "FOL theory translation (#18)" $ do
         let smt = "(set-logic ALL)\n(declare-sort Entity 0)\n" ++ theoryText (buildTheory tank) ++ "(check-sat)\n"
         (_, out, _) <- readProcessWithExitCode "z3" ["-in"] smt
         out `shouldSatisfy` ("sat" `isPrefixOf`)
+
+    describe "binary property relations and boolean predicates (#58)" $ do
+        it "translates binary def-property with concept range into relation predicate" $ do
+            let reg = load $ unlines
+                    [ "(def-concept Device)"
+                    , "(def-concept Sensor)"
+                    , "(def-property connects_to Device Sensor)"
+                    , "(forall (d s) (implies (connects_to d s) (Device d)))"
+                    ]
+                th = buildTheory reg
+            theorySkipped th `shouldBe` []
+            theoryAxioms th `shouldBe`
+                ["(assert (forall ((v_d Entity)) (forall ((v_s Entity)) (=> (rel_connects_to v_d v_s) (is_Device v_d)))))\n"]
+            theoryDecls th `shouldContain` "(declare-fun rel_connects_to (Entity Entity) Bool)\n"
+
+        it "translates boolean literal comparisons (eq prop True/False)" $ do
+            let reg = load $ unlines
+                    [ "(def-concept Node)"
+                    , "(def-property is_valid Node Boolean)"
+                    , "(forall (x) (implies (Node x) (eq is_valid True)))"
+                    ]
+                th = buildTheory reg
+            theorySkipped th `shouldBe` []
+            theoryAxioms th `shouldBe`
+                ["(assert (forall ((v_x Entity)) (=> (is_Node v_x) (= (prop_is_valid v_x) true))))\n"]
+
+        it "translates 0-ary boolean predicates (is_active)" $ do
+            let reg = load $ unlines
+                    [ "(def-concept Service)"
+                    , "(def-property is_active Service Boolean)"
+                    , "(forall (x) (implies (Service x) (is_active)))"
+                    ]
+                th = buildTheory reg
+            theorySkipped th `shouldBe` []
+            theoryAxioms th `shouldBe`
+                ["(assert (forall ((v_x Entity)) (=> (is_Service v_x) (prop_is_active v_x))))\n"]
+

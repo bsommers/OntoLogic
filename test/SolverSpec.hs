@@ -212,7 +212,23 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
         it "lists axioms it could not translate" $ do
             let reg = load "(def-concept A) (definedIn \"a\" \"b\")"
             length (untranslatedAxioms reg) `shouldBe` 1
+
+        it "solves ontologies with binary property relations and boolean predicates (#58)" $ do
+            let reg = load $ unlines
+                  [ "(def-concept Device)"
+                  , "(def-concept Sensor)"
+                  , "(def-property connects_to Device Sensor)"
+                  , "(def-property is_active Device Boolean)"
+                  , "(forall (d s) (implies (connects_to d s) (Device d)))"
+                  , "(forall (d) (implies (Device d) (eq is_active True)))"
+                  ]
+            untranslatedAxioms reg `shouldBe` []
+            consistency <- checkConsistencyWith Z3 reg
+            consistency `shouldSatisfy` (\r -> case r of Sat _ -> True; _ -> False)
+            findUnsatConceptsWith Z3 reg `shouldReturn` Right []
+
         it "checks bfo_2020 concepts in one solver run within 60s" $ do
+
             loaded <- loadRegistryWithImports "ontologic-lib/bfo_2020.logic"
             case loaded of
               Left err -> expectationFailure err

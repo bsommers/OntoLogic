@@ -79,6 +79,8 @@ instance Hashable Value
 parseValue :: String -> Value
 parseValue "True"  = VBool True
 parseValue "False" = VBool False
+parseValue "true"  = VBool True
+parseValue "false" = VBool False
 parseValue str =
     case (readMaybe str :: Maybe Integer) of
         Just n -> VInt n

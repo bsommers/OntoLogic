@@ -15,6 +15,7 @@ module FOLTheory
     ) where
 
 import Data.List (nub)
+import Data.Char (toLower)
 import qualified Data.Map as Map
 import OntoLogic
 import Emitters.SMT (smtNumeral, mapSmtType)
@@ -49,10 +50,17 @@ varName v = "v_" ++ sanitizeIdent v
 buildTheory :: Registry -> Theory
 buildTheory reg =
     let conceptNames = nub (map fst (concepts reg))
-        relNames = nub (map relName (relations reg))
+        -- Relations include def-relation and binary def-property whose range is an entity/custom concept
+        isEntityProperty p = case rangeType p of
+            PTCustom _ -> True
+            _          -> False
+        relProps = [ propName p | p <- properties reg, isEntityProperty p ]
+        relNames = nub (map relName (relations reg) ++ relProps)
+
+        dataProps = [ p | p <- properties reg, not (isEntityProperty p) ]
         -- values are already Maybe; equal types survive, a clash collapses to Nothing
         typed = Map.fromListWith (\a b -> if a == b then a else Nothing)
-                    [ (propName p, Just (rangeType p)) | p <- properties reg ]
+                    [ (propName p, Just (rangeType p)) | p <- dataProps ]
         env = Env conceptNames relNames (Map.mapMaybe id typed)
         decls =
             concatMap (\c -> "(declare-fun " ++ conceptPred c ++ " (Entity) Bool)\n") conceptNames ++
@@ -81,19 +89,40 @@ translate env bound f = case f of
     quant q v b = (\s -> "(" ++ q ++ " ((" ++ varName v ++ " Entity)) " ++ s ++ ")") <$> translate env (v : bound) b
     bin op a b = (\x y -> "(" ++ op ++ " " ++ x ++ " " ++ y ++ ")") <$> translate env bound a <*> translate env bound b
 
+    predicate name []
+        | Just PTBoolean <- Map.lookup name (envProps env) = case bound of
+            [] -> Left ("boolean property " ++ name ++ " outside any quantifier")
+            (subject : _) -> Right ("(" ++ propFun name ++ " " ++ varName subject ++ ")")
+        | otherwise = Left ("unsupported 0-ary predicate " ++ name)
+
     predicate name [Var v]
-        | name `elem` envConcepts env && v `elem` bound = Right ("(" ++ conceptPred name ++ " " ++ varName v ++ ")")
+        | name `elem` envConcepts env && v `elem` bound =
+            Right ("(" ++ conceptPred name ++ " " ++ varName v ++ ")")
+        | Just PTBoolean <- Map.lookup name (envProps env), v `elem` bound =
+            Right ("(" ++ propFun name ++ " " ++ varName v ++ ")")
+
     predicate name [Var a, Var b]
         | name `elem` envRelations env && a `elem` bound && b `elem` bound =
             Right ("(" ++ relPred name ++ " " ++ varName a ++ " " ++ varName b ++ ")")
-    predicate opStr [Var prop, Constant val]
-        | Just op <- parseCompOp opStr = comparison op prop val
+
+    predicate opStr [Var prop, term]
+        | Just op <- parseCompOp opStr, Just val <- termVal term = case bound of
+            [] -> Left ("comparison on " ++ prop ++ " outside any quantifier")
+            (subject : _) -> comparison op subject prop val
+
+    predicate opStr [Var subj, Var prop, term]
+        | Just op <- parseCompOp opStr, Just val <- termVal term, subj `elem` bound =
+            comparison op subj prop val
+
     predicate name args = Left ("unsupported predicate " ++ name ++ "/" ++ show (length args))
 
-    comparison op prop val = case (bound, Map.lookup prop (envProps env)) of
-        ([], _) -> Left ("comparison on " ++ prop ++ " outside any quantifier")
-        (_, Nothing) -> Left ("unknown or ambiguously typed property " ++ prop)
-        (subject : _, Just pType)
+    termVal (Constant v) = Just v
+    termVal (Var v) | map toLower v `elem` ["true", "false"] = Just v
+    termVal _ = Nothing
+
+    comparison op subject prop val = case Map.lookup prop (envProps env) of
+        Nothing -> Left ("unknown or ambiguously typed property " ++ prop)
+        Just pType
             | op `notElem` [OpEq, OpNe] && pType `notElem` numeric ->
                 Left ("ordering comparison on non-numeric property " ++ prop)
             | otherwise -> do

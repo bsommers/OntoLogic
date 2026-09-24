@@ -177,6 +177,10 @@ parseTerm :: Parser Term
 parseTerm = (Constant <$> try stringLiteral) 
         <|> (try (Constant . show <$> (L.signed sc L.float :: Parser Double)))
         <|> (try (Constant . show <$> (L.signed sc L.decimal :: Parser Integer)))
+        <|> (try (keyword "True" >> pure (Constant "True")))
+        <|> (try (keyword "False" >> pure (Constant "False")))
+        <|> (try (keyword "true" >> pure (Constant "True")))
+        <|> (try (keyword "false" >> pure (Constant "False")))
         <|> (Var <$> identifier)
 
 identifier :: Parser String
