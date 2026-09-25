@@ -19,6 +19,7 @@ data-files:
     ontologic-lib/bfo_2020.logic
     ontologic-lib/cco_core.logic
     ontologic-lib/ecosystem.logic
+    ontologic-lib/ecosystem_unified.logic
     ontologic-lib/factory_domain.logic
     ontologic-lib/iso_42001_eu_ai_act.logic
     ontologic-lib/mitre_atlas.logic
@@ -29,6 +30,7 @@ data-files:
     ontologic-lib/nist_sp800_53.logic
     ontologic-lib/ocsf_schema.logic
     ontologic-lib/sigma_rules.logic
+    ontologic-lib/software_systems.logic
     ontologic-lib/stix_cve.logic
     ontologic-lib/uco_observables.logic
 
@@ -155,10 +157,12 @@ test-suite ontologic-test
   other-modules:
       AIGovernanceSpec
       AutonomousAISpec
+      CardinalitySpec
       CompileSpec
       ComplianceGRCSpec
       D2Spec
       EcosystemSpec
+      EcosystemUnifiedSpec
       ExamplesSpec
       FOLTheorySpec
       GoSpec
@@ -185,6 +189,7 @@ test-suite ontologic-test
       RustSpec
       ShaclSpec
       SMTSpec
+      SoftwareSystemsSpec
       SolverSpec
       StandardLibrarySpec
       TargetsSpec

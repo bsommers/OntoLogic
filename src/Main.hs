@@ -12,7 +12,7 @@ import IR (compileRegistry, irUnmappedAxioms)
 import Loader (loadRegistryWithLibPathsAndSource)
 import Linter (lintRegistryDiagnosticsWithSource)
 import REPL (runREPL)
-import Solver (checkConsistencyWith, findUnsatConceptsWith, untranslatedAxioms, resolveProver, solverExitCode, worst, SolverResult(..))
+import Solver (checkConsistencyWith, findUnsatConceptsWith, untranslatedAxioms, resolveProver, solverExitCode, worst, SolverResult(..), extractModel, explainUnsatWith, UnsatExplanation(..))
 import Targets (lookupTarget, targetHelp, targetEmit, targetLabel, targetName, targetWarnAs, defaultEmitOptions, EmitOptions(..))
 import LSP (runLSPServer)
 
@@ -28,6 +28,8 @@ data Args = Args
   , lspMode       :: Bool
   , solveMode     :: Bool
   , warnUnmapped  :: Bool
+  , explainUnsat  :: Bool
+  , inspectModel  :: Bool
   , libPaths      :: [String]
   }
 
@@ -46,6 +48,8 @@ argsParser = info (helper <*> opts) fullDesc
       <*> switch (long "lsp" <> help "Start Language Server Protocol (LSP) stdio server")
       <*> switch (long "solve" <> help "Run SMT solver consistency and satisfiability check")
       <*> switch (long "warn-unmapped" <> help "Warn about unmapped complex/relational axioms during lint or compilation")
+      <*> switch (long "explain-unsat" <> help "Explain UNSAT contradictions via SMT-LIB2 unsatisfiable core extraction")
+      <*> switch (long "inspect-model" <> help "Print full SMT model valuation for satisfiable ontologies")
       <*> many (strOption (long "lib-path" <> metavar "DIR" <> help "Extra directory searched for imports (repeatable; also $ONTOLOGIC_PATH)"))
 
 main :: IO ()
@@ -68,14 +72,14 @@ main = do
                         if not (null errors)
                             then mapM_ putStrLn errors >> exitFailure
                             else if solveMode args || target args == Just "solve"
-                                then runSolverCheck (proverBackend args) registry
+                                then runSolverCheck (explainUnsat args) (inspectModel args) (proverBackend args) registry
                                 else case (maybe "lint" id (target args), output args) of
                                     ("lint", _) -> processTarget (warnUnmapped args) "lint" "." (javaPackage args) (baseIri args) (render args) registry
                                     (t, Just out) -> processTarget (warnUnmapped args) t out (javaPackage args) (baseIri args) (render args) registry
                                     (t, Nothing) -> putStrLn ("Error: --output is required for target: " ++ t) >> exitFailure
 
-runSolverCheck :: Maybe String -> Registry -> IO ()
-runSolverCheck maybeP reg =
+runSolverCheck :: Bool -> Bool -> Maybe String -> Registry -> IO ()
+runSolverCheck showExplain showModel maybeP reg =
     case resolveProver maybeP of
         Left msg -> putStrLn msg >> exitFailure
         Right prover -> do
@@ -86,12 +90,28 @@ runSolverCheck maybeP reg =
 
             -- Consistency: can the axioms be satisfied at all?
             res <- checkConsistencyWith prover reg
-            putStrLn $ case res of
-                Sat _ -> "✅ SMT Satisfiable (SAT) — Ontology is logically consistent" ++
-                         (if null skipped then "." else " for the " ++ show (length (axioms reg) - length skipped) ++ " axioms checked.")
-                Unsat -> "❌ SMT Unsatisfiable (UNSAT) — Logical contradiction detected!"
-                Unknown out -> "⚠️  SMT Solver Result (unknown): " ++ out
-                SolverError err -> "❌ SMT Solver Error: " ++ err
+            case res of
+                Sat _ -> do
+                    putStrLn $ "✅ SMT Satisfiable (SAT) — Ontology is logically consistent" ++
+                               (if null skipped then "." else " for the " ++ show (length (axioms reg) - length skipped) ++ " axioms checked.")
+                    if showModel
+                        then case extractModel res of
+                            Just m  -> putStrLn ("\n📋 SMT Model Valuation:\n" ++ m)
+                            Nothing -> return ()
+                        else return ()
+                Unsat -> do
+                    putStrLn "❌ SMT Unsatisfiable (UNSAT) — Logical contradiction detected!"
+                    if showExplain
+                        then do
+                            expRes <- explainUnsatWith prover reg
+                            case expRes of
+                                Left err -> putStrLn ("⚠️  Could not extract unsatisfiable core: " ++ err)
+                                Right expl -> do
+                                    putStrLn "🔍 Unsatisfiable Core Conflicting Axioms:"
+                                    mapM_ (\d -> putStrLn ("   • " ++ d)) (unsatCoreDetails expl)
+                        else return ()
+                Unknown out -> putStrLn $ "⚠️  SMT Solver Result (unknown): " ++ out
+                SolverError err -> putStrLn $ "❌ SMT Solver Error: " ++ err
 
             -- Coherence: which concepts can have no instance at all?
             coh <- findUnsatConceptsWith prover reg

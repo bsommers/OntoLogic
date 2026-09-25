@@ -12,6 +12,11 @@ module FOLTheory
     , buildTheory
     , theoryText
     , conceptPred
+    , relPred
+    , propFun
+    , Env(..)
+    , makeEnv
+    , translate
     ) where
 
 import Data.List (nub)
@@ -47,21 +52,24 @@ propFun p = "prop_" ++ sanitizeIdent p
 varName :: Name -> String
 varName v = "v_" ++ sanitizeIdent v
 
-buildTheory :: Registry -> Theory
-buildTheory reg =
+makeEnv :: Registry -> Env
+makeEnv reg =
     let conceptNames = nub (map fst (concepts reg))
-        -- Relations include def-relation and binary def-property whose range is an entity/custom concept
         isEntityProperty p = case rangeType p of
             PTCustom _ -> True
             _          -> False
         relProps = [ propName p | p <- properties reg, isEntityProperty p ]
         relNames = nub (map relName (relations reg) ++ relProps)
-
         dataProps = [ p | p <- properties reg, not (isEntityProperty p) ]
-        -- values are already Maybe; equal types survive, a clash collapses to Nothing
         typed = Map.fromListWith (\a b -> if a == b then a else Nothing)
                     [ (propName p, Just (rangeType p)) | p <- dataProps ]
-        env = Env conceptNames relNames (Map.mapMaybe id typed)
+    in Env conceptNames relNames (Map.mapMaybe id typed)
+
+buildTheory :: Registry -> Theory
+buildTheory reg =
+    let env = makeEnv reg
+        conceptNames = envConcepts env
+        relNames = envRelations env
         decls =
             concatMap (\c -> "(declare-fun " ++ conceptPred c ++ " (Entity) Bool)\n") conceptNames ++
             concatMap (\r -> "(declare-fun " ++ relPred r ++ " (Entity Entity) Bool)\n") relNames ++

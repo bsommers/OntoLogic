@@ -110,6 +110,40 @@ parseDefConcept = do
     parent <- optional identifier
     return $ IConcept pos name parent
 
+cardString :: Parser String
+cardString = lexeme (some (alphaNumChar <|> char '.' <|> char '*' <|> char '-'))
+
+parsePropOption :: Parser (Maybe Cardinality, Maybe String)
+parsePropOption = try parseCard <|> try parseOpt <|> parseDef
+  where
+    parseCard = do
+        _ <- lexeme (string ":cardinality")
+        s <- cardString
+        case parseCardinality s of
+            Just c  -> return (Just c, Nothing)
+            Nothing -> fail ("Invalid cardinality '" ++ s ++ "', expected 0..1, 1..1, 0..*, 1..*")
+    parseOpt = do
+        _ <- lexeme (string ":optional")
+        val <- identifier
+        case val of
+            "True"  -> return (Just CardZeroOrOne, Nothing)
+            "true"  -> return (Just CardZeroOrOne, Nothing)
+            "False" -> return (Just CardExactlyOne, Nothing)
+            "false" -> return (Just CardExactlyOne, Nothing)
+            _       -> fail ("Expected True or False for :optional, got: " ++ val)
+    parseDef = do
+        _ <- lexeme (string ":default")
+        d <- try stringLiteral <|> identifier <|> cardString
+        return (Nothing, Just d)
+
+parseRelOption :: Parser (Maybe Cardinality)
+parseRelOption = do
+    _ <- lexeme (string ":cardinality")
+    s <- cardString
+    case parseCardinality s of
+        Just c  -> return (Just c)
+        Nothing -> fail ("Invalid cardinality '" ++ s ++ "', expected 0..1, 1..1, 0..*, 1..*")
+
 parseDefProperty :: Parser Item
 parseDefProperty = do
     _ <- keyword "def-property"
@@ -118,7 +152,14 @@ parseDefProperty = do
     dom <- identifier
     rngStr <- identifier
     let rng = parsePropertyType rngStr
-    return $ IProperty pos (Property name dom rng)
+    opts <- many parsePropOption
+    let card = case [c | (Just c, _) <- opts] of
+                 (c:_) -> c
+                 []    -> CardDefault
+        defVal = case [d | (_, Just d) <- opts] of
+                   (d:_) -> Just d
+                   []    -> Nothing
+    return $ IProperty pos (PropertyDef name dom rng card defVal)
 
 parseDefRelation :: Parser Item
 parseDefRelation = do
@@ -127,7 +168,11 @@ parseDefRelation = do
     name <- identifier
     dom <- identifier
     rng <- identifier
-    return $ IRelation pos (Relation name dom rng)
+    opts <- many parseRelOption
+    let card = case [c | Just c <- opts] of
+                 (c:_) -> c
+                 []    -> CardDefault
+    return $ IRelation pos (RelationDef name dom rng card)
 
 parseFOL :: Parser FOL
 parseFOL = 

@@ -94,10 +94,15 @@ emitFieldOrGetter _ p =
                       then concatMap (mapConstraintToAnnotation (compPropType p)) (compConstraints p)
                       else ""
         pName = sanitizeIdent (compPropName p)
-        pType = mapJavaType (compPropType p)
+        rawType = mapJavaType (compPropType p)
+        (pType, notNullAnn) = case compCardinality p of
+            CardZeroOrOne  -> (rawType, "")
+            CardZeroOrMore -> ("java.util.List<" ++ rawType ++ ">", "")
+            CardOneOrMore  -> ("java.util.List<" ++ rawType ++ ">", "    @jakarta.validation.constraints.NotEmpty\n")
+            _              -> (rawType, "    @NotNull\n")
     in if not (compIsInherited p)
        then "    private " ++ pType ++ " " ++ pName ++ ";\n\n" ++
-            "    @NotNull\n" ++ annotations ++ "    public " ++ pType ++ " get" ++ capitalize pName ++ "() {\n" ++
+            notNullAnn ++ annotations ++ "    public " ++ pType ++ " get" ++ capitalize pName ++ "() {\n" ++
             "        return this." ++ pName ++ ";\n" ++
             "    }\n\n" ++
             "    public void set" ++ capitalize pName ++ "(" ++ pType ++ " val) {\n" ++
@@ -105,7 +110,7 @@ emitFieldOrGetter _ p =
             "    }\n\n"
        else "    // Overridden inherited property with subclass constraints\n" ++
             "    @Override\n" ++
-            "    @NotNull\n" ++ annotations ++ "    public " ++ pType ++ " get" ++ capitalize pName ++ "() {\n" ++
+            notNullAnn ++ annotations ++ "    public " ++ pType ++ " get" ++ capitalize pName ++ "() {\n" ++
             "        return super.get" ++ capitalize pName ++ "();\n" ++
             "    }\n\n"
 

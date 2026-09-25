@@ -60,8 +60,13 @@ emitPropertyShape fmt p =
         typeLine = case pType of
                      PTCustom c -> "        sh:class " ++ fmt c ++ " ;"
                      _          -> "        sh:datatype " ++ shaclDatatype pType ++ " ;"
+        cardLines = case compCardinality p of
+                      CardZeroOrOne  -> ["sh:maxCount 1 ;"]
+                      CardOneOrMore  -> ["sh:minCount 1 ;"]
+                      CardExactlyOne -> ["sh:minCount 1 ;", "sh:maxCount 1 ;"]
+                      _              -> []
         constraintLines = mapConstraintToShacl pType constraints
-        allLines = pathLine : typeLine : map ("        " ++) constraintLines
+        allLines = pathLine : typeLine : map ("        " ++) (cardLines ++ constraintLines)
         body = intercalate "\n" (init allLines) ++ "\n" ++ (stripTrailingSemicolon (last allLines))
     in "    sh:property [\n" ++ body ++ "\n    ]"
 

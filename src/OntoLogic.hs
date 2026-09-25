@@ -139,13 +139,53 @@ data ConditionalConstraint = ConditionalConstraint
 
 instance Hashable ConditionalConstraint
 
-data Relation = Relation
-    { relName   :: Name
-    , relDomain :: Name
-    , relRange  :: Name
+-- | Cardinality and multiplicity constraints for properties and relations
+data Cardinality
+    = CardDefault          -- ^ Unspecified / default (1..1 for properties, 0..* for relations)
+    | CardExactlyOne       -- ^ 1..1
+    | CardZeroOrOne        -- ^ 0..1 (optional scalar)
+    | CardZeroOrMore       -- ^ 0..* (collection)
+    | CardOneOrMore        -- ^ 1..* (non-empty collection)
+    deriving (Show, Eq, Ord, Generic)
+
+instance Hashable Cardinality
+
+parseCardinality :: String -> Maybe Cardinality
+parseCardinality "1..1"     = Just CardExactlyOne
+parseCardinality "1"        = Just CardExactlyOne
+parseCardinality "0..1"     = Just CardZeroOrOne
+parseCardinality "optional" = Just CardZeroOrOne
+parseCardinality "0..*"     = Just CardZeroOrMore
+parseCardinality "0..n"     = Just CardZeroOrMore
+parseCardinality "*"        = Just CardZeroOrMore
+parseCardinality "1..*"     = Just CardOneOrMore
+parseCardinality "1..n"     = Just CardOneOrMore
+parseCardinality _          = Nothing
+
+cardinalityToString :: Cardinality -> String
+cardinalityToString CardDefault    = "default"
+cardinalityToString CardExactlyOne = "1..1"
+cardinalityToString CardZeroOrOne  = "0..1"
+cardinalityToString CardZeroOrMore = "0..*"
+cardinalityToString CardOneOrMore  = "1..*"
+
+data RelationDef = RelationDef
+    { relName        :: Name
+    , relDomain      :: Name
+    , relRange       :: Name
+    , relCardinality :: Cardinality
     } deriving (Show, Eq, Ord, Generic)
 
-instance Hashable Relation
+instance Hashable RelationDef
+
+type Relation = RelationDef
+
+pattern Relation :: Name -> Name -> Name -> RelationDef
+pattern Relation n d r <- RelationDef n d r _
+  where
+    Relation n d r = RelationDef n d r CardDefault
+
+{-# COMPLETE Relation #-}
 
 -- | Import declaration for external .logic modules
 data ImportDecl = ImportDecl
@@ -267,11 +307,24 @@ deduplicateRegistry reg = Registry
   where
     nubByPrefix = foldr (\n acc -> if any (\x -> nsPrefix x == nsPrefix n) acc then acc else n : acc) []
 
-data Property = Property 
-    { propName  :: Name
-    , domain    :: Name
-    , rangeType :: PropertyType
+data PropertyDef = PropertyDef 
+    { propName        :: Name
+    , domain          :: Name
+    , rangeType       :: PropertyType
+    , propCardinality :: Cardinality
+    , propDefault     :: Maybe String
     } deriving (Show, Eq, Generic)
+
+instance Hashable PropertyDef
+
+type Property = PropertyDef
+
+pattern Property :: Name -> Name -> PropertyType -> PropertyDef
+pattern Property n d r <- PropertyDef n d r _ _
+  where
+    Property n d r = PropertyDef n d r CardDefault Nothing
+
+{-# COMPLETE Property #-}
 
 getLocalConstraints :: Name -> [FOL] -> [(Name, String, String)]
 getLocalConstraints conceptName = concatMap (extract [])

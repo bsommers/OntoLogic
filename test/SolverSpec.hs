@@ -236,6 +236,30 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
                 r <- timeout 60000000 (findUnsatConceptsWith Z3 reg)
                 r `shouldSatisfy` maybe False (either (const False) (const True))
 
+        it "extracts valuation model from SAT result" $ do
+            let reg = load "(def-concept Device) (def-property port Device Integer) (forall (d) (implies (Device d) (gt port 1000)))"
+            res <- checkConsistencyWith Z3 reg
+            case extractModel res of
+                Just m  -> m `shouldContain` "define-fun"
+                Nothing -> expectationFailure "Expected model extraction to succeed"
+
+        it "identifies conflicting axioms via explainUnsatWith" $ do
+            let reg = load $ unlines
+                  [ "(def-concept A)"
+                  , "(def-concept B)"
+                  , "(def-relation r A B)"
+                  , "(forall (x) (forall (y) (implies (and (A x) (B y)) (r x y))))"
+                  , "(forall (x) (forall (y) (implies (and (A x) (B y)) (not (r x y)))))"
+                  , "(exists (x) (A x))"
+                  , "(exists (y) (B y))"
+                  ]
+            explRes <- explainUnsatWith Z3 reg
+            case explRes of
+                Left err -> expectationFailure err
+                Right expl -> do
+                    unsatCoreNames expl `shouldSatisfy` (\names -> length names >= 2)
+                    unlines (unsatCoreDetails expl) `shouldContain` "Axiom #"
+
 withPath :: String -> IO a -> IO a
 withPath p act = do
     old <- lookupEnv "PATH"

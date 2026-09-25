@@ -34,7 +34,12 @@ emitGoStruct cls =
 emitGoField :: CompiledProperty -> String
 emitGoField p =
     let fName = toPascalCase (compPropName p)
-        fType = mapGoType (compPropType p)
+        baseType = mapGoType (compPropType p)
+        fType = case compCardinality p of
+            CardZeroOrOne  -> if not (null baseType) && head baseType == '*' then baseType else "*" ++ baseType
+            CardZeroOrMore -> "[]" ++ baseType
+            CardOneOrMore  -> "[]" ++ baseType
+            _              -> baseType
         jsonTag = compPropName p
     in "    " ++ fName ++ " " ++ fType ++ " `json:\"" ++ jsonTag ++ ",omitempty\"`\n"
 

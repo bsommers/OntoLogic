@@ -9,11 +9,13 @@ import OntoLogic
 
 -- | Compiled representation of a single property attached to a class
 data CompiledProperty = CompiledProperty
-    { compPropName    :: Name
-    , compPropType    :: PropertyType
-    , compConstraints :: [BoundConstraint]
-    , compIsInherited :: Bool
-    , compOriginClass :: Name
+    { compPropName     :: Name
+    , compPropType     :: PropertyType
+    , compConstraints  :: [BoundConstraint]
+    , compIsInherited  :: Bool
+    , compOriginClass  :: Name
+    , compCardinality  :: Cardinality
+    , compDefaultValue :: Maybe String
     } deriving (Show, Eq, Generic)
 
 -- | Compiled representation of a class and its resolved properties
@@ -26,10 +28,11 @@ data CompiledClass = CompiledClass
 
 -- | Compiled representation of a relationship connecting two classes
 data CompiledRelation = CompiledRelation
-    { compRelName   :: Name
-    , compRelDomain :: Name
-    , compRelRange  :: Name
-    , compRelAxioms :: [FOL]
+    { compRelName        :: Name
+    , compRelDomain      :: Name
+    , compRelRange       :: Name
+    , compRelAxioms      :: [FOL]
+    , compRelCardinality :: Cardinality
     } deriving (Show, Eq, Generic)
 
 -- | Intermediate Representation for the entire ontology model
@@ -75,6 +78,8 @@ compileClass conceptsList axs allProps allRels (name, parent) =
                                , compConstraints = []
                                , compIsInherited = False
                                , compOriginClass = relDomain r
+                               , compCardinality = relCardinality r
+                               , compDefaultValue = Nothing
                                }
                            | r <- allRels
                            , relDomain r == name
@@ -94,6 +99,7 @@ compileRelation axs rel =
         , compRelDomain = relDomain rel
         , compRelRange = relRange rel
         , compRelAxioms = relAxioms
+        , compRelCardinality = relCardinality rel
         }
 
 matchesRelationAxiom :: Name -> FOL -> Bool
@@ -118,6 +124,8 @@ resolveProperty name conceptsList localMap mergedMap p
             , compConstraints = Map.findWithDefault [] (propName p) mergedMap
             , compIsInherited = False
             , compOriginClass = domain p
+            , compCardinality = propCardinality p
+            , compDefaultValue = propDefault p
             }
         ]
     -- Inherited property specialized with subclass constraints
@@ -128,6 +136,8 @@ resolveProperty name conceptsList localMap mergedMap p
             , compConstraints = Map.findWithDefault [] (propName p) mergedMap
             , compIsInherited = True
             , compOriginClass = domain p
+            , compCardinality = propCardinality p
+            , compDefaultValue = propDefault p
             }
         ]
     | otherwise = []

@@ -10,14 +10,22 @@ emitPython reg =
     let classes = irClasses (compileRegistry reg)
         hasConditional = any (not . null . compConditionalAxioms) classes
         pydanticImport = if hasConditional
-                         then "from pydantic import BaseModel, Field, model_validator\n\n"
-                         else "from pydantic import BaseModel, Field\n\n"
+                         then "from pydantic import BaseModel, Field, model_validator\n"
+                         else "from pydantic import BaseModel, Field\n"
+        hasOptional = any (\c -> any (\p -> compCardinality p == CardZeroOrOne) (compProperties c)) classes
+        hasList = any (\c -> any (\p -> compCardinality p `elem` [CardZeroOrMore, CardOneOrMore]) (compProperties c)) classes
+        typingImport = case (hasOptional, hasList) of
+            (True, True)   -> "from typing import Optional, List\n"
+            (True, False)  -> "from typing import Optional\n"
+            (False, True)  -> "from typing import List\n"
+            (False, False) -> ""
+        imports = pydanticImport ++ (if null typingImport then "\n" else typingImport ++ "\n")
     in -- Relations can reference a class declared later in the file (or the class
        -- itself). Before PEP 649 (Python 3.14) annotations are evaluated eagerly,
        -- so such a reference raises NameError at import; the future import defers
        -- it and model_rebuild resolves it once every class exists.
        "from __future__ import annotations\n\n" ++
-       pydanticImport ++
+       imports ++
        concatMap emitPythonClass classes ++
        concatMap (\c -> sanitizeIdent (compClassName c) ++ ".model_rebuild()\n") classes
 
@@ -94,12 +102,37 @@ isNumber s = case (readMaybe s :: Maybe Double) of
 
 emitFieldWithConstraints :: CompiledProperty -> String
 emitFieldWithConstraints p =
-    let fieldArgs = mapConstraintToPydantic (compPropType p) (compConstraints p)
-        fieldStr = if null fieldArgs then "" else " = Field(" ++ fieldArgs ++ ")"
+    let baseType = mapPythonType (compPropType p)
+        fieldArgs = mapConstraintToPydantic (compPropType p) (compConstraints p)
         comment = if compIsInherited p
                   then "    # Overridden inherited property with subclass constraints\n"
                   else ""
-    in comment ++ "    " ++ sanitizeIdent (compPropName p) ++ ": " ++ mapPythonType (compPropType p) ++ fieldStr ++ "\n"
+        fName = sanitizeIdent (compPropName p)
+    in comment ++ case compCardinality p of
+        CardZeroOrOne ->
+            let fieldStr = if null fieldArgs then "None" else "Field(default=None, " ++ fieldArgs ++ ")"
+            in "    " ++ fName ++ ": Optional[" ++ baseType ++ "] = " ++ fieldStr ++ "\n"
+        CardZeroOrMore ->
+            "    " ++ fName ++ ": List[" ++ baseType ++ "] = Field(default_factory=list)\n"
+        CardOneOrMore ->
+            "    " ++ fName ++ ": List[" ++ baseType ++ "] = Field(min_length=1)\n"
+        _ ->
+            case compDefaultValue p of
+                Just d ->
+                    let defStr = formatPyDefault (compPropType p) d
+                        fieldStr = if null fieldArgs then defStr else "Field(default=" ++ defStr ++ ", " ++ fieldArgs ++ ")"
+                    in "    " ++ fName ++ ": " ++ baseType ++ " = " ++ fieldStr ++ "\n"
+                Nothing ->
+                    let fieldStr = if null fieldArgs then "" else " = Field(" ++ fieldArgs ++ ")"
+                    in "    " ++ fName ++ ": " ++ baseType ++ fieldStr ++ "\n"
+
+formatPyDefault :: PropertyType -> String -> String
+formatPyDefault PTString s = show s
+formatPyDefault PTBoolean "true" = "True"
+formatPyDefault PTBoolean "True" = "True"
+formatPyDefault PTBoolean "false" = "False"
+formatPyDefault PTBoolean "False" = "False"
+formatPyDefault _ val = val
 
 mapConstraintToPydantic :: PropertyType -> [BoundConstraint] -> String
 mapConstraintToPydantic pType constraints = 

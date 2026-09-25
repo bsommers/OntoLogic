@@ -52,8 +52,24 @@ emitTypeScriptClass isCyclic cls =
 emitZodField :: (Name -> Bool) -> CompiledProperty -> String
 emitZodField cyclic p =
     let fName = sanitizeIdent (compPropName p)
-        zType = mapZodType cyclic (compPropType p) (compConstraints p)
-    in "  " ++ fName ++ ": " ++ zType ++ ",\n"
+        baseZType = mapZodType cyclic (compPropType p) (compConstraints p)
+        cardZType = case compCardinality p of
+            CardZeroOrOne  -> baseZType ++ ".optional()"
+            CardZeroOrMore -> "z.array(" ++ baseZType ++ ")"
+            CardOneOrMore  -> "z.array(" ++ baseZType ++ ").nonempty()"
+            _              -> baseZType
+        defZType = case compDefaultValue p of
+            Just d  -> cardZType ++ ".default(" ++ formatTsDefault (compPropType p) d ++ ")"
+            Nothing -> cardZType
+    in "  " ++ fName ++ ": " ++ defZType ++ ",\n"
+
+formatTsDefault :: PropertyType -> String -> String
+formatTsDefault PTString s = show s
+formatTsDefault PTBoolean "True" = "true"
+formatTsDefault PTBoolean "true" = "true"
+formatTsDefault PTBoolean "False" = "false"
+formatTsDefault PTBoolean "false" = "false"
+formatTsDefault _ val = val
 
 mapZodType :: (Name -> Bool) -> PropertyType -> [BoundConstraint] -> String
 mapZodType cyclic (PTCustom c) _

@@ -46,7 +46,12 @@ fieldAccessor parents cls p =
 emitRustField :: CompiledProperty -> String
 emitRustField p =
     let fName = toRustFieldName (compPropName p)
-        fType = mapRustType (compPropType p)
+        baseType = mapRustType (compPropType p)
+        fType = case compCardinality p of
+            CardZeroOrOne  -> "Option<" ++ baseType ++ ">"
+            CardZeroOrMore -> "Vec<" ++ baseType ++ ">"
+            CardOneOrMore  -> "Vec<" ++ baseType ++ ">"
+            _              -> baseType
     in "    pub " ++ fName ++ ": " ++ fType ++ ",\n"
 
 emitRustValidation :: [(Name, Maybe Name)] -> CompiledClass -> String
