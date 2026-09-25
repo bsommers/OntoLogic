@@ -4,6 +4,7 @@ import OntoLogic
 import IR
 import Data.List (intercalate)
 import Data.Maybe (isJust)
+import Text.Read (readMaybe)
 
 -- | Emit W3C SHACL Shapes (Turtle format) from Registry and ModelIR
 emitShacl :: Registry -> String
@@ -40,10 +41,12 @@ emitNodeShape fmt cls =
         targetIri = fmt cName
         props = compProperties cls
         propShapes = map (emitPropertyShape fmt) props
-        propBlock = if null propShapes
+        condShapes = map (emitConditionalShape fmt) (compConditionalAxioms cls)
+        allShapes = propShapes ++ condShapes
+        propBlock = if null allShapes
                     then "    sh:targetClass " ++ targetIri ++ " .\n\n"
                     else "    sh:targetClass " ++ targetIri ++ " ;\n" ++
-                         intercalate " ;\n" propShapes ++ " .\n\n"
+                         intercalate " ;\n" allShapes ++ " .\n\n"
     in shapeIri ++ "\n" ++
        "    a sh:NodeShape ;\n" ++
        propBlock
@@ -99,3 +102,75 @@ stripTrailingSemicolon s =
     let rev = reverse s
         dropped = dropWhile (\c -> c == ' ' || c == ';') rev
     in reverse dropped
+
+emitConditionalShape :: (Name -> String) -> ConditionalConstraint -> String
+emitConditionalShape fmt ax =
+    "    sh:or (\n" ++
+    "        [\n" ++
+    "            sh:not [\n" ++
+    emitShaclShapePattern fmt (condPremise ax) ++
+    "            ]\n" ++
+    "        ]\n" ++
+    "        [\n" ++
+    emitShaclShapePattern fmt (condConclusion ax) ++
+    "        ]\n" ++
+    "    )"
+
+emitShaclShapePattern :: (Name -> String) -> FOL -> String
+emitShaclShapePattern fmt (Predicate op args)
+    | op `elem` ["eq", "ne", "gt", "gte", "lt", "lte"] =
+        case args of
+            [Var prop, Constant val] -> emitShaclPropBound fmt op prop val
+            [Constant val, Var prop] -> emitShaclPropBound fmt (invertCompOp op) prop val
+            _ -> ""
+    | otherwise =
+        case args of
+            (Var prop:_) ->
+                "            sh:property [\n" ++
+                "                sh:path " ++ fmt prop ++ " ;\n" ++
+                "                sh:hasValue true ;\n" ++
+                "            ] ;\n"
+            [] ->
+                "            sh:property [\n" ++
+                "                sh:path " ++ fmt op ++ " ;\n" ++
+                "                sh:hasValue true ;\n" ++
+                "            ] ;\n"
+            _ -> ""
+emitShaclShapePattern fmt (And p1 p2) =
+    emitShaclShapePattern fmt p1 ++ emitShaclShapePattern fmt p2
+emitShaclShapePattern fmt (Or p1 p2) =
+    "            sh:or (\n" ++
+    "                [ " ++ emitShaclShapePattern fmt p1 ++ " ]\n" ++
+    "                [ " ++ emitShaclShapePattern fmt p2 ++ " ]\n" ++
+    "            ) ;\n"
+emitShaclShapePattern fmt (Not p) =
+    "            sh:not [\n" ++ emitShaclShapePattern fmt p ++ "            ] ;\n"
+emitShaclShapePattern _ _ = ""
+
+emitShaclPropBound :: (Name -> String) -> String -> Name -> String -> String
+emitShaclPropBound fmt op prop val =
+    let pathLine = "                sh:path " ++ fmt prop ++ " ;\n"
+        boundLine = case op of
+            "gt"  -> "                sh:minExclusive " ++ val ++ " ;\n"
+            "gte" -> "                sh:minInclusive " ++ val ++ " ;\n"
+            "lt"  -> "                sh:maxExclusive " ++ val ++ " ;\n"
+            "lte" -> "                sh:maxInclusive " ++ val ++ " ;\n"
+            "eq"  | val `elem` ["True", "true"]   -> "                sh:hasValue true ;\n"
+                  | val `elem` ["False", "false"] -> "                sh:hasValue false ;\n"
+                  | isNumber val                  -> "                sh:hasValue " ++ val ++ " ;\n"
+                  | otherwise                     -> "                sh:hasValue \"" ++ val ++ "\" ;\n"
+            "ne"  -> "                sh:not [ sh:hasValue " ++ val ++ " ] ;\n"
+            _     -> ""
+    in "            sh:property [\n" ++ pathLine ++ boundLine ++ "            ] ;\n"
+
+invertCompOp :: String -> String
+invertCompOp "gt"  = "lt"
+invertCompOp "gte" = "lte"
+invertCompOp "lt"  = "gt"
+invertCompOp "lte" = "gte"
+invertCompOp op    = op
+
+isNumber :: String -> Bool
+isNumber s = case (readMaybe s :: Maybe Double) of
+    Just _  -> True
+    Nothing -> False

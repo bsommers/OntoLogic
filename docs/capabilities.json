@@ -22,8 +22,8 @@
       }
     }
   ],
-  "last_reconciled": "2026-09-20T00:28:34.997700+00:00",
-  "manifest_sha256": "83e64de0b3e108ff3d12c48b9153ed8ebeff0c9edb428544d3593374bf3233ae",
+  "last_reconciled": "2026-09-24T22:30:00.000000+00:00",
+  "manifest_sha256": "083ba4f2a452c9e9f133bf71222992d17868cc191589c2a307ba10e9c997dad9",
   "quick_answers": {},
   "repository": "OntoLogic",
   "stratum": 20,
@@ -36,5 +36,5 @@
     "planned": 0,
     "total_capabilities": 1
   },
-  "version": "1.0.0"
+  "version": "1.1.0"
 }

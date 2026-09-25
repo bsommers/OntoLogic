@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # OntoLogic Standalone Release Packaging Script
-VERSION="1.0.0"
+VERSION="1.1.0"
 DIST_DIR="dist"
 ARCH="$(uname -m)"
 OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
@@ -35,8 +35,8 @@ if [ -d "editors/vscode" ]; then
   echo "🧩 Packaging VS Code Extension (.vsix)..."
   (cd editors/vscode && npm run compile && npx @vscode/vsce package --no-git-tag-version)
   mkdir -p "${TARGET_DIR}/editors/vscode"
-  cp editors/vscode/ontologic-1.0.0.vsix "${TARGET_DIR}/editors/vscode/"
-  cp editors/vscode/ontologic-1.0.0.vsix "${DIST_DIR}/"
+  cp editors/vscode/ontologic-${VERSION}.vsix "${TARGET_DIR}/editors/vscode/"
+  cp editors/vscode/ontologic-${VERSION}.vsix "${DIST_DIR}/"
 fi
 
 cp ontologic-lib/*.logic "${TARGET_DIR}/ontologic-lib/"

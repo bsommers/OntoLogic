@@ -3,6 +3,7 @@ module Emitters.Go (emitGo) where
 import OntoLogic
 import IR
 import Data.Char (toUpper)
+import Text.Read (readMaybe)
 
 -- | Emit idiomatic Go struct definitions with validation methods
 emitGo :: Registry -> String
@@ -47,10 +48,12 @@ emitGoValidation cls =
             Nothing -> ""
         allPropsWithConstraints = filter (not . null . compConstraints) (compProperties cls)
         propChecks = concatMap (emitGoPropValidation recv) allPropsWithConstraints
+        condChecks = concatMap (emitGoConditionalValidation recv) (compConditionalAxioms cls)
     in "func (" ++ recv ++ " *" ++ cName ++ ") Validate() []string {\n" ++
        "    var allErrors []string\n" ++
        parentCheck ++
        propChecks ++
+       condChecks ++
        "    return allErrors\n" ++
        "}\n\n"
 
@@ -102,3 +105,59 @@ toPascalCase raw =
 
     capitalize [] = []
     capitalize (c:cs) = toUpper c : cs
+
+emitGoConditionalValidation :: String -> ConditionalConstraint -> String
+emitGoConditionalValidation recv ax =
+    "    if (" ++ emitGoExpr recv (condPremise ax) ++ ") && !(" ++ emitGoExpr recv (condConclusion ax) ++ ") {\n" ++
+    "        allErrors = append(allErrors, \"Axiom violation: " ++ escapeGo (condDescription ax) ++ "\")\n" ++
+    "    }\n"
+
+emitGoExpr :: String -> FOL -> String
+emitGoExpr recv (Predicate op args)
+    | op `elem` ["eq", "ne", "gt", "gte", "lt", "lte"] =
+        case args of
+            [Var prop, Constant val] -> emitGoBinary recv op prop val
+            [Constant val, Var prop] -> emitGoBinary recv (invertCompOp op) prop val
+            _ -> "true"
+    | otherwise =
+        case args of
+            (Var prop:_) -> "(" ++ recv ++ "." ++ toPascalCase prop ++ " == true)"
+            []           -> "(" ++ recv ++ "." ++ toPascalCase op ++ " == true)"
+            _            -> "true"
+emitGoExpr recv (And p1 p2) = "(" ++ emitGoExpr recv p1 ++ " && " ++ emitGoExpr recv p2 ++ ")"
+emitGoExpr recv (Or p1 p2)  = "(" ++ emitGoExpr recv p1 ++ " || " ++ emitGoExpr recv p2 ++ ")"
+emitGoExpr recv (Not p)     = "!(" ++ emitGoExpr recv p ++ ")"
+emitGoExpr _ _              = "true"
+
+emitGoBinary :: String -> String -> Name -> String -> String
+emitGoBinary recv op prop val =
+    let fld = recv ++ "." ++ toPascalCase prop
+        valExpr = case val of
+            "True"  -> "true"
+            "False" -> "false"
+            v | isNumber v -> v
+            v -> "\"" ++ escapeGo v ++ "\""
+        goOp = case op of
+            "eq"  -> "=="
+            "ne"  -> "!="
+            "gt"  -> ">"
+            "gte" -> ">="
+            "lt"  -> "<"
+            "lte" -> "<="
+            _     -> "=="
+    in "(" ++ fld ++ " " ++ goOp ++ " " ++ valExpr ++ ")"
+
+invertCompOp :: String -> String
+invertCompOp "gt"  = "lt"
+invertCompOp "gte" = "lte"
+invertCompOp "lt"  = "gt"
+invertCompOp "lte" = "gte"
+invertCompOp op    = op
+
+escapeGo :: String -> String
+escapeGo = concatMap (\c -> if c == '"' then "\\\"" else [c])
+
+isNumber :: String -> Bool
+isNumber s = case (readMaybe s :: Maybe Double) of
+    Just _  -> True
+    Nothing -> False

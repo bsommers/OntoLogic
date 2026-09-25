@@ -13,6 +13,9 @@ import Emitters.Mermaid (emitMermaid)
 import Emitters.D2 (emitD2)
 import Emitters.Java (emitJava)
 import Emitters.Python (emitPython)
+import Emitters.TypeScript (emitTypeScript)
+import Emitters.Rust (emitRust)
+import Emitters.Go (emitGo)
 
 -- OWL IRIs are absolute as of #49: a prefixed name resolves into its declared
 -- namespace, so the old "#prefix:Local" expectation encoded the double-prefix bug.
@@ -111,3 +114,15 @@ spec = do
     it "emits Python Pydantic typed reference field" $ do
       let py = emitPython sampleReg
       py `shouldContain` "connected_to: Gateway"
+
+    it "emits TypeScript Zod schema with lazy relation reference" $ do
+      let ts = emitTypeScript sampleReg
+      ts `shouldContain` "connected_to: z.lazy(() => GatewaySchema)"
+
+    it "emits Rust struct with boxed relation reference" $ do
+      let rust = emitRust sampleReg
+      rust `shouldContain` "pub connected_to: Option<Box<Gateway>>"
+
+    it "emits Go struct with pointer relation reference" $ do
+      let go = emitGo sampleReg
+      go `shouldContain` "ConnectedTo *Gateway `json:\"connected_to,omitempty\"`"

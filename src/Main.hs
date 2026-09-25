@@ -27,6 +27,7 @@ data Args = Args
   , replMode      :: Bool
   , lspMode       :: Bool
   , solveMode     :: Bool
+  , warnUnmapped  :: Bool
   , libPaths      :: [String]
   }
 
@@ -44,6 +45,7 @@ argsParser = info (helper <*> opts) fullDesc
       <*> switch (long "repl" <> help "Start interactive ontology REPL session")
       <*> switch (long "lsp" <> help "Start Language Server Protocol (LSP) stdio server")
       <*> switch (long "solve" <> help "Run SMT solver consistency and satisfiability check")
+      <*> switch (long "warn-unmapped" <> help "Warn about unmapped complex/relational axioms during lint or compilation")
       <*> many (strOption (long "lib-path" <> metavar "DIR" <> help "Extra directory searched for imports (repeatable; also $ONTOLOGIC_PATH)"))
 
 main :: IO ()
@@ -68,8 +70,8 @@ main = do
                             else if solveMode args || target args == Just "solve"
                                 then runSolverCheck (proverBackend args) registry
                                 else case (maybe "lint" id (target args), output args) of
-                                    ("lint", _) -> processTarget "lint" "." (javaPackage args) (baseIri args) (render args) registry
-                                    (t, Just out) -> processTarget t out (javaPackage args) (baseIri args) (render args) registry
+                                    ("lint", _) -> processTarget (warnUnmapped args) "lint" "." (javaPackage args) (baseIri args) (render args) registry
+                                    (t, Just out) -> processTarget (warnUnmapped args) t out (javaPackage args) (baseIri args) (render args) registry
                                     (t, Nothing) -> putStrLn ("Error: --output is required for target: " ++ t) >> exitFailure
 
 runSolverCheck :: Maybe String -> Registry -> IO ()
@@ -105,14 +107,21 @@ runSolverCheck maybeP reg =
                     return (ExitFailure 1)
             exitWith (worst [solverExitCode res, coherenceCode])
 
-processTarget :: String -> String -> Maybe String -> Maybe String -> Bool -> Registry -> IO ()
-processTarget "lint" _ _ _ _ _ = putStrLn "✅ Logic Validated successfully."
-processTarget t out jPkg bIri doRender reg =
+processTarget :: Bool -> String -> String -> Maybe String -> Maybe String -> Bool -> Registry -> IO ()
+processTarget showWarn "lint" _ _ _ _ reg = do
+    if showWarn
+        then warnUnmappedAxioms "target models" reg
+        else return ()
+    putStrLn "✅ Logic Validated successfully."
+processTarget showWarn t out jPkg bIri doRender reg =
     case lookupTarget t of
         Nothing -> putStrLn ("Unknown target: " ++ t) >> exitFailure
         Just tgt -> do
             createDirectoryIfMissing True out
-            mapM_ (`warnUnmappedAxioms` reg) (targetWarnAs tgt)
+            let warnLabel = if showWarn
+                            then Just (maybe (targetName tgt) id (targetWarnAs tgt))
+                            else targetWarnAs tgt
+            mapM_ (`warnUnmappedAxioms` reg) warnLabel
             let opts = defaultEmitOptions
                     { optJavaPackage = maybe (optJavaPackage defaultEmitOptions) id jPkg
                     , optBaseIri = bIri

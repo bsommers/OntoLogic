@@ -70,3 +70,21 @@ spec = describe "Go Emitter" $ do
         -- Cleanup
         fExists <- doesFileExist tempFile
         if fExists then removeFile tempFile else return ()
+
+    it "emits conditional constraint checks in Validate()" $ do
+        let reg = Registry
+                { concepts = [("Oven", Nothing)]
+                , properties = [ Property "temperature" "Oven" PTInteger
+                               , Property "is_active" "Oven" PTBoolean
+                               ]
+                , axioms = [ ForAll "o" (Implies (And (Predicate "Oven" [Var "o"])
+                                                      (Predicate "eq" [Var "is_active", Constant "True"]))
+                                                 (Predicate "gt" [Var "temperature", Constant "100"]))
+                           ]
+                , relations = []
+                , namespaces = []
+                , imports = []
+                }
+            goCode = emitGo reg
+        goCode `shouldContain` "if ((m.IsActive == true)) && !((m.Temperature > 100)) {"
+        goCode `shouldContain` "allErrors = append(allErrors, \"Axiom violation:"

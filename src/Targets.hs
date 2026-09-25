@@ -55,9 +55,9 @@ targets =
     , Target "python" [] "Python models" (Just "Python") (single "models.py" emitPython)
     , Target "rust" [] "Rust models" (Just "Rust") (single "models.rs" emitRust)
     , Target "go" ["golang"] "Go models" (Just "Go") (single "models.go" emitGo)
-    , Target "ts" ["typescript", "zod"] "TypeScript/Zod models" Nothing (single "models.ts" emitTypeScript)
-    , Target "openapi" [] "OpenAPI 3.1 schema" Nothing (single "openapi.yaml" emitOpenApi)
-    , Target "graphql" ["gql"] "GraphQL schema" Nothing (single "schema.graphql" emitGraphQL)
+    , Target "ts" ["typescript", "zod"] "TypeScript/Zod models" (Just "TypeScript") (single "models.ts" emitTypeScript)
+    , Target "openapi" [] "OpenAPI 3.1 schema" (Just "OpenAPI") (single "openapi.yaml" emitOpenApi)
+    , Target "graphql" ["gql"] "GraphQL schema" (Just "GraphQL") (single "schema.graphql" emitGraphQL)
     , Target "smt" ["smtlib"] "SMT-LIB2 specification" Nothing (single "spec.smt2" emitSMT)
     , Target "neo4j" [] "Neo4j Cypher" Nothing
         (\_ reg ->

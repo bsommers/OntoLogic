@@ -72,3 +72,31 @@ spec = describe "Rust Emitter" $ do
         if rExists then removeFile tempFile else return ()
         oExists <- doesFileExist outFile
         if oExists then removeFile outFile else return ()
+
+    it "emits conditional constraint checks and compiles with rustc" $ do
+        let reg = Registry
+                { concepts = [("Oven", Nothing)]
+                , properties = [ Property "temperature" "Oven" PTInteger
+                               , Property "is_active" "Oven" PTBoolean
+                               ]
+                , axioms = [ ForAll "o" (Implies (And (Predicate "Oven" [Var "o"])
+                                                      (Predicate "eq" [Var "is_active", Constant "True"]))
+                                                 (Predicate "gt" [Var "temperature", Constant "100"]))
+                           ]
+                , relations = []
+                , namespaces = []
+                , imports = []
+                }
+            rustCode = emitRust reg
+            tempFile = "/tmp/ontologic_test_oven.rs"
+            outFile = "/tmp/libontologic_test_oven.rlib"
+        rustCode `shouldContain` "if ((self.is_active == true)) && !((self.temperature > 100)) {"
+        rustCode `shouldContain` "errors.push(\"Axiom violation:"
+        writeFile tempFile rustCode
+        (exitCode, _, stderr) <- readProcessWithExitCode "rustc" ["--crate-type=lib", tempFile, "-o", outFile] ""
+        exitCode `shouldBe` ExitSuccess
+        stderr `shouldBe` ""
+        rExists <- doesFileExist tempFile
+        if rExists then removeFile tempFile else return ()
+        oExists <- doesFileExist outFile
+        if oExists then removeFile outFile else return ()

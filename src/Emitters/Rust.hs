@@ -3,6 +3,7 @@ module Emitters.Rust (emitRust) where
 import OntoLogic
 import IR
 import Data.Char (toLower)
+import Text.Read (readMaybe)
 
 -- | Emit idiomatic Rust struct definitions with built-in validation methods
 emitRust :: Registry -> String
@@ -57,13 +58,15 @@ emitRustValidation parents cls =
             Nothing -> ""
         allPropsWithConstraints = filter (not . null . compConstraints) (compProperties cls)
         propChecks = concatMap (emitPropValidation parents (compClassName cls)) allPropsWithConstraints
+        condChecks = concatMap (emitRustConditionalValidation parents cls) (compConditionalAxioms cls)
         -- `mut` on a vec nothing pushes to is an unused_mut warning in the generated crate.
-        mutKeyword = if null parentCheck && null propChecks then "" else "mut "
+        mutKeyword = if null parentCheck && null propChecks && null condChecks then "" else "mut "
     in "impl " ++ cName ++ " {\n" ++
        "    pub fn validate(&self) -> Result<(), Vec<String>> {\n" ++
        "        let " ++ mutKeyword ++ "errors = Vec::new();\n" ++
        parentCheck ++
        propChecks ++
+       condChecks ++
        "        if errors.is_empty() {\n" ++
        "            Ok(())\n" ++
        "        } else {\n" ++
@@ -120,3 +123,76 @@ toRustFieldName name =
         "move"  -> "r#move"
         "box"   -> "r#box"
         other   -> other
+
+emitRustConditionalValidation :: [(Name, Maybe Name)] -> CompiledClass -> ConditionalConstraint -> String
+emitRustConditionalValidation parents cls ax =
+    "        if (" ++ emitRustExpr parents cls (condPremise ax) ++ ") && !(" ++ emitRustExpr parents cls (condConclusion ax) ++ ") {\n" ++
+    "            errors.push(\"Axiom violation: " ++ escapeRust (condDescription ax) ++ "\".to_string());\n" ++
+    "        }\n"
+
+emitRustExpr :: [(Name, Maybe Name)] -> CompiledClass -> FOL -> String
+emitRustExpr parents cls (Predicate op args)
+    | op `elem` ["eq", "ne", "gt", "gte", "lt", "lte"] =
+        case args of
+            [Var prop, Constant val] -> emitRustBinary parents cls op prop val
+            [Constant val, Var prop] -> emitRustBinary parents cls (invertCompOp op) prop val
+            _ -> "true"
+    | otherwise =
+        case args of
+            (Var prop:_) -> "(" ++ resolveRustAccessor parents cls prop ++ " == true)"
+            []           -> "(" ++ resolveRustAccessor parents cls op ++ " == true)"
+            _            -> "true"
+emitRustExpr parents cls (And p1 p2) = "(" ++ emitRustExpr parents cls p1 ++ " && " ++ emitRustExpr parents cls p2 ++ ")"
+emitRustExpr parents cls (Or p1 p2)  = "(" ++ emitRustExpr parents cls p1 ++ " || " ++ emitRustExpr parents cls p2 ++ ")"
+emitRustExpr parents cls (Not p)     = "!(" ++ emitRustExpr parents cls p ++ ")"
+emitRustExpr _ _ _                   = "true"
+
+resolveRustAccessor :: [(Name, Maybe Name)] -> CompiledClass -> Name -> String
+resolveRustAccessor parents cls prop =
+    case [ p | p <- compProperties cls, compPropName p == prop ] of
+        (p:_) -> fieldAccessor parents (compClassName cls) p
+        []    -> "self." ++ toRustFieldName prop
+
+resolveRustPropType :: CompiledClass -> Name -> Maybe PropertyType
+resolveRustPropType cls prop =
+    case [ compPropType p | p <- compProperties cls, compPropName p == prop ] of
+        (t:_) -> Just t
+        []    -> Nothing
+
+emitRustBinary :: [(Name, Maybe Name)] -> CompiledClass -> String -> Name -> String -> String
+emitRustBinary parents cls op prop val =
+    let fld = resolveRustAccessor parents cls prop
+        mType = resolveRustPropType cls prop
+        valExpr = case val of
+            "True"  -> "true"
+            "False" -> "false"
+            v | isNumber v ->
+                case mType of
+                    Just PTFloat  -> if '.' `elem` v then v else v ++ ".0"
+                    Just PTDouble -> if '.' `elem` v then v else v ++ ".0"
+                    _             -> v
+            v -> "\"" ++ escapeRust v ++ "\".to_string()"
+        rustOp = case op of
+            "eq"  -> "=="
+            "ne"  -> "!="
+            "gt"  -> ">"
+            "gte" -> ">="
+            "lt"  -> "<"
+            "lte" -> "<="
+            _     -> "=="
+    in "(" ++ fld ++ " " ++ rustOp ++ " " ++ valExpr ++ ")"
+
+invertCompOp :: String -> String
+invertCompOp "gt"  = "lt"
+invertCompOp "gte" = "lte"
+invertCompOp "lt"  = "gt"
+invertCompOp "lte" = "gte"
+invertCompOp op    = op
+
+escapeRust :: String -> String
+escapeRust = concatMap (\c -> if c == '"' then "\\\"" else [c])
+
+isNumber :: String -> Bool
+isNumber s = case (readMaybe s :: Maybe Double) of
+    Just _  -> True
+    Nothing -> False

@@ -73,3 +73,25 @@ spec = describe "SHACL Shapes Emitter" $ do
       let reg = load "(namespace sys \"http://bsommers.github.io/ecosystem\") (def-concept sys:Thing)"
       emitShacl reg `shouldContain` "@prefix ont: <http://bsommers.github.io/ecosystem#> ."
       emitShacl reg `shouldNotContain` "hivemq"
+
+    it "emits sh:or / sh:not shapes for conditional constraints" $ do
+      let reg = Registry
+              { concepts = [("Oven", Nothing)]
+              , properties = [ Property "temperature" "Oven" PTInteger
+                             , Property "is_active" "Oven" PTBoolean
+                             ]
+              , axioms = [ ForAll "o" (Implies (And (Predicate "Oven" [Var "o"])
+                                                    (Predicate "eq" [Var "is_active", Constant "True"]))
+                                               (Predicate "gt" [Var "temperature", Constant "100"]))
+                         ]
+              , relations = []
+              , namespaces = []
+              , imports = []
+              }
+          shacl = emitShacl reg
+      shacl `shouldContain` "sh:or ("
+      shacl `shouldContain` "sh:not ["
+      shacl `shouldContain` "sh:path ont:is_active ;"
+      shacl `shouldContain` "sh:hasValue true ;"
+      shacl `shouldContain` "sh:path ont:temperature ;"
+      shacl `shouldContain` "sh:minExclusive 100 ;"

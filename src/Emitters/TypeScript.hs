@@ -5,6 +5,8 @@ import OntoLogic
 import IR
 
 
+import Text.Read (readMaybe)
+
 -- | Emit TypeScript interfaces and Zod runtime validation schemas from ModelIR
 emitTypeScript :: Registry -> String
 emitTypeScript reg =
@@ -34,12 +36,15 @@ emitTypeScriptClass isCyclic cls =
         props = compProperties cls
         fields = concatMap (emitZodField (isCyclic (compClassName cls))) props
 
-        schemaDef = case compParentClass cls of
+        baseSchema = case compParentClass cls of
             Nothing ->
-                "export const " ++ cName ++ "Schema = z.object({\n" ++ fields ++ "});\n\n"
+                "export const " ++ cName ++ "Schema = z.object({\n" ++ fields ++ "})"
             Just pName ->
                 "export const " ++ cName ++ "Schema = " ++ sanitizeIdent pName ++
-                "Schema.extend({\n" ++ fields ++ "});\n\n"
+                "Schema.extend({\n" ++ fields ++ "})"
+
+        refines = concatMap emitTsRefine (compConditionalAxioms cls)
+        schemaDef = baseSchema ++ refines ++ ";\n\n"
 
         typeAlias = "export type " ++ cName ++ " = z.infer<typeof " ++ cName ++ "Schema>;\n\n"
     in schemaDef ++ typeAlias
@@ -78,3 +83,62 @@ mapNumericBound (BoundConstraint OpLt val)  = ".lt(" ++ valueToString val ++ ")"
 mapNumericBound (BoundConstraint OpLte val) = ".lte(" ++ valueToString val ++ ")"
 mapNumericBound (BoundConstraint OpEq val)  = ".refine((val) => val === " ++ valueToString val ++ ", { message: \"Must equal " ++ valueToString val ++ "\" })"
 mapNumericBound _                           = ""
+
+emitTsRefine :: ConditionalConstraint -> String
+emitTsRefine ax =
+    "\n  .refine((data: any) => {\n" ++
+    "    if (" ++ emitTsExpr (condPremise ax) ++ ") {\n" ++
+    "      return " ++ emitTsExpr (condConclusion ax) ++ ";\n" ++
+    "    }\n" ++
+    "    return true;\n" ++
+    "  }, { message: \"Axiom violation: " ++ escapeJson (condDescription ax) ++ "\" })"
+
+emitTsExpr :: FOL -> String
+emitTsExpr (Predicate op args)
+    | op `elem` ["eq", "ne", "gt", "gte", "lt", "lte"] =
+        case args of
+            [Var prop, Constant val] -> emitTsBinary op prop val
+            [Constant val, Var prop] -> emitTsBinary (invertCompOp op) prop val
+            _ -> "true"
+    | otherwise =
+        case args of
+            (Var prop:_) -> "Boolean(data." ++ sanitizeIdent prop ++ ")"
+            []           -> "Boolean(data." ++ sanitizeIdent op ++ ")"
+            _            -> "true"
+emitTsExpr (And p1 p2) = "(" ++ emitTsExpr p1 ++ " && " ++ emitTsExpr p2 ++ ")"
+emitTsExpr (Or p1 p2)  = "(" ++ emitTsExpr p1 ++ " || " ++ emitTsExpr p2 ++ ")"
+emitTsExpr (Not p)     = "!(" ++ emitTsExpr p ++ ")"
+emitTsExpr _           = "true"
+
+emitTsBinary :: String -> Name -> String -> String
+emitTsBinary op prop val =
+    let fld = "data." ++ sanitizeIdent prop
+        valExpr = case val of
+            "True"  -> "true"
+            "False" -> "false"
+            v | isNumber v -> v
+            v -> "\"" ++ escapeJson v ++ "\""
+        tsOp = case op of
+            "eq"  -> "==="
+            "ne"  -> "!=="
+            "gt"  -> ">"
+            "gte" -> ">="
+            "lt"  -> "<"
+            "lte" -> "<="
+            _     -> "==="
+    in "(" ++ fld ++ " " ++ tsOp ++ " " ++ valExpr ++ ")"
+
+invertCompOp :: String -> String
+invertCompOp "gt"  = "lt"
+invertCompOp "gte" = "lte"
+invertCompOp "lt"  = "gt"
+invertCompOp "lte" = "gte"
+invertCompOp op    = op
+
+escapeJson :: String -> String
+escapeJson = concatMap (\c -> if c == '"' then "\\\"" else [c])
+
+isNumber :: String -> Bool
+isNumber s = case (readMaybe s :: Maybe Double) of
+    Just _  -> True
+    Nothing -> False

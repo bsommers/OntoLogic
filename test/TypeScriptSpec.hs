@@ -56,3 +56,23 @@ spec = describe "TypeScript / Zod Emitter" $ do
         -- re-state the property for .extend() to narrow it.
         tsCode `shouldContain` "export const FuelTankSchema = TankSchema.extend({"
         tsCode `shouldContain` "capacity: z.number().int().gt(100)"
+
+    it "emits .refine() for conditional constraints" $ do
+        let reg = Registry
+                { concepts = [("Oven", Nothing)]
+                , properties = [ Property "temperature" "Oven" PTInteger
+                               , Property "is_active" "Oven" PTBoolean
+                               ]
+                , axioms = [ ForAll "o" (Implies (And (Predicate "Oven" [Var "o"])
+                                                      (Predicate "eq" [Var "is_active", Constant "True"]))
+                                                 (Predicate "gt" [Var "temperature", Constant "100"]))
+                           ]
+                , relations = []
+                , namespaces = []
+                , imports = []
+                }
+            tsCode = emitTypeScript reg
+        tsCode `shouldContain` ".refine((data: any) => {"
+        tsCode `shouldContain` "if ((data.is_active === true)) {"
+        tsCode `shouldContain` "return (data.temperature > 100);"
+        tsCode `shouldContain` "return true;"
