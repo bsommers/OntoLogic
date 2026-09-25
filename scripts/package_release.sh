@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # OntoLogic Standalone Release Packaging Script
-VERSION="${1:-$(git describe --tags --abbrev=0 2>/dev/null | tr -d 'v' || echo "1.1.1")}"
+VERSION="${1:-$(git describe --tags --abbrev=0 2>/dev/null | tr -d 'v' || echo "1.2.0")}"
 DIST_DIR="dist"
 ARCH="$(uname -m)"
 OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
