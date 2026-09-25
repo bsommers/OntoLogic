@@ -19,13 +19,13 @@ emitPython reg =
             (True, False)  -> "from typing import Optional\n"
             (False, True)  -> "from typing import List\n"
             (False, False) -> ""
-        imports = pydanticImport ++ (if null typingImport then "\n" else typingImport ++ "\n")
+        importSection = pydanticImport ++ (if null typingImport then "\n" else typingImport ++ "\n")
     in -- Relations can reference a class declared later in the file (or the class
        -- itself). Before PEP 649 (Python 3.14) annotations are evaluated eagerly,
        -- so such a reference raises NameError at import; the future import defers
        -- it and model_rebuild resolves it once every class exists.
        "from __future__ import annotations\n\n" ++
-       imports ++
+       importSection ++
        concatMap emitPythonClass classes ++
        concatMap (\c -> sanitizeIdent (compClassName c) ++ ".model_rebuild()\n") classes
 
