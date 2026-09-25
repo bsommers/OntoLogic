@@ -1,6 +1,7 @@
 module LinterSpec (spec) where
 
 import Test.Hspec
+import qualified Data.Map as Map
 import OntoLogic
 import Linter
 
@@ -32,3 +33,15 @@ spec = describe "lint findings carry their symbol (#27)" $ do
     it "keeps lintRegistry's messages unchanged" $ do
         let reg = emptyRegistry { concepts = [("Pump", Just "bfo:Process")] }
         lintRegistry reg `shouldBe` ["Undeclared parent concept: bfo:Process referenced by Pump"]
+
+    it "formats GCC/Rust-style file:line:col compiler diagnostics with SourceTable" $ do
+        let reg = emptyRegistry { concepts = [("Pump", Just "bfo:Process")] }
+            pos = SourcePos "src/model.logic" 12 14
+            tblMap = insertConceptPos "Pump" pos emptySourceTable
+            findings = lintRegistryFindingsWithSource tblMap reg
+            diags = lintRegistryDiagnosticsWithSource tblMap reg
+        length findings `shouldBe` 1
+        lintPos (head findings) `shouldBe` Just pos
+        diags `shouldBe` ["src/model.logic:12:14: error: Undeclared parent concept: bfo:Process referenced by Pump"]
+  where
+    insertConceptPos name p m = Map.insert ("concept:" ++ name) p m

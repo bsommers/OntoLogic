@@ -1,4 +1,4 @@
-{-# LANGUAGE DeriveGeneric, OverloadedStrings #-}
+{-# LANGUAGE DeriveGeneric, OverloadedStrings, PatternSynonyms #-}
 module OntoLogic where
 
 import GHC.Generics
@@ -6,6 +6,8 @@ import Data.Hashable
 import Text.Read (readMaybe)
 import Data.List (nub, intercalate)
 import qualified Data.Set as Set
+import qualified Data.Map as Map
+import Control.Applicative ((<|>))
 
 type Name = String
 
@@ -197,6 +199,32 @@ data NamespaceDecl = NamespaceDecl
     } deriving (Show, Eq, Ord, Generic)
 
 instance Hashable NamespaceDecl
+
+-- | Source file coordinate annotations (1-based line and column, GCC/Rust style)
+data SourcePos = SourcePos
+    { posFile :: FilePath
+    , posLine :: Int
+    , posCol  :: Int
+    } deriving (Show, Eq, Ord, Generic)
+
+instance Hashable SourcePos
+
+-- | GCC / Clang / Rust compiler diagnostic format: "file:line:col"
+formatSourcePos :: SourcePos -> String
+formatSourcePos (SourcePos f l c) = f ++ ":" ++ show l ++ ":" ++ show c
+
+type SourceTable = Map.Map String SourcePos
+
+emptySourceTable :: SourceTable
+emptySourceTable = Map.empty
+
+lookupSourceTable :: SourceTable -> String -> Maybe SourcePos
+lookupSourceTable tbl sym =
+    Map.lookup ("concept:" ++ sym) tbl <|>
+    Map.lookup ("property:" ++ sym) tbl <|>
+    Map.lookup ("relation:" ++ sym) tbl <|>
+    Map.lookup ("namespace:" ++ sym) tbl <|>
+    Map.lookup sym tbl
 
 data Registry = Registry 
     { concepts   :: [(Name, Maybe Name)]

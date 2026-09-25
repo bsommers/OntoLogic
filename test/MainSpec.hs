@@ -54,6 +54,7 @@ spec = do
       (exitCode, stdout, stderr) <- readProcessWithExitCode "stack" ["exec", "ontologic-exe", "--", "-i", badFile, "-t", "lint"] ""
       exitCode `shouldBe` ExitFailure 1
       stdout `shouldContain` "Circular inheritance"
+      stdout `shouldContain` "/tmp/bad_model.logic:1:14: error: Circular inheritance"
       stderr `shouldNotContain` "CallStack (from HasCallStack)"
 
     it "generates expected JSON Schema in output directory" $ do

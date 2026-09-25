@@ -4,7 +4,7 @@ module ParserSpec (spec) where
 import Test.Hspec
 import Text.Megaparsec (parse, errorBundlePretty)
 import OntoLogic
-import Parser (parseFOL, parseTerm, parseRegistry)
+import Parser (parseFOL, parseTerm, parseRegistry, parseRegistryWithSource)
 import Control.Monad (forM_)
 import qualified Data.Text as T
 import Linter (lintRegistry)
@@ -151,3 +151,19 @@ spec = do
           Right reg -> expectationFailure ("parsed as " ++ show (axioms reg) ++ " (" ++ needle ++ ")")
     it "still parses a valid axiom" $
       parse parseRegistry "t" (T.pack "(forall (x) (implies (Tank x) (gt capacity 1)))") `shouldSatisfy` either (const False) (const True)
+
+  describe "AST Source Positions (Option 3)" $ do
+    it "records precise 1-based source coordinates in SourceTable" $ do
+      let src = T.pack $ unlines
+            [ "(namespace test \"http://example.com/test#\")"
+            , "(def-concept Device)"
+            , "(def-property ip Device String)"
+            , "(def-relation links Device Device)"
+            ]
+      case parse parseRegistryWithSource "test.logic" src of
+        Left err -> expectationFailure (errorBundlePretty err)
+        Right (_, tbl) -> do
+          lookupSourceTable tbl "Device" `shouldBe` Just (SourcePos "test.logic" 2 14)
+          lookupSourceTable tbl "ip" `shouldBe` Just (SourcePos "test.logic" 3 15)
+          lookupSourceTable tbl "links" `shouldBe` Just (SourcePos "test.logic" 4 15)
+          lookupSourceTable tbl "test" `shouldBe` Just (SourcePos "test.logic" 1 12)

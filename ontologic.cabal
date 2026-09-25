@@ -5,7 +5,7 @@ cabal-version: 1.12
 -- see: https://github.com/sol/hpack
 
 name:           ontologic
-version:        1.1.0
+version:        1.1.1
 homepage:       https://github.com/bsommers/OntoLogic#readme
 bug-reports:    https://github.com/bsommers/OntoLogic/issues
 author:         OntoLogic Team
@@ -15,6 +15,7 @@ license:        Apache-2.0
 license-file:   LICENSE
 build-type:     Simple
 data-files:
+    ontologic-lib/autonomous_ai.logic
     ontologic-lib/bfo_2020.logic
     ontologic-lib/cco_core.logic
     ontologic-lib/ecosystem.logic
@@ -153,6 +154,7 @@ test-suite ontologic-test
   main-is: Spec.hs
   other-modules:
       AIGovernanceSpec
+      AutonomousAISpec
       CompileSpec
       ComplianceGRCSpec
       D2Spec

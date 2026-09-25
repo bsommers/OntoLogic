@@ -1,13 +1,14 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Parser where
 
-import Text.Megaparsec
+import Text.Megaparsec hiding (SourcePos)
 import Text.Megaparsec.Char
 import qualified Text.Megaparsec.Char.Lexer as L
 import Data.Text (Text)
 import Data.Void
 import Control.Monad (when)
 import Data.List (isPrefixOf)
+import qualified Data.Map as Map
 import OntoLogic
 
 type Parser = Parsec Void Text
@@ -31,20 +32,35 @@ keyword w = lexeme (try (string w <* notFollowedBy identChar))
 parens :: Parser a -> Parser a
 parens = between (symbol "(") (symbol ")")
 
--- | Main Parser Entry
-parseRegistry :: Parser Registry
-parseRegistry = do
+-- | Get current Megaparsec source coordinate converted to OntoLogic SourcePos
+getPos :: Parser SourcePos
+getPos = do
+    sp <- getSourcePos
+    return $ SourcePos
+        (sourceName sp)
+        (unPos (sourceLine sp))
+        (unPos (sourceColumn sp))
+
+-- | Parser with AST source position table
+parseRegistryWithSource :: Parser (Registry, SourceTable)
+parseRegistryWithSource = do
     sc
     items <- many parseItem
     eof
-    return $ foldr addItem emptyRegistry items
+    let reg = foldr addItem emptyRegistry items
+        tbl = foldr addItemSource emptySourceTable items
+    return (reg, tbl)
 
-data Item = IConcept Name (Maybe Name)
-          | IProperty Property
-          | IRelation Relation
-          | IImport ImportDecl
-          | INamespace NamespaceDecl
-          | IAxiom FOL
+-- | Main Parser Entry returning Registry
+parseRegistry :: Parser Registry
+parseRegistry = fst <$> parseRegistryWithSource
+
+data Item = IConcept SourcePos Name (Maybe Name)
+          | IProperty SourcePos Property
+          | IRelation SourcePos Relation
+          | IImport SourcePos ImportDecl
+          | INamespace SourcePos NamespaceDecl
+          | IAxiom SourcePos FOL
 
 parseItem :: Parser Item
 parseItem = parens (
@@ -54,52 +70,64 @@ parseItem = parens (
         parseImport <|>
         parseNamespace <|>
         parseDefAxiom <|>
-        (IAxiom <$> parseFOL)
+        parseBareAxiom
     )
+
+parseBareAxiom :: Parser Item
+parseBareAxiom = do
+    pos <- getPos
+    fol <- parseFOL
+    return $ IAxiom pos fol
 
 parseDefAxiom :: Parser Item
 parseDefAxiom = do
     _ <- keyword "def-axiom"
+    pos <- getPos
     _ <- optional (try stringLiteral)
     fol <- parens parseFOL <|> parseFOL
-    return $ IAxiom fol
+    return $ IAxiom pos fol
 
 parseImport :: Parser Item
 parseImport = do
     _ <- keyword "import"
+    pos <- getPos
     path <- stringLiteral
-    return $ IImport (ImportDecl path)
+    return $ IImport pos (ImportDecl path)
 
 parseNamespace :: Parser Item
 parseNamespace = do
     _ <- keyword "namespace"
+    pos <- getPos
     prefix <- identifier
     uri <- optional (try stringLiteral <|> identifier)
-    return $ INamespace (NamespaceDecl prefix uri)
+    return $ INamespace pos (NamespaceDecl prefix uri)
 
 parseDefConcept :: Parser Item
 parseDefConcept = do
     _ <- keyword "def-concept"
+    pos <- getPos
     name <- identifier
     parent <- optional identifier
-    return $ IConcept name parent
+    return $ IConcept pos name parent
 
 parseDefProperty :: Parser Item
 parseDefProperty = do
     _ <- keyword "def-property"
+    pos <- getPos
     name <- identifier
     dom <- identifier
     rngStr <- identifier
     let rng = parsePropertyType rngStr
-    return $ IProperty (Property name dom rng)
+    return $ IProperty pos (Property name dom rng)
 
 parseDefRelation :: Parser Item
 parseDefRelation = do
     _ <- keyword "def-relation"
+    pos <- getPos
     name <- identifier
     dom <- identifier
     rng <- identifier
-    return $ IRelation (Relation name dom rng)
+    return $ IRelation pos (Relation name dom rng)
 
 parseFOL :: Parser FOL
 parseFOL = 
@@ -190,9 +218,27 @@ stringLiteral :: Parser String
 stringLiteral = lexeme (char '"' >> manyTill L.charLiteral (char '"'))
 
 addItem :: Item -> Registry -> Registry
-addItem (IConcept n p) r = r { concepts = (n, p) : concepts r }
-addItem (IProperty p) r  = r { properties = p : properties r }
-addItem (IRelation rel) r = r { relations = rel : relations r }
-addItem (IImport imp) r   = r { imports = imp : imports r }
-addItem (INamespace ns) r = r { namespaces = ns : namespaces r }
-addItem (IAxiom a) r     = r { axioms = a : axioms r }
+addItem (IConcept _ n p) r   = r { concepts = (n, p) : concepts r }
+addItem (IProperty _ prop) r = r { properties = prop : properties r }
+addItem (IRelation _ rel) r  = r { relations = rel : relations r }
+addItem (IImport _ imp) r    = r { imports = imp : imports r }
+addItem (INamespace _ ns) r  = r { namespaces = ns : namespaces r }
+addItem (IAxiom _ a) r       = r { axioms = a : axioms r }
+
+addItemSource :: Item -> SourceTable -> SourceTable
+addItemSource (IConcept pos n _) tbl =
+    Map.insert ("concept:" ++ n) pos $ Map.insert n pos tbl
+addItemSource (IProperty pos prop) tbl =
+    Map.insert ("property:" ++ propName prop ++ ":" ++ domain prop) pos
+    $ Map.insert ("property:" ++ propName prop) pos
+    $ Map.insert (propName prop) pos tbl
+addItemSource (IRelation pos rel) tbl =
+    Map.insert ("relation:" ++ relName rel) pos
+    $ Map.insert (relName rel) pos tbl
+addItemSource (IImport pos imp) tbl =
+    Map.insert ("import:" ++ importPath imp) pos tbl
+addItemSource (INamespace pos ns) tbl =
+    Map.insert ("namespace:" ++ nsPrefix ns) pos
+    $ Map.insert (nsPrefix ns) pos tbl
+addItemSource (IAxiom pos a) tbl =
+    Map.insert ("axiom:" ++ show a) pos tbl

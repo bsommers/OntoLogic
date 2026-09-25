@@ -3,13 +3,18 @@ module Loader
     ( loadRegistryWithImports
     , loadRegistryWithLibPaths
     , loadRegistryWithImportsFromSearchPaths
+    , loadRegistryWithImportsAndSource
+    , loadRegistryWithLibPathsAndSource
+    , loadRegistryWithImportsFromSearchPathsAndSource
     , stdlibSearchPaths
     , resolveImports
+    , resolveImportsWithSource
     , findImportFile
     , loadImportFrom
     ) where
 
 import qualified Data.Text.IO as TIO
+import qualified Data.Map as Map
 import Text.Megaparsec (parse, errorBundlePretty)
 import System.FilePath ((</>), takeDirectory, isAbsolute, normalise)
 import System.Directory (doesFileExist, doesDirectoryExist, canonicalizePath)
@@ -21,7 +26,7 @@ import qualified Data.Set as Set
 import Data.List (intercalate)
 
 import OntoLogic
-import Parser (parseRegistry)
+import Parser (parseRegistryWithSource)
 
 -- | Standard-library directories that exist, highest priority first.
 stdlibSearchPaths :: IO [FilePath]
@@ -38,25 +43,39 @@ stdlibSearchPaths = do
         , "."                                    -- last: CWD-relative paths still work, but cannot shadow the stdlib
         ]
 
--- | Load a .logic file and its transitive imports using the default library paths.
-loadRegistryWithImports :: FilePath -> IO (Either String Registry)
-loadRegistryWithImports = loadRegistryWithLibPaths []
 
--- | Like 'loadRegistryWithImports', searching the given directories before the defaults.
-loadRegistryWithLibPaths :: [FilePath] -> FilePath -> IO (Either String Registry)
-loadRegistryWithLibPaths extra rootFile = do
+-- | Load a .logic file and its transitive imports returning (Registry, SourceTable).
+loadRegistryWithImportsAndSource :: FilePath -> IO (Either String (Registry, SourceTable))
+loadRegistryWithImportsAndSource = loadRegistryWithLibPathsAndSource []
+
+-- | Load with extra search paths returning (Registry, SourceTable).
+loadRegistryWithLibPathsAndSource :: [FilePath] -> FilePath -> IO (Either String (Registry, SourceTable))
+loadRegistryWithLibPathsAndSource extra rootFile = do
     defaults <- stdlibSearchPaths
-    loadRegistryWithImportsFromSearchPaths (extra ++ defaults) rootFile
+    loadRegistryWithImportsFromSearchPathsAndSource (extra ++ defaults) rootFile
 
--- | Load with additional search paths (e.g. standard library directories)
-loadRegistryWithImportsFromSearchPaths :: [FilePath] -> FilePath -> IO (Either String Registry)
-loadRegistryWithImportsFromSearchPaths searchPaths rootFile = do
+-- | Load with explicit search paths returning (Registry, SourceTable).
+loadRegistryWithImportsFromSearchPathsAndSource :: [FilePath] -> FilePath -> IO (Either String (Registry, SourceTable))
+loadRegistryWithImportsFromSearchPathsAndSource searchPaths rootFile = do
     exists <- doesFileExist rootFile
     if not exists
     then return $ Left ("File not found: " ++ rootFile)
     else do
         canonRoot <- canonicalizePath rootFile
-        resolveImports searchPaths canonRoot
+        resolveImportsWithSource searchPaths canonRoot
+
+-- | Load a .logic file and its transitive imports using the default library paths.
+loadRegistryWithImports :: FilePath -> IO (Either String Registry)
+loadRegistryWithImports = fmap (fmap fst) . loadRegistryWithImportsAndSource
+
+-- | Like 'loadRegistryWithImports', searching the given directories before the defaults.
+loadRegistryWithLibPaths :: [FilePath] -> FilePath -> IO (Either String Registry)
+loadRegistryWithLibPaths extra rootFile = fmap (fmap fst) (loadRegistryWithLibPathsAndSource extra rootFile)
+
+-- | Load with additional search paths (e.g. standard library directories)
+loadRegistryWithImportsFromSearchPaths :: [FilePath] -> FilePath -> IO (Either String Registry)
+loadRegistryWithImportsFromSearchPaths searchPaths rootFile =
+    fmap (fmap fst) (loadRegistryWithImportsFromSearchPathsAndSource searchPaths rootFile)
 
 -- | Locate one import by name in the given directories, in order.
 findImportFile :: [FilePath] -> FilePath -> IO (Either String FilePath)
@@ -85,41 +104,45 @@ loadImportFrom dirs rawPath = do
             reg <- resolveImports dirs canon
             return (fmap (\r -> (canon, r)) reg)
 
--- | Internal recursive import resolver
+-- | Internal recursive import resolver returning Registry
 resolveImports :: [FilePath] -> FilePath -> IO (Either String Registry)
-resolveImports searchPaths rootCanonPath = do
+resolveImports searchPaths rootCanonPath = fmap (fmap fst) (resolveImportsWithSource searchPaths rootCanonPath)
+
+-- | Internal recursive import resolver returning Registry and SourceTable
+resolveImportsWithSource :: [FilePath] -> FilePath -> IO (Either String (Registry, SourceTable))
+resolveImportsWithSource searchPaths rootCanonPath = do
     res <- go Set.empty [] rootCanonPath
     case res of
         Left err -> return $ Left err
-        Right (_, reg) -> return $ Right (deduplicateRegistry reg)
+        Right (_, reg, tbl) -> return $ Right (deduplicateRegistry reg, tbl)
   where
-    go :: Set.Set FilePath -> [FilePath] -> FilePath -> IO (Either String (Set.Set FilePath, Registry))
+    go :: Set.Set FilePath -> [FilePath] -> FilePath -> IO (Either String (Set.Set FilePath, Registry, SourceTable))
     go finished visiting currentPath
         -- Cycle detection: file is currently in the active traversal stack
         | currentPath `elem` visiting =
             let cycleChain = reverse (currentPath : visiting)
             in return $ Left ("Circular import dependency detected: " ++ intercalate " -> " cycleChain)
         -- Diamond import: file has already been fully processed
-        | Set.member currentPath finished = return $ Right (finished, emptyRegistry)
+        | Set.member currentPath finished = return $ Right (finished, emptyRegistry, emptySourceTable)
         | otherwise = do
             fileContent <- TIO.readFile currentPath
-            case parse parseRegistry currentPath fileContent of
+            case parse parseRegistryWithSource currentPath fileContent of
                 Left err -> return $ Left ("Parse error in " ++ currentPath ++ ":\n" ++ errorBundlePretty err)
-                Right directReg -> do
+                Right (directReg, directTbl) -> do
                     let currentDir = takeDirectory currentPath
                         allSearchPaths = currentDir : searchPaths
                         importDecls = imports directReg
                     
                     -- Process each import recursively
-                    subRes <- foldMImport allSearchPaths finished (currentPath : visiting) directReg importDecls
+                    subRes <- foldMImport allSearchPaths finished (currentPath : visiting) directReg directTbl importDecls
                     case subRes of
                         Left err -> return $ Left err
-                        Right (newFinished, mergedReg) ->
-                            return $ Right (Set.insert currentPath newFinished, mergedReg)
+                        Right (newFinished, mergedReg, mergedTbl) ->
+                            return $ Right (Set.insert currentPath newFinished, mergedReg, mergedTbl)
 
-    foldMImport :: [FilePath] -> Set.Set FilePath -> [FilePath] -> Registry -> [ImportDecl] -> IO (Either String (Set.Set FilePath, Registry))
-    foldMImport _ finished _ accReg [] = return $ Right (finished, accReg)
-    foldMImport searchDirs finished visiting accReg (imp:rest) = do
+    foldMImport :: [FilePath] -> Set.Set FilePath -> [FilePath] -> Registry -> SourceTable -> [ImportDecl] -> IO (Either String (Set.Set FilePath, Registry, SourceTable))
+    foldMImport _ finished _ accReg accTbl [] = return $ Right (finished, accReg, accTbl)
+    foldMImport searchDirs finished visiting accReg accTbl (imp:rest) = do
         foundPathRes <- findImportFile searchDirs (importPath imp)
         case foundPathRes of
             Left err -> return $ Left err
@@ -128,8 +151,9 @@ resolveImports searchPaths rootCanonPath = do
                 subRes <- go finished visiting canonTarget
                 case subRes of
                     Left err -> return $ Left err
-                    Right (newFinished, subReg) ->
+                    Right (newFinished, subReg, subTbl) ->
                         let merged = mergeRegistries accReg subReg
-                        in foldMImport searchDirs newFinished visiting merged rest
+                            mergedTbl = Map.union accTbl subTbl
+                        in foldMImport searchDirs newFinished visiting merged mergedTbl rest
 
 

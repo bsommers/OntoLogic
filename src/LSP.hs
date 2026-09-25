@@ -17,8 +17,8 @@ import Data.List (isPrefixOf, isInfixOf)
 import Data.Char (isAlphaNum, isSpace, isHexDigit, chr)
 
 import OntoLogic
-import Parser (parseRegistry)
-import Linter (lintRegistryFindings, LintFinding(..))
+import Parser (parseRegistry, parseRegistryWithSource)
+import Linter (lintRegistryFindings, lintRegistryFindingsWithSource, LintFinding(..))
 import IR (compileRegistry, irClasses, compClassName, compParentClass, compProperties, compPropName, compPropType, compConstraints, CompiledProperty)
 
 data LSPState = LSPState
@@ -160,19 +160,21 @@ updateDoc = updateDocWith emptyRegistry []
 --   the imported files themselves are filtered out: they are not this document's fault.
 updateDocWith :: Registry -> [String] -> LSPState -> String -> String -> (LSPState, String)
 updateDocWith impReg impErrs state uri content =
-    case parse parseRegistry uri (T.pack content) of
+    case parse parseRegistryWithSource uri (T.pack content) of
         Left bundle ->
             let (l, c) = parseErrorPosition bundle
                 diag = mkDiag l c "ontologic-parser" (errorBundlePretty bundle)
             in ( state { lspDocs = Map.insert uri content (lspDocs state) }
                , publishDiagnostics uri [diag] )
-        Right reg ->
+        Right (reg, sourceTbl) ->
             let merged = deduplicateRegistry (reg <> impReg)
                 inherited = map lintMessage (lintRegistryFindings impReg)
-                own = filter ((`notElem` inherited) . lintMessage) (lintRegistryFindings merged)
-                place f = case lintSymbol f >>= symbolPosition content of
-                    Just (l, c) -> (l, c)
-                    Nothing     -> (0, 0)
+                own = filter ((`notElem` inherited) . lintMessage) (lintRegistryFindingsWithSource sourceTbl merged)
+                place f = case lintPos f of
+                    Just pos -> (posLine pos - 1, posCol pos - 1)
+                    Nothing  -> case lintSymbol f >>= symbolPosition content of
+                        Just (l, c) -> (l, c)
+                        Nothing     -> (0, 0)
                 diags = [ mkDiag (importLine content e) 0 "ontologic-imports" e | e <- impErrs ] ++
                         [ let (l, c) = place f in mkDiag l c "ontologic-linter" (lintMessage f) | f <- own ]
                 newState = state

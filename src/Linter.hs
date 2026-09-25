@@ -1,3 +1,4 @@
+{-# LANGUAGE PatternSynonyms #-}
 module Linter where
 
 import qualified Data.Map as Map
@@ -5,23 +6,63 @@ import qualified Data.Set as Set
 import OntoLogic
 import Text.Read (readMaybe)
 
--- | A lint message plus the symbol it is about, so an editor can place it on the
---   right line and column instead of guessing from the text.
-data LintFinding = LintFinding
+-- | A lint message plus the symbol it is about, and optional source position coordinates
+--   for GCC/Rust-style "file:line:col: error: ..." diagnostics.
+data LintFinding = LintFinding'
     { lintMessage :: String
     , lintSymbol  :: Maybe Name
+    , lintPos     :: Maybe SourcePos
     } deriving (Show, Eq)
+
+pattern LintFinding :: String -> Maybe Name -> LintFinding
+pattern LintFinding msg sym <- LintFinding' msg sym _
+  where
+    LintFinding msg sym = LintFinding' msg sym Nothing
+
+pattern LintFindingWithPos :: String -> Maybe Name -> Maybe SourcePos -> LintFinding
+pattern LintFindingWithPos msg sym pos = LintFinding' msg sym pos
+
+{-# COMPLETE LintFinding #-}
+{-# COMPLETE LintFindingWithPos #-}
+
+-- | Formatted GCC/Rust-style diagnostic string: "file:line:col: error: <message>"
+formatLintFinding :: LintFinding -> String
+formatLintFinding f = case lintPos f of
+    Just pos -> formatSourcePos pos ++ ": error: " ++ lintMessage f
+    Nothing  -> "error: " ++ lintMessage f
 
 -- | Messages only. Kept so every existing caller and expectation is unaffected.
 lintRegistry :: Registry -> [String]
 lintRegistry = map lintMessage . lintRegistryFindings
 
+-- | Default lint findings without source table
 lintRegistryFindings :: Registry -> [LintFinding]
-lintRegistryFindings reg =
-    checkSymbolIntegrity reg ++
-    checkCircularInheritance (Map.fromList $ concepts reg) ++
-    checkContradictoryAxioms (axioms reg) ++
-    checkGlobalPropertyContradictions reg
+lintRegistryFindings = lintRegistryFindingsWithSource emptySourceTable
+
+-- | Lint registry findings with an explicit SourceTable
+lintRegistryFindingsWithSource :: SourceTable -> Registry -> [LintFinding]
+lintRegistryFindingsWithSource tbl reg =
+    map (resolveFindingPos tbl) $
+        checkSymbolIntegrity reg ++
+        checkCircularInheritance (Map.fromList $ concepts reg) ++
+        checkContradictoryAxioms (axioms reg) ++
+        checkGlobalPropertyContradictions reg
+
+-- | GCC / Clang / Rust compiler diagnostic string list.
+lintRegistryDiagnostics :: Registry -> [String]
+lintRegistryDiagnostics = map formatLintFinding . lintRegistryFindings
+
+-- | GCC / Clang / Rust compiler diagnostic string list with source position coordinates.
+lintRegistryDiagnosticsWithSource :: SourceTable -> Registry -> [String]
+lintRegistryDiagnosticsWithSource tbl reg = map formatLintFinding (lintRegistryFindingsWithSource tbl reg)
+
+resolveFindingPos :: SourceTable -> LintFinding -> LintFinding
+resolveFindingPos tbl (LintFinding' msg sym mPos) =
+    case mPos of
+        Just _  -> LintFinding' msg sym mPos
+        Nothing ->
+            let foundPos = sym >>= lookupSourceTable tbl
+            in LintFinding' msg sym foundPos
 
 checkSymbolIntegrity :: Registry -> [LintFinding]
 checkSymbolIntegrity reg =

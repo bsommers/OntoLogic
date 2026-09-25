@@ -9,8 +9,8 @@ import Control.Exception (try, IOException)
 
 import OntoLogic
 import IR (compileRegistry, irUnmappedAxioms)
-import Loader (loadRegistryWithLibPaths)
-import Linter
+import Loader (loadRegistryWithLibPathsAndSource)
+import Linter (lintRegistryDiagnosticsWithSource)
 import REPL (runREPL)
 import Solver (checkConsistencyWith, findUnsatConceptsWith, untranslatedAxioms, resolveProver, solverExitCode, worst, SolverResult(..))
 import Targets (lookupTarget, targetHelp, targetEmit, targetLabel, targetName, targetWarnAs, defaultEmitOptions, EmitOptions(..))
@@ -58,13 +58,13 @@ main = do
         else case input args of
             Nothing -> putStrLn "Error: --input is required (or use --repl / --lsp)" >> exitFailure
             Just inpFile -> do
-                loadRes <- loadRegistryWithLibPaths (libPaths args) inpFile
+                loadRes <- loadRegistryWithLibPathsAndSource (libPaths args) inpFile
                 case loadRes of
                     Left err -> do
                         putStrLn err
                         exitFailure
-                    Right registry -> do
-                        let errors = lintRegistry registry
+                    Right (registry, sourceTable) -> do
+                        let errors = lintRegistryDiagnosticsWithSource sourceTable registry
                         if not (null errors)
                             then mapM_ putStrLn errors >> exitFailure
                             else if solveMode args || target args == Just "solve"
