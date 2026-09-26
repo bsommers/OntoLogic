@@ -5,6 +5,8 @@ module Targets
     , targets
     , lookupTarget
     , targetHelp
+    , Neo4jEdition(..)
+    , parseNeo4jEdition
     ) where
 
 import Data.List (intercalate)
@@ -17,7 +19,7 @@ import Emitters.TypeScript (emitTypeScript)
 import Emitters.OpenApi (emitOpenApi)
 import Emitters.GraphQL (emitGraphQL)
 import Emitters.SMT (emitSMT)
-import Emitters.Neo4j (emitCypher, emitConstraintsCypher)
+import Emitters.Neo4j (emitCypher, emitConstraintsCypherWithEdition, Neo4jEdition(..), parseNeo4jEdition)
 import Emitters.Owl (emitOwlWithBase)
 import Emitters.JsonSchema (emitJsonSchema)
 import Emitters.Shacl (emitShaclWithBase)
@@ -28,14 +30,16 @@ import Emitters.Cpp (emitCpp)
 
 -- | Options that emitters may consult.
 data EmitOptions = EmitOptions
-    { optJavaPackage :: String
-    , optBaseIri     :: Maybe String   -- ^ Nothing: derive from the ontology's namespaces
+    { optJavaPackage  :: String
+    , optBaseIri      :: Maybe String   -- ^ Nothing: derive from the ontology's namespaces
+    , optNeo4jEdition :: Neo4jEdition   -- ^ Target Neo4j edition for constraints
     } deriving (Show, Eq)
 
 defaultEmitOptions :: EmitOptions
 defaultEmitOptions = EmitOptions
-    { optJavaPackage = "ontologic.generated"
-    , optBaseIri = Nothing
+    { optJavaPackage  = "ontologic.generated"
+    , optBaseIri      = Nothing
+    , optNeo4jEdition = Neo4jEnterprise
     }
 
 -- | One code-generation target, shared by the CLI and the REPL.
@@ -62,9 +66,9 @@ targets =
     , Target "graphql" ["gql"] "GraphQL schema" (Just "GraphQL") (single "schema.graphql" emitGraphQL)
     , Target "smt" ["smtlib"] "SMT-LIB2 specification" Nothing (single "spec.smt2" emitSMT)
     , Target "neo4j" [] "Neo4j Cypher" Nothing
-        (\_ reg ->
+        (\o reg ->
             [ ("graph.cypher", emitCypher reg)
-            , ("constraints.cypher", emitConstraintsCypher reg)
+            , ("constraints.cypher", emitConstraintsCypherWithEdition (optNeo4jEdition o) reg)
             ])
     , Target "owl" [] "OWL ontology" Nothing
         (\o reg -> [("ontology.owl", emitOwlWithBase (resolveBaseIri (optBaseIri o) reg) reg)])

@@ -1,6 +1,9 @@
 module Emitters.Neo4j
     ( emitCypher
     , emitConstraintsCypher
+    , emitConstraintsCypherWithEdition
+    , Neo4jEdition(..)
+    , parseNeo4jEdition
     , emitConstraint
     , emitNode
     , emitRelation
@@ -9,6 +12,18 @@ module Emitters.Neo4j
     ) where
 
 import OntoLogic
+import Data.Char (toLower)
+
+data Neo4jEdition
+    = Neo4jCommunity
+    | Neo4jEnterprise
+    deriving (Show, Eq, Read)
+
+parseNeo4jEdition :: String -> Maybe Neo4jEdition
+parseNeo4jEdition s = case map toLower s of
+    "community"  -> Just Neo4jCommunity
+    "enterprise" -> Just Neo4jEnterprise
+    _            -> Nothing
 
 emitCypher :: Registry -> String
 emitCypher reg = 
@@ -23,9 +38,20 @@ emitCypher reg =
 -- These require Neo4j Enterprise Edition; Community Edition rejects them (#48).
 -- Emitted to a separate constraints.cypher file so graph.cypher loads cleanly on Community.
 emitConstraintsCypher :: Registry -> String
-emitConstraintsCypher reg =
+emitConstraintsCypher = emitConstraintsCypherWithEdition Neo4jEnterprise
+
+-- | Emit property existence constraints with specified Neo4j edition support.
+-- In Community mode, constraints are commented out to allow clean import.
+emitConstraintsCypherWithEdition :: Neo4jEdition -> Registry -> String
+emitConstraintsCypherWithEdition Neo4jEnterprise reg =
     "// Property Existence Constraints (requires Neo4j Enterprise Edition)\n" ++
     concatMap emitConstraint (filter isRequiredProp (properties reg))
+  where
+    isRequiredProp p = propCardinality p `notElem` [CardZeroOrOne, CardZeroOrMore]
+emitConstraintsCypherWithEdition Neo4jCommunity reg =
+    let required = filter isRequiredProp (properties reg)
+    in "// Property Existence Constraints (commented out for Neo4j Community Edition; use --neo4j-edition enterprise to enable)\n" ++
+       concatMap (\p -> "// " ++ emitConstraint p) required
   where
     isRequiredProp p = propCardinality p `notElem` [CardZeroOrOne, CardZeroOrMore]
 

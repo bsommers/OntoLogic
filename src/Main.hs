@@ -13,8 +13,9 @@ import Loader (loadRegistryWithLibPathsAndSource)
 import Linter (lintRegistryDiagnosticsWithSource)
 import REPL (runREPL)
 import Solver (checkConsistencyWith, findUnsatConceptsWith, untranslatedAxioms, resolveProver, solverExitCode, worst, SolverResult(..), extractModel, explainUnsatWith, UnsatExplanation(..))
-import Targets (lookupTarget, targetHelp, targetEmit, targetLabel, targetName, targetWarnAs, defaultEmitOptions, EmitOptions(..))
+import Targets (lookupTarget, targetHelp, targetEmit, targetLabel, targetName, targetWarnAs, defaultEmitOptions, EmitOptions(..), Neo4jEdition(..), parseNeo4jEdition)
 import LSP (runLSPServer)
+import qualified Data.Map as Map
 
 data Args = Args
   { input         :: Maybe String
@@ -23,6 +24,7 @@ data Args = Args
   , javaPackage   :: Maybe String
   , baseIri       :: Maybe String
   , proverBackend :: Maybe String
+  , neo4jEdition  :: Maybe String
   , render        :: Bool
   , replMode      :: Bool
   , lspMode       :: Bool
@@ -43,6 +45,7 @@ argsParser = info (helper <*> opts) fullDesc
       <*> optional (strOption (long "java-package" <> help "Java package for generated models (default: ontologic.generated)"))
       <*> optional (strOption (long "base-iri" <> metavar "IRI" <> help "Base IRI for OWL/SHACL output (default: the ontology's first namespace)"))
       <*> optional (strOption (long "prover" <> short 'p' <> help "SMT Prover backend: z3, cvc5, vampire, auto (default: auto)"))
+      <*> optional (strOption (long "neo4j-edition" <> metavar "EDITION" <> help "Neo4j Edition for constraints: community, enterprise (default: enterprise)"))
       <*> switch (long "render" <> help "Render output to image (requires mmdc or d2 CLI installed)")
       <*> switch (long "repl" <> help "Start interactive ontology REPL session")
       <*> switch (long "lsp" <> help "Start Language Server Protocol (LSP) stdio server")
@@ -74,8 +77,8 @@ main = do
                             else if solveMode args || target args == Just "solve"
                                 then runSolverCheck (explainUnsat args) (inspectModel args) (proverBackend args) registry
                                 else case (maybe "lint" id (target args), output args) of
-                                    ("lint", _) -> processTarget (warnUnmapped args) "lint" "." (javaPackage args) (baseIri args) (render args) registry
-                                    (t, Just out) -> processTarget (warnUnmapped args) t out (javaPackage args) (baseIri args) (render args) registry
+                                    ("lint", _) -> processTarget (warnUnmapped args) sourceTable "lint" "." (javaPackage args) (baseIri args) (neo4jEdition args) (render args) registry
+                                    (t, Just out) -> processTarget (warnUnmapped args) sourceTable t out (javaPackage args) (baseIri args) (neo4jEdition args) (render args) registry
                                     (t, Nothing) -> putStrLn ("Error: --output is required for target: " ++ t) >> exitFailure
 
 runSolverCheck :: Bool -> Bool -> Maybe String -> Registry -> IO ()
@@ -127,13 +130,13 @@ runSolverCheck showExplain showModel maybeP reg =
                     return (ExitFailure 1)
             exitWith (worst [solverExitCode res, coherenceCode])
 
-processTarget :: Bool -> String -> String -> Maybe String -> Maybe String -> Bool -> Registry -> IO ()
-processTarget showWarn "lint" _ _ _ _ reg = do
+processTarget :: Bool -> SourceTable -> String -> String -> Maybe String -> Maybe String -> Maybe String -> Bool -> Registry -> IO ()
+processTarget showWarn tbl "lint" _ _ _ _ _ reg = do
     if showWarn
-        then warnUnmappedAxioms "target models" reg
+        then warnUnmappedAxioms tbl "target models" reg
         else return ()
     putStrLn "✅ Logic Validated successfully."
-processTarget showWarn t out jPkg bIri doRender reg =
+processTarget showWarn tbl t out jPkg bIri nEd doRender reg =
     case lookupTarget t of
         Nothing -> putStrLn ("Unknown target: " ++ t) >> exitFailure
         Just tgt -> do
@@ -141,10 +144,14 @@ processTarget showWarn t out jPkg bIri doRender reg =
             let warnLabel = if showWarn
                             then Just (maybe (targetName tgt) id (targetWarnAs tgt))
                             else targetWarnAs tgt
-            mapM_ (`warnUnmappedAxioms` reg) warnLabel
-            let opts = defaultEmitOptions
+            mapM_ (\lbl -> warnUnmappedAxioms tbl lbl reg) warnLabel
+            let edition = case nEd of
+                    Just s  -> maybe Neo4jEnterprise id (parseNeo4jEdition s)
+                    Nothing -> Neo4jEnterprise
+                opts = defaultEmitOptions
                     { optJavaPackage = maybe (optJavaPackage defaultEmitOptions) id jPkg
                     , optBaseIri = bIri
+                    , optNeo4jEdition = edition
                     }
                 files = targetEmit tgt opts reg
             mapM_ (\(name, content) -> writeFile (out </> name) content) files
@@ -156,15 +163,21 @@ processTarget showWarn t out jPkg bIri doRender reg =
   where
     renderIf act = if doRender then act else putStrLn "Skipping render (use --render to generate SVG)."
 
-warnUnmappedAxioms :: String -> Registry -> IO ()
-warnUnmappedAxioms label reg = do
+warnUnmappedAxioms :: SourceTable -> String -> Registry -> IO ()
+warnUnmappedAxioms tbl label reg = do
     let modelIR = compileRegistry reg
         unmapped = irUnmappedAxioms modelIR
     if null unmapped
         then return ()
         else do
             putStrLn $ "⚠️  Warning: " ++ show (length unmapped) ++ " complex / conditional axiom(s) could not be mapped to " ++ label ++ " field constraints:"
-            mapM_ (\ax -> putStrLn $ "   - " ++ show ax) unmapped
+            mapM_ (\ax -> do
+                let mPos = Map.lookup ("axiom:" ++ show ax) tbl
+                    posPrefix = case mPos of
+                        Just p  -> formatSourcePos p ++ ": warning: [WUnmappedAxiom] "
+                        Nothing -> "   - "
+                putStrLn $ posPrefix ++ formatFOL ax
+                ) unmapped
 
 -- Helpers for rendering
 renderMermaid :: String -> IO ()
