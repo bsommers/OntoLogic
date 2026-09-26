@@ -1,0 +1,84 @@
+{-# LANGUAGE OverloadedStrings #-}
+module CppSpec (spec) where
+
+import Test.Hspec
+import OntoLogic
+import Parser (parseRegistry)
+import Text.Megaparsec (parse)
+import qualified Data.Text as T
+import Emitters.Cpp (emitCpp)
+import System.Directory (findExecutable, getTemporaryDirectory)
+import System.FilePath ((</>))
+import System.Process (readProcessWithExitCode)
+import System.Exit (ExitCode(..))
+
+spec :: Spec
+spec = describe "C++20 Model Emitter" $ do
+    let logicSource = T.pack $ unlines
+          [ "(def-concept Device)"
+          , "(def-property serial_number Device String :cardinality 1..1)"
+          , "(def-property firmware_version Device String :default \"1.0.0\")"
+          , "(def-concept Robot Device)"
+          , "(def-property battery_level Robot Integer :cardinality 1..1)"
+          , "(def-property temp_opt Robot Float :optional True)"
+          , "(def-property sensor_readings Robot Double :cardinality 0..*)"
+          , "(def-property tasks Robot String :cardinality 1..*)"
+          , "(forall (r) (implies (Robot r) (and (gte battery_level 0) (lte battery_level 100))))"
+          ]
+
+    it "emits C++20 structs with types, inheritance, and forward declarations" $ do
+      case parse parseRegistry "cpp_test.logic" logicSource of
+        Left err -> expectationFailure (show err)
+        Right reg -> do
+          let cpp = emitCpp reg
+          cpp `shouldContain` "#pragma once"
+          cpp `shouldContain` "namespace ontologic {"
+          cpp `shouldContain` "struct Device;"
+          cpp `shouldContain` "struct Robot;"
+          cpp `shouldContain` "struct Device {"
+          cpp `shouldContain` "std::string serial_number;"
+          cpp `shouldContain` "std::string firmware_version = \"1.0.0\";"
+          cpp `shouldContain` "struct Robot : public Device {"
+          cpp `shouldContain` "int64_t battery_level;"
+          cpp `shouldContain` "std::optional<float> temp_opt = std::nullopt;"
+          cpp `shouldContain` "std::vector<double> sensor_readings = {};"
+          cpp `shouldContain` "std::vector<std::string> tasks = {};"
+
+    it "generates C++ validation methods with bounds and cardinality checks" $ do
+      case parse parseRegistry "cpp_test.logic" logicSource of
+        Left err -> expectationFailure (show err)
+        Right reg -> do
+          let cpp = emitCpp reg
+          cpp `shouldContain` "virtual std::vector<std::string> validate() const"
+          cpp `shouldContain` "Device::validate()"
+          cpp `shouldContain` "tasks.empty()"
+          cpp `shouldContain` "battery_level >= 0"
+          cpp `shouldContain` "battery_level <= 100"
+
+    it "compiles emitted C++ code cleanly with g++ -std=c++20" $ do
+      mGpp <- findExecutable "g++"
+      case mGpp of
+        Nothing -> pendingWith "g++ not found in PATH"
+        Just gpp -> do
+          case parse parseRegistry "cpp_test.logic" logicSource of
+            Left err -> expectationFailure (show err)
+            Right reg -> do
+              let cppCode = emitCpp reg
+              tmpDir <- getTemporaryDirectory
+              let srcFile = tmpDir </> "ontologic_test_model.hpp"
+                  cppFile = tmpDir </> "ontologic_test_main.cpp"
+              writeFile srcFile cppCode
+              writeFile cppFile $ unlines
+                [ "#include \"" ++ srcFile ++ "\""
+                , "int main() {"
+                , "    ontologic::Robot robot;"
+                , "    robot.serial_number = \"SN-12345\";"
+                , "    robot.battery_level = 95;"
+                , "    robot.tasks.push_back(\"inspect\");"
+                , "    auto errs = robot.validate();"
+                , "    return errs.empty() ? 0 : 1;"
+                , "}"
+                ]
+              (code, stdoutStr, stderrStr) <- readProcessWithExitCode gpp ["-std=c++20", "-c", cppFile, "-o", tmpDir </> "test.o"] ""
+              code `shouldBe` ExitSuccess
+              stderrStr `shouldBe` ""

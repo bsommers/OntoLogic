@@ -23,6 +23,8 @@ import Emitters.JsonSchema (emitJsonSchema)
 import Emitters.Shacl (emitShaclWithBase)
 import Emitters.Mermaid (emitMermaid)
 import Emitters.D2 (emitD2)
+import Emitters.Protobuf (emitProtobuf)
+import Emitters.Cpp (emitCpp)
 
 -- | Options that emitters may consult.
 data EmitOptions = EmitOptions
@@ -71,6 +73,8 @@ targets =
         (\o reg -> [("shapes.ttl", emitShaclWithBase (resolveBaseIri (optBaseIri o) reg) reg)])
     , Target "mermaid" [] "Mermaid diagram" Nothing (single "class_diagram.mmd" emitMermaid)
     , Target "d2" [] "D2 diagram" Nothing (single "diagram.d2" emitD2)
+    , Target "protobuf" ["proto", "proto3"] "Protocol Buffers schema" Nothing (single "schema.proto" emitProtobuf)
+    , Target "cpp" ["c++"] "C++20 models" (Just "C++") (single "models.hpp" emitCpp)
     ]
 
 lookupTarget :: String -> Maybe Target

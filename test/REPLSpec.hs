@@ -128,6 +128,28 @@ spec = describe "Interactive REPL Engine" $ do
       (_, java) <- evalREPLCommand s2 ":emit java"
       java `shouldContain` "package com.acme.models;"
 
+    it "inspects satisfying valuation model with :model" $ do
+      (s1, _) <- evalREPLCommand initialREPLState "(def-concept Sensor)"
+      (s2, _) <- evalREPLCommand s1 "(def-property reading Sensor Integer)"
+      (_, modelOut) <- evalREPLCommand s2 ":model"
+      modelOut `shouldContain` "SMT Satisfiable (SAT)"
+
+    it "explains SAT and UNSAT ontologies with :explain" $ do
+      (s1, _) <- evalREPLCommand initialREPLState "(def-concept Normal)"
+      (_, satExplain) <- evalREPLCommand s1 ":explain"
+      satExplain `shouldContain` "SMT Satisfiable (SAT)"
+
+      -- Introduce contradiction: r and not r with existing instances
+      (s2, _) <- evalREPLCommand s1 "(def-concept Target)"
+      (s3, _) <- evalREPLCommand s2 "(def-relation r Normal Target)"
+      (s4, _) <- evalREPLCommand s3 "(forall (x) (forall (y) (implies (and (Normal x) (Target y)) (r x y))))"
+      (s5, _) <- evalREPLCommand s4 "(forall (x) (forall (y) (implies (and (Normal x) (Target y)) (not (r x y)))))"
+      (s6, _) <- evalREPLCommand s5 "(exists (x) (Normal x))"
+      (s7, _) <- evalREPLCommand s6 "(exists (y) (Target y))"
+      (_, unsatExplain) <- evalREPLCommand s7 ":explain"
+      unsatExplain `shouldContain` "SMT Unsatisfiable (UNSAT)"
+      unsatExplain `shouldContain` "Minimal Unsat Core Identified"
+
 withPath :: String -> IO a -> IO a
 withPath p act = do
     old <- lookupEnv "PATH"

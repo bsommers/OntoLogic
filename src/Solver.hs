@@ -276,8 +276,10 @@ explainUnsatWith p reg = do
                     let names = words (filter (`notElem` ("():\r\n" :: String)) coreLine)
                         details = [ Map.findWithDefault n n nameMap | n <- names ]
                     in return (Right (UnsatExplanation names details))
+                ("sat":_) ->
+                    return (Right (UnsatExplanation [] []))
                 _ ->
-                    case [ l | l <- lns, "(" `isPrefixOf` l ] of
+                    case [ l | l <- lns, "(" `isPrefixOf` l && not ("(error" `isPrefixOf` l) ] of
                         (c:_) ->
                             let names = words (filter (`notElem` ("():\r\n" :: String)) c)
                                 details = [ Map.findWithDefault n n nameMap | n <- names ]

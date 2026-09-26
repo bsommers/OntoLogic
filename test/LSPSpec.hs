@@ -163,5 +163,39 @@ spec = describe "Language Server Protocol (LSP) Engine" $ do
         (_, _, notifs) <- handleLSPRequestIO initialLSPState req
         head notifs `shouldContain` "\"line\":2"
         head notifs `shouldContain` "\"character\":13"   -- column of "Pump"
+
+    describe "Code Actions, SMT Commands & Hover Enhancements" $ do
+      it "provides SMT code actions for document" $ do
+        let req = "{\"jsonrpc\":\"2.0\",\"id\":12,\"method\":\"textDocument/codeAction\",\"params\":{\"textDocument\":{\"uri\":\"file:///test.logic\"}}}"
+            (_, respOpt, _) = handleLSPRequest initialLSPState req
+        case respOpt of
+            Nothing -> expectationFailure "Expected codeAction response"
+            Just resp -> do
+                resp `shouldContain` "ontologic.solve"
+                resp `shouldContain` "ontologic.explainUnsat"
+                resp `shouldContain` "ontologic.inspectModel"
+
+      it "executes ontologic.solve via workspace/executeCommand" $ do
+        let docText = "(def-concept Device)\\n(def-property serial_number Device String)\\n"
+            openReq = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"uri\":\"file:///cmd.logic\",\"text\":\"" ++ docText ++ "\"}}"
+        (st, _, _) <- handleLSPRequestIO initialLSPState openReq
+        let cmdReq = "{\"jsonrpc\":\"2.0\",\"id\":13,\"method\":\"workspace/executeCommand\",\"params\":{\"command\":\"ontologic.solve\",\"uri\":\"file:///cmd.logic\"}}"
+        (_, respOpt, _) <- handleLSPRequestIO st cmdReq
+        case respOpt of
+            Nothing -> expectationFailure "Expected executeCommand response"
+            Just resp -> resp `shouldContain` "\"status\":\"sat\""
+
+      it "displays property cardinality and defaults in hover" $ do
+        let docText = "(def-concept Device)\\n(def-property serial Device String :cardinality 1..1)\\n(def-property desc Device String :cardinality 0..1 :default \\\"none\\\")\\n"
+            openReq = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"uri\":\"file:///h_card.logic\",\"text\":\"" ++ docText ++ "\"}}"
+        (st, _, _) <- handleLSPRequestIO initialLSPState openReq
+        let hoverReq = "{\"jsonrpc\":\"2.0\",\"id\":14,\"method\":\"textDocument/hover\",\"params\":{\"uri\":\"file:///h_card.logic\",\"line\":0,\"character\":14}}"
+        (_, respOpt, _) <- handleLSPRequestIO st hoverReq
+        case respOpt of
+            Nothing -> expectationFailure "Expected hover response"
+            Just resp -> do
+                resp `shouldContain` "1..1"
+                resp `shouldContain` "0..1"
+                resp `shouldContain` "none"
   where
     escapeForJson = concatMap (\c -> if c == '\n' then "\\n" else [c])

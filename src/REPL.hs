@@ -22,6 +22,9 @@ import Solver
     , proverName
     , SolverResult(..)
     , SubsumptionResult(..)
+    , extractModel
+    , explainUnsatWith
+    , UnsatExplanation(..)
     )
 
 data REPLState = REPLState
@@ -72,6 +75,8 @@ evalREPLCommand state input
             , "  :lint                 Run semantic linter checks"
             , "  :prover [name]        Show or set active SMT prover (z3, cvc5, vampire, auto)"
             , "  :solve / :check       Run SMT solver to check consistency & satisfiability"
+            , "  :explain              Extract minimal unsat core explaining contradictions"
+            , "  :model                Extract satisfying valuation model assignments"
             , "  :prove <A> <B>        Prove whether concept A is subsumed by concept B (A ⊑ B)"
             , "  :unsat                Detect empty/contradictory concepts using SMT solver"
             , "  :ir                   Display compiled ModelIR representation"
@@ -133,6 +138,32 @@ evalREPLCommand state input
                 Right [] -> "✅ All concepts are satisfiable (0 empty concepts)."
                 Right empties -> "❌ Unsatisfiable / empty concept(s): " ++ unwords empties
         return (state, warning ++ consistency ++ "\n" ++ coherence)
+
+    | input `elem` [":explain", ":unsat-core", ":explain-unsat"] = do
+        res <- explainUnsatWith (replProver state) (replRegistry state)
+        case res of
+            Left err -> return (state, "❌ SMT Explanation Error:\n" ++ err)
+            Right explanation ->
+                if null (unsatCoreNames explanation)
+                then return (state, "✅ SMT Satisfiable (SAT) — No contradictory axioms or unsat cores detected.")
+                else return (state, unlines
+                    [ "❌ SMT Unsatisfiable (UNSAT) — Minimal Unsat Core Identified:"
+                    , "  Core Assertions: " ++ unwords (unsatCoreNames explanation)
+                    , ""
+                    , "Conflicting Axioms Trace:"
+                    , unlines (unsatCoreDetails explanation)
+                    ])
+
+    | input `elem` [":model", ":inspect-model"] = do
+        res <- checkConsistencyWith (replProver state) (replRegistry state)
+        case res of
+            Sat _ ->
+                case extractModel res of
+                    Just m  -> return (state, "✅ SMT Satisfiable (SAT) — Extracted Valuation Model:\n" ++ m)
+                    Nothing -> return (state, "✅ SMT Satisfiable (SAT) — Valuation model is empty or implicit.")
+            Unsat -> return (state, "❌ SMT Unsatisfiable (UNSAT) — No satisfying model exists. Run ':explain' to view the unsat core.")
+            Unknown out -> return (state, "⚠️  SMT Solver Result Inconclusive: " ++ out)
+            SolverError err -> return (state, "❌ SMT Solver Error:\n" ++ err)
 
     | ":prove " `isPrefixOf` input = do
         let args = words (trim (drop 7 input))

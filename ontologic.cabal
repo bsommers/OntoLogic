@@ -40,6 +40,7 @@ source-repository head
 
 library
   exposed-modules:
+      Emitters.Cpp
       Emitters.D2
       Emitters.Go
       Emitters.GraphQL
@@ -49,6 +50,7 @@ library
       Emitters.Neo4j
       Emitters.OpenApi
       Emitters.Owl
+      Emitters.Protobuf
       Emitters.Python
       Emitters.Rust
       Emitters.Shacl
@@ -86,6 +88,7 @@ library
 executable ontologic-exe
   main-is: Main.hs
   other-modules:
+      Emitters.Cpp
       Emitters.D2
       Emitters.Go
       Emitters.GraphQL
@@ -95,6 +98,7 @@ executable ontologic-exe
       Emitters.Neo4j
       Emitters.OpenApi
       Emitters.Owl
+      Emitters.Protobuf
       Emitters.Python
       Emitters.Rust
       Emitters.Shacl
@@ -160,6 +164,7 @@ test-suite ontologic-test
       CardinalitySpec
       CompileSpec
       ComplianceGRCSpec
+      CppSpec
       D2Spec
       EcosystemSpec
       EcosystemUnifiedSpec
@@ -182,6 +187,7 @@ test-suite ontologic-test
       OwlSpec
       ParserSpec
       PropertySpec
+      ProtobufSpec
       PythonSpec
       RegistrySpec
       RelationSpec

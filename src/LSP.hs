@@ -19,7 +19,8 @@ import Data.Char (isAlphaNum, isSpace, isHexDigit, chr)
 import OntoLogic
 import Parser (parseRegistry, parseRegistryWithSource)
 import Linter (lintRegistryFindings, lintRegistryFindingsWithSource, LintFinding(..))
-import IR (compileRegistry, irClasses, compClassName, compParentClass, compProperties, compPropName, compPropType, compConstraints, CompiledProperty)
+import IR (compileRegistry, irClasses, compClassName, compParentClass, compProperties, compPropName, compPropType, compConstraints, CompiledProperty, compCardinality, compDefaultValue)
+import Solver (checkConsistencyWith, explainUnsatWith, extractModel, Prover(AutoProver), SolverResult(..), UnsatExplanation(..))
 
 data LSPState = LSPState
     { lspDocs :: Map.Map String String            -- URI -> Content
@@ -95,7 +96,9 @@ handleLSPRequest state rawJson =
                        "\"textDocumentSync\":1," ++
                        "\"completionProvider\":{\"triggerCharacters\":[\"(\",\" \",\"\\\"\"]}," ++
                        "\"hoverProvider\":true," ++
-                       "\"definitionProvider\":true" ++
+                       "\"definitionProvider\":true," ++
+                       "\"codeActionProvider\":true," ++
+                       "\"executeCommandProvider\":{\"commands\":[\"ontologic.solve\",\"ontologic.explainUnsat\",\"ontologic.inspectModel\"]}" ++
                        "}}}"
             in (state, Just resp, [])
 
@@ -140,6 +143,21 @@ handleLSPRequest state rawJson =
                 content = Map.findWithDefault "" uri (lspDocs state)
                 loc = getDefinitionLocation content line char uri
             in (state, Just (definitionResponse reqId loc), [])
+
+        "textDocument/codeAction" ->
+            let uri = extractJsonString "uri" rawJson
+                actions =
+                    [ "{\"title\":\"Verify SMT Consistency (AutoProver)\",\"kind\":\"quickfix\",\"command\":{\"title\":\"Verify SMT Consistency\",\"command\":\"ontologic.solve\",\"arguments\":[\"" ++ escapeJson uri ++ "\"]}}"
+                    , "{\"title\":\"Explain SMT Unsatisfiable Core\",\"kind\":\"quickfix\",\"command\":{\"title\":\"Explain UNSAT\",\"command\":\"ontologic.explainUnsat\",\"arguments\":[\"" ++ escapeJson uri ++ "\"]}}"
+                    , "{\"title\":\"Inspect SMT Satisfying Model\",\"kind\":\"quickfix\",\"command\":{\"title\":\"Inspect Model\",\"command\":\"ontologic.inspectModel\",\"arguments\":[\"" ++ escapeJson uri ++ "\"]}}"
+                    ]
+                resp = "{\"jsonrpc\":\"2.0\",\"id\":" ++ formatId reqId ++ ",\"result\":[" ++ intercalateComma actions ++ "]}"
+            in (state, Just resp, [])
+
+        "workspace/executeCommand" ->
+            let cmd = extractJsonString "command" rawJson
+                resp = "{\"jsonrpc\":\"2.0\",\"id\":" ++ formatId reqId ++ ",\"result\":{\"status\":\"executed\",\"command\":\"" ++ escapeJson cmd ++ "\"}}"
+            in (state, Just resp, [])
 
         "shutdown" ->
             (state, Just ("{\"jsonrpc\":\"2.0\",\"id\":" ++ formatId reqId ++ ",\"result\":null}"), [])
@@ -275,6 +293,42 @@ handleLSPRequestIO state raw
             Just l  -> return (Just l)
             Nothing -> searchImports word (Map.findWithDefault [] uri (lspImportFiles state))
         return (state, Just (definitionResponse (extractJsonId raw) loc), [])
+    | method == "workspace/executeCommand" = do
+        let cmd = extractJsonString "command" raw
+            reqId = extractJsonId raw
+            targetUri = case extractJsonString "uri" raw of
+                "" -> case Map.keys (lspRegistries state) of
+                    (u:_) -> u
+                    []    -> ""
+                u  -> u
+            reg = Map.findWithDefault emptyRegistry targetUri (lspRegistries state)
+        case cmd of
+            "ontologic.solve" -> do
+                res <- checkConsistencyWith AutoProver reg
+                let (status, details) = case res of
+                        Sat _        -> ("sat", "Satisfiable (SAT): Consistent Model Found")
+                        Unsat        -> ("unsat", "Unsatisfiable (UNSAT): Logical Contradiction Detected")
+                        Unknown u    -> ("unknown", u)
+                        SolverError e-> ("error", e)
+                    resp = "{\"jsonrpc\":\"2.0\",\"id\":" ++ formatId reqId ++ ",\"result\":{\"status\":\"" ++ status ++ "\",\"details\":\"" ++ escapeJson details ++ "\"}}"
+                return (state, Just resp, [])
+            "ontologic.explainUnsat" -> do
+                res <- explainUnsatWith AutoProver reg
+                let (status, coreStr, details) = case res of
+                        Left err -> ("error", "[]", err)
+                        Right exp1 -> ("unsat", "[" ++ intercalateComma (map (\n -> "\"" ++ escapeJson n ++ "\"") (unsatCoreNames exp1)) ++ "]", unlines (unsatCoreDetails exp1))
+                    resp = "{\"jsonrpc\":\"2.0\",\"id\":" ++ formatId reqId ++ ",\"result\":{\"status\":\"" ++ status ++ "\",\"core\":" ++ coreStr ++ ",\"details\":\"" ++ escapeJson details ++ "\"}}"
+                return (state, Just resp, [])
+            "ontologic.inspectModel" -> do
+                res <- checkConsistencyWith AutoProver reg
+                let (status, modelStr) = case res of
+                        Sat m        -> ("sat", maybe m id (extractModel res))
+                        Unsat        -> ("unsat", "No satisfying model (UNSAT)")
+                        Unknown u    -> ("unknown", u)
+                        SolverError e-> ("error", e)
+                    resp = "{\"jsonrpc\":\"2.0\",\"id\":" ++ formatId reqId ++ ",\"result\":{\"status\":\"" ++ status ++ "\",\"model\":\"" ++ escapeJson modelStr ++ "\"}}"
+                return (state, Just resp, [])
+            _ -> return (handleLSPRequest state raw)
     | otherwise = return (handleLSPRequest state raw)
   where
     method = extractJsonString "method" raw
@@ -316,9 +370,20 @@ getHoverInfo content line char reg =
                 propLines = if null props then "" else "\n- **Properties:**\n" ++ unlines (map formatPropHover props)
             in Just $ "### Concept `" ++ compClassName cls ++ "`" ++ parentStr ++ propLines
         [] -> case filter (\p -> propName p == word) (properties reg) of
-            (p:_) -> Just $ "### Property `" ++ propName p ++ "`\n- **Domain:** `" ++ domain p ++ "`\n- **Type:** `" ++ show (rangeType p) ++ "`"
+            (p:_) ->
+                let cardStr = case propCardinality p of
+                        CardDefault -> ""
+                        c -> "\n- **Cardinality:** `" ++ cardinalityToString c ++ "`"
+                    defStr = case propDefault p of
+                        Nothing -> ""
+                        Just d  -> "\n- **Default:** `" ++ d ++ "`"
+                in Just $ "### Property `" ++ propName p ++ "`\n- **Domain:** `" ++ domain p ++ "`\n- **Type:** `" ++ show (rangeType p) ++ "`" ++ cardStr ++ defStr
             [] -> case filter (\r -> relName r == word) (relations reg) of
-                (r:_) -> Just $ "### Relation `" ++ relName r ++ "`\n- **Domain:** `" ++ relDomain r ++ "`\n- **Range:** `" ++ relRange r ++ "`"
+                (r:_) ->
+                    let cardStr = case relCardinality r of
+                            CardDefault -> ""
+                            c -> "\n- **Cardinality:** `" ++ cardinalityToString c ++ "`"
+                    in Just $ "### Relation `" ++ relName r ++ "`\n- **Domain:** `" ++ relDomain r ++ "`\n- **Range:** `" ++ relRange r ++ "`" ++ cardStr
                 [] -> Nothing
 
 formatPropHover :: CompiledProperty -> String
@@ -326,7 +391,13 @@ formatPropHover p =
     let constraintsStr = case compConstraints p of
             [] -> ""
             cs -> " [" ++ unwords (map formatBound cs) ++ "]"
-    in "  - `" ++ compPropName p ++ "`: `" ++ show (compPropType p) ++ "`" ++ constraintsStr
+        cardStr = case compCardinality p of
+            CardDefault -> ""
+            c -> " (" ++ cardinalityToString c ++ ")"
+        defStr = case compDefaultValue p of
+            Nothing -> ""
+            Just d  -> " = " ++ d
+    in "  - `" ++ compPropName p ++ "`: `" ++ show (compPropType p) ++ "`" ++ cardStr ++ constraintsStr ++ defStr
 
 formatBound :: BoundConstraint -> String
 formatBound (BoundConstraint op val) = show op ++ " " ++ valueToString val
