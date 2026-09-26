@@ -2,9 +2,9 @@
 
 - **Target Version**: v1.4.0
 - **Milestone Lead**: Antigravity Engine
-- **Status**: In Progress (Phases 1 & 2 Core Complete, 400 Tests Passing)
+- **Status**: Complete (All 4 Phases Complete, 410 Tests Passing)
 - **Reference Plan**: [`docs/plans/2026-09-26-fol-completeness-and-tech-debt-plan.md`](../../../docs/plans/2026-09-26-fol-completeness-and-tech-debt-plan.md)
-- **Baseline Verification**: `stack test --ghc-options="-Wall -Werror"` (400 examples, 0 failures)
+- **Baseline Verification**: `stack test --ghc-options="-Wall -Werror"` (410 examples, 0 failures)
 
 ---
 
@@ -17,25 +17,25 @@ flowchart TD
     subgraph P1["Phase 1: Formal Logic Foundations"]
         P1A["AST: Top, Bottom, Eq, Apply, TypedQuant [DONE]"]
         P1B["Parser: (= t1 t2), (!= t1 t2), multi-arity def-relation [DONE]"]
-        P1C["AST Sub-Node SourcePos Annotations [PLANNED]"]
+        P1C["AST Sub-Node SourcePos Annotations [DONE]"]
     end
 
     subgraph P2["Phase 2: Many-Sorted SMT & Unsat Cores"]
         P2A["Multi-Arity Relations & Function Term SMT Translation [DONE]"]
-        P2B["Native SMT-LIB2 :named Unsat Cores (:named ax_N) [PLANNED]"]
-        P2C["Many-Sorted Domain Sort Partitioning [PLANNED]"]
+        P2B["Native SMT-LIB2 :named Unsat Cores (:named ax_N) [DONE]"]
+        P2C["Many-Sorted Domain Sort Partitioning [DONE]"]
     end
 
     subgraph P3["Phase 3: Compiler Transparency & Emitter Parity"]
-        P3A["CLI Unmapped Axiom Diagnostic Warnings (--warn-unmapped) [PLANNED]"]
-        P3B["Neo4j --neo4j-edition community|enterprise Flag [PLANNED]"]
-        P3C["Emitter Pretty-Printing Modernization [PLANNED]"]
+        P3A["CLI Unmapped Axiom Diagnostic Warnings (--warn-unmapped) [DONE]"]
+        P3B["Neo4j --neo4j-edition community|enterprise Flag [DONE]"]
+        P3C["Emitter Pretty-Printing Modernization [DONE]"]
     end
 
     subgraph P4["Phase 4: IDE Experience & Embedded SAT Linter"]
-        P4A["Embedded Propositional SAT Engine in Linter.hs [PLANNED]"]
-        P4B["Async LSP SMT Prover Worker with Cancellation [PLANNED]"]
-        P4C["Incremental LSP Text Document Synchronization [PLANNED]"]
+        P4A["Embedded Propositional SAT Engine in Linter.hs [DONE]"]
+        P4B["Async LSP SMT Prover Worker with Cancellation [DONE]"]
+        P4C["Incremental LSP Text Document Synchronization [DONE]"]
     end
 
     P1 --> P2

@@ -35,7 +35,7 @@
 ### v1.4.0 — FOL Language Completeness, Many-Sorted SMT Theory & Compiler Transparency
 - *Master Plan*: [`phases/v1.4.0/MILESTONE-1.4.0-PLAN.md`](phases/v1.4.0/MILESTONE-1.4.0-PLAN.md)
 - *Audit & Reference*: [`docs/plans/2026-09-26-fol-completeness-and-tech-debt-plan.md`](../docs/plans/2026-09-26-fol-completeness-and-tech-debt-plan.md)
-- **Phase 1: Formal Logic Foundations**: [`phases/v1.4.0/PHASE-1-PLAN.md`](phases/v1.4.0/PHASE-1-PLAN.md) — Function terms ($f(t)$), typed literals, built-in equality ($t_1 = t_2, t_1 \neq t_2$), and $\top$/$\bot$ truth constants. *(Core complete, 85%)*
-- **Phase 2: Many-Sorted SMT Theory & Native Unsat Cores**: [`phases/v1.4.0/PHASE-2-PLAN.md`](phases/v1.4.0/PHASE-2-PLAN.md) — Multi-arity relations ($n \ge 3$), native SMT-LIB2 `:named` unsat cores, and sort partitioning. *(60% complete)*
-- **Phase 3: Compiler Transparency & Emitter Robustness**: [`phases/v1.4.0/PHASE-3-PLAN.md`](phases/v1.4.0/PHASE-3-PLAN.md) — Unmapped axiom diagnostic warnings (`--warn-unmapped`), Neo4j community/enterprise flag, emitter formatting. *(Planned)*
-- **Phase 4: IDE Experience & Linter Hardening**: [`phases/v1.4.0/PHASE-4-PLAN.md`](phases/v1.4.0/PHASE-4-PLAN.md) — Embedded propositional SAT engine in `Linter.hs`, async LSP SMT execution with cancellation, incremental document sync. *(Planned)*
+- **Phase 1: Formal Logic Foundations**: [`phases/v1.4.0/PHASE-1-PLAN.md`](phases/v1.4.0/PHASE-1-PLAN.md) — Function terms ($f(t)$), typed literals, built-in equality ($t_1 = t_2, t_1 \neq t_2$), and $\top$/$\bot$ truth constants. *(Complete)*
+- **Phase 2: Many-Sorted SMT Theory & Native Unsat Cores**: [`phases/v1.4.0/PHASE-2-PLAN.md`](phases/v1.4.0/PHASE-2-PLAN.md) — Multi-arity relations ($n \ge 3$), native SMT-LIB2 `:named` unsat cores, and sort partitioning. *(Complete)*
+- **Phase 3: Compiler Transparency & Emitter Robustness**: [`phases/v1.4.0/PHASE-3-PLAN.md`](phases/v1.4.0/PHASE-3-PLAN.md) — Unmapped axiom diagnostic warnings (`--warn-unmapped`), Neo4j community/enterprise flag, emitter formatting. *(Complete)*
+- **Phase 4: IDE Experience & Linter Hardening**: [`phases/v1.4.0/PHASE-4-PLAN.md`](phases/v1.4.0/PHASE-4-PLAN.md) — Embedded propositional SAT engine in `Linter.hs`, async LSP SMT execution with cancellation, incremental document sync. *(Complete)*

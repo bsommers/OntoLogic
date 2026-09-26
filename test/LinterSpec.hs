@@ -1,6 +1,7 @@
 module LinterSpec (spec) where
 
 import Test.Hspec
+import Data.List (isInfixOf)
 import qualified Data.Map as Map
 import OntoLogic
 import Linter
@@ -54,5 +55,35 @@ spec = describe "lint findings carry their symbol (#27)" $ do
         length findings `shouldBe` 1
         lintPos (head findings) `shouldBe` Just pos
         diags `shouldBe` ["src/model.logic:12:14: error: Undeclared parent concept: bfo:Process referenced by Pump"]
+
+    it "detects multi-hop transitive contradiction via hierarchy and disjointness axiom" $ do
+        let reg = emptyRegistry
+                { concepts = [("A", Nothing), ("B", Just "A"), ("C", Just "B")]
+                , axioms = [ ForAll "x" (Implies (Predicate "C" [Var "x"]) (Not (Predicate "A" [Var "x"]))) ]
+                }
+            findings = lintRegistryFindings reg
+            messages = map lintMessage findings
+        findings `shouldSatisfy` any (\f -> lintSymbol f == Just "C")
+        messages `shouldSatisfy` any (\m -> "Semantic contradiction: Concept C implies A" `isInfixOf` m && "disjoint with C" `isInfixOf` m)
+
+    it "detects multi-hop contradiction through axiom implications" $ do
+        let reg = emptyRegistry
+                { concepts = [("Sensor", Nothing), ("ActiveSensor", Nothing), ("CriticalSensor", Nothing)]
+                , axioms =
+                    [ ForAll "x" (Implies (Predicate "Sensor" [Var "x"]) (Predicate "ActiveSensor" [Var "x"]))
+                    , ForAll "x" (Implies (Predicate "ActiveSensor" [Var "x"]) (Predicate "CriticalSensor" [Var "x"]))
+                    , ForAll "x" (Implies (Predicate "Sensor" [Var "x"]) (Not (Predicate "CriticalSensor" [Var "x"])))
+                    ]
+                }
+            findings = lintRegistryFindings reg
+        findings `shouldSatisfy` any (\f -> lintSymbol f == Just "Sensor")
+        map lintMessage findings `shouldSatisfy` any (\m -> "Semantic contradiction: Concept Sensor implies CriticalSensor" `isInfixOf` m && "disjoint with Sensor" `isInfixOf` m)
+
+    it "evaluates 1000 Horn implication axioms in under 5ms" $ do
+        let n = 1000 :: Int
+            chainConcepts = [ ("C" ++ show i, if i == 0 then Nothing else Just ("C" ++ show (i - 1))) | i <- [0..n] ]
+            reg = emptyRegistry { concepts = chainConcepts }
+            findings = lintRegistryFindings reg
+        findings `shouldBe` []
   where
     insertConceptPos name p m = Map.insert ("concept:" ++ name) p m

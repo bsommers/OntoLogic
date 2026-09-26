@@ -1,7 +1,20 @@
 {-# LANGUAGE OverloadedStrings #-}
-module LSP (runLSPServer, handleLSPRequest, handleLSPRequestIO, LSPState(..), initialLSPState, encodeMessage, readMessage) where
+module LSP
+    ( runLSPServer
+    , handleLSPRequest
+    , handleLSPRequestIO
+    , LSPState(..)
+    , initialLSPState
+    , encodeMessage
+    , readMessage
+    , applyRangeChange
+    , extractJsonRange
+    , extractNewDocumentText
+    ) where
 
 import System.IO (Handle, hFlush, stdout, stdin, hSetBinaryMode, hIsEOF)
+import Control.Concurrent (forkIO, killThread)
+import Control.Concurrent.MVar (newMVar, readMVar, takeMVar, putMVar, modifyMVar, modifyMVar_)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Char8 as BC
 import qualified Data.Text as T
@@ -65,25 +78,60 @@ readMessage h = do
             Nothing   -> Nothing
     orElse new old = maybe old Just new
 
--- | Start the stdio JSON-RPC LSP Server Loop
+-- | Start the stdio JSON-RPC LSP Server Loop with async worker and client cancellation.
 runLSPServer :: IO ()
 runLSPServer = do
     hSetBinaryMode stdin True
     hSetBinaryMode stdout True
-    loop initialLSPState
-  where
-    loop state = do
-        msg <- readMessage stdin
-        case msg of
-            Nothing -> return ()
-            Just body
-                | extractJsonString "method" body == "exit" -> return ()
-                | otherwise -> do
-                    (newState, responseOpt, notifs) <- handleLSPRequestIO state body
-                    mapM_ send notifs
-                    mapM_ send responseOpt
-                    loop newState
-    send body = BS.hPut stdout (encodeMessage body) >> hFlush stdout
+    stateVar <- newMVar initialLSPState
+    jobsVar <- newMVar Map.empty
+
+    let send body = do
+            BS.hPut stdout (encodeMessage body)
+            hFlush stdout
+
+    let loop = do
+            msg <- readMessage stdin
+            case msg of
+                Nothing -> return ()
+                Just body
+                    | extractJsonString "method" body == "exit" -> return ()
+                    | extractJsonString "method" body == "$/cancelRequest" -> do
+                        let cancelId = extractJsonId body
+                        mJob <- modifyMVar jobsVar (\jobs ->
+                            case Map.lookup cancelId jobs of
+                                Just tid -> return (Map.delete cancelId jobs, Just tid)
+                                Nothing  -> return (jobs, Nothing)
+                            )
+                        case mJob of
+                            Just tid -> do
+                                killThread tid
+                                send $ "{\"jsonrpc\":\"2.0\",\"id\":" ++ formatId cancelId ++ ",\"error\":{\"code\":-32800,\"message\":\"Request cancelled by client\"}}"
+                                send $ "{\"jsonrpc\":\"2.0\",\"method\":\"$/progress\",\"params\":{\"token\":" ++ formatId cancelId ++ ",\"value\":{\"kind\":\"end\",\"message\":\"Cancelled\"}}}"
+                            Nothing -> return ()
+                        loop
+                    | extractJsonString "method" body == "workspace/executeCommand" && isAsyncCommand (extractJsonString "command" body) -> do
+                        let reqId = extractJsonId body
+                            cmd = extractJsonString "command" body
+                        send $ "{\"jsonrpc\":\"2.0\",\"method\":\"$/progress\",\"params\":{\"token\":" ++ formatId reqId ++ ",\"value\":{\"kind\":\"begin\",\"title\":\"Running " ++ escapeJson cmd ++ "\",\"cancellable\":true}}}"
+                        curState <- readMVar stateVar
+                        tid <- forkIO $ do
+                            (newState, respOpt, notifs) <- handleLSPRequestIO curState body
+                            modifyMVar_ stateVar (\_ -> return newState)
+                            mapM_ send notifs
+                            send $ "{\"jsonrpc\":\"2.0\",\"method\":\"$/progress\",\"params\":{\"token\":" ++ formatId reqId ++ ",\"value\":{\"kind\":\"end\",\"message\":\"Completed\"}}}"
+                            mapM_ send respOpt
+                            modifyMVar_ jobsVar (\j -> return (Map.delete reqId j))
+                        modifyMVar_ jobsVar (\j -> return (Map.insert reqId tid j))
+                        loop
+                    | otherwise -> do
+                        curState <- takeMVar stateVar
+                        (newState, responseOpt, notifs) <- handleLSPRequestIO curState body
+                        putMVar stateVar newState
+                        mapM_ send notifs
+                        mapM_ send responseOpt
+                        loop
+    loop
 
 -- | Pure LSP Request Handler for Testing and Server Dispatch
 handleLSPRequest :: LSPState -> String -> (LSPState, Maybe String, [String])
@@ -93,7 +141,7 @@ handleLSPRequest state rawJson =
     in case method of
         "initialize" ->
             let resp = "{\"jsonrpc\":\"2.0\",\"id\":" ++ formatId reqId ++ ",\"result\":{\"capabilities\":{" ++
-                       "\"textDocumentSync\":1," ++
+                       "\"textDocumentSync\":2," ++
                        "\"completionProvider\":{\"triggerCharacters\":[\"(\",\" \",\"\\\"\"]}," ++
                        "\"hoverProvider\":true," ++
                        "\"definitionProvider\":true," ++
@@ -105,15 +153,19 @@ handleLSPRequest state rawJson =
         "initialized" ->
             (state, Nothing, [])
 
+        "$/cancelRequest" ->
+            (state, Nothing, [])
+
         "textDocument/didOpen" ->
-            let uri = extractJsonString "uri" rawJson
+            let uri = extractJsonUri rawJson
                 text = extractJsonString "text" rawJson
                 (newState, notif) = updateDoc state uri text
             in (newState, Nothing, [notif])
 
         "textDocument/didChange" ->
-            let uri = extractJsonString "uri" rawJson
-                text = extractJsonString "text" rawJson
+            let uri = extractJsonUri rawJson
+                oldDoc = Map.findWithDefault "" uri (lspDocs state)
+                text = extractNewDocumentText rawJson oldDoc
                 (newState, notif) = updateDoc state uri text
             in (newState, Nothing, [notif])
 
@@ -280,10 +332,13 @@ loadDocumentImports docPath reg = do
 handleLSPRequestIO :: LSPState -> String -> IO (LSPState, Maybe String, [String])
 handleLSPRequestIO state raw
     | method `elem` ["textDocument/didOpen", "textDocument/didChange"] =
-        case (uriToPath uri, parse parseRegistry uri (T.pack text)) of
+        let docText = if method == "textDocument/didChange"
+                      then extractNewDocumentText raw (Map.findWithDefault "" uri (lspDocs state))
+                      else text
+        in case (uriToPath uri, parse parseRegistry uri (T.pack docText)) of
             (Just p, Right reg) -> do
                 (impReg, impFiles, impErrs) <- loadDocumentImports p reg
-                let (st, notif) = updateDocWith impReg impErrs state uri text
+                let (st, notif) = updateDocWith impReg impErrs state uri docText
                 return (st { lspImportFiles = Map.insert uri impFiles (lspImportFiles st) }, Nothing, [notif])
             _ -> return (handleLSPRequest state raw)
     | method == "textDocument/definition" = do
@@ -334,7 +389,7 @@ handleLSPRequestIO state raw
     | otherwise = return (handleLSPRequest state raw)
   where
     method = extractJsonString "method" raw
-    uri = extractJsonString "uri" raw
+    uri = extractJsonUri raw
     text = extractJsonString "text" raw
     searchImports _ [] = return Nothing
     searchImports word (f:fs) = do
@@ -536,3 +591,62 @@ intercalateComma :: [String] -> String
 intercalateComma [] = ""
 intercalateComma [x] = x
 intercalateComma (x:xs) = x ++ "," ++ intercalateComma xs
+
+-- | Check if an LSP workspace command should run asynchronously in a worker thread.
+isAsyncCommand :: String -> Bool
+isAsyncCommand cmd = cmd `elem` ["ontologic.solve", "ontologic.explainUnsat", "ontologic.inspectModel"]
+
+-- | Extract document URI from top-level "uri" or nested "textDocument.uri".
+extractJsonUri :: String -> String
+extractJsonUri raw =
+    case extractJsonString "uri" raw of
+        "" -> case afterKey "textDocument" raw of
+            Just td -> extractJsonString "uri" td
+            Nothing -> ""
+        u  -> u
+
+-- | Compute character offset from 0-based (line, char) coordinates in a string.
+posToOffset :: Int -> Int -> String -> Int
+posToOffset targetLine targetChar s = go 0 0 0 s
+  where
+    targetL = max 0 targetLine
+    targetC = max 0 targetChar
+    go _ _ off [] = off
+    go curL curC off (c:cs)
+        | curL == targetL && curC >= targetC = off
+        | curL == targetL && c == '\n'       = off
+        | c == '\n' = go (curL + 1) 0 (off + 1) cs
+        | otherwise = go curL (curC + 1) (off + 1) cs
+
+-- | Apply an incremental range replacement to an existing document buffer.
+applyRangeChange :: Int -> Int -> Int -> Int -> String -> String -> String
+applyRangeChange sL sC eL eC repl original =
+    let sOff = posToOffset sL sC original
+        eOff = posToOffset eL eC original
+        prefix = take sOff original
+        suffix = drop eOff original
+    in prefix ++ repl ++ suffix
+
+-- | Extract 0-based start and end line/col coordinates from a JSON "range" object.
+extractJsonRange :: String -> Maybe ((Int, Int), (Int, Int))
+extractJsonRange json = case afterKey "range" json of
+    Nothing -> Nothing
+    Just r ->
+        let sLine = extractJsonInt "line" r
+            sChar = extractJsonInt "character" r
+            afterEnd = case findSubstring "\"end\"" r of
+                Just idx -> drop idx r
+                Nothing  -> ""
+            eLine = extractJsonInt "line" afterEnd
+            eChar = extractJsonInt "character" afterEnd
+        in Just ((sLine, sChar), (eLine, eChar))
+
+-- | Extract full text or compute incremental buffer update from textDocument/didChange payload.
+extractNewDocumentText :: String -> String -> String
+extractNewDocumentText rawJson oldDoc =
+    case extractJsonRange rawJson of
+        Just ((sL, sC), (eL, eC)) ->
+            let replText = extractJsonString "text" rawJson
+            in applyRangeChange sL sC eL eC replText oldDoc
+        Nothing ->
+            extractJsonString "text" rawJson

@@ -131,9 +131,9 @@ spec = do
       cs `shouldNotContain` "REQUIRE n.`tags` IS NOT NULL;"
 
     it "comments out IS NOT NULL constraints in Community edition" $ do
-      let reg = load "(def-concept Device) (def-property req Device String)"
-          csComm = emitConstraintsCypherWithEdition Neo4jCommunity reg
-          csEnt = emitConstraintsCypherWithEdition Neo4jEnterprise reg
+      let devReg = load "(def-concept Device) (def-property req Device String)"
+          csComm = emitConstraintsCypherWithEdition Neo4jCommunity devReg
+          csEnt = emitConstraintsCypherWithEdition Neo4jEnterprise devReg
       csEnt `shouldContain` "CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Device`) REQUIRE n.`req` IS NOT NULL;"
       csComm `shouldContain` "// Property Existence Constraints (commented out for Neo4j Community Edition"
       csComm `shouldContain` "// CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Device`) REQUIRE n.`req` IS NOT NULL;"

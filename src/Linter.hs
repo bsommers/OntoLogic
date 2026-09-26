@@ -5,6 +5,7 @@ import qualified Data.Map as Map
 import qualified Data.Set as Set
 import OntoLogic
 import Text.Read (readMaybe)
+import Linter.SAT (checkOntologySAT, DerivationChain(..))
 
 -- | A lint message plus the symbol it is about, and optional source position coordinates
 --   for GCC/Rust-style "file:line:col: error: ..." diagnostics.
@@ -46,7 +47,8 @@ lintRegistryFindingsWithSource tbl reg =
         checkSymbolIntegrity reg ++
         checkCircularInheritance (Map.fromList $ concepts reg) ++
         checkContradictoryAxioms (axioms reg) ++
-        checkGlobalPropertyContradictions reg
+        checkGlobalPropertyContradictions reg ++
+        checkSemanticSATContradictions reg
 
 -- | GCC / Clang / Rust compiler diagnostic string list.
 lintRegistryDiagnostics :: Registry -> [String]
@@ -248,3 +250,11 @@ checkConceptAxioms reg conceptName =
         ]
   where
     nubOrd = Set.toList . Set.fromList
+
+-- | Propositional SAT & Horn resolution contradiction check.
+-- Detects transitive implications violating disjointness or unsatisfiable concepts in sub-millisecond pure Haskell.
+checkSemanticSATContradictions :: Registry -> [LintFinding]
+checkSemanticSATContradictions reg =
+    map chainToFinding (checkOntologySAT reg)
+  where
+    chainToFinding chain = LintFinding (chainFormatted chain) (chainConcept chain)

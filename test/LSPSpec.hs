@@ -22,7 +22,7 @@ spec = describe "Language Server Protocol (LSP) Engine" $ do
         case respOpt of
             Nothing -> expectationFailure "Expected initialize response"
             Just resp -> do
-                resp `shouldContain` "\"textDocumentSync\":1"
+                resp `shouldContain` "\"textDocumentSync\":2"
                 resp `shouldContain` "\"completionProvider\""
                 resp `shouldContain` "\"hoverProvider\":true"
                 resp `shouldContain` "\"definitionProvider\":true"
@@ -207,5 +207,36 @@ spec = describe "Language Server Protocol (LSP) Engine" $ do
                 resp `shouldContain` "1..1"
                 resp `shouldContain` "0..1"
                 resp `shouldContain` "none"
+
+    describe "Incremental Document Sync & SMT Cancellation" $ do
+        it "applies incremental range change correctly" $ do
+            let initial = "(def-concept Device)\n"
+                openReq = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"uri\":\"file:///inc.logic\",\"text\":\"" ++ initial ++ "\"}}"
+                (s1, _, _) = handleLSPRequest initialLSPState openReq
+                changeReq = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"uri\":\"file:///inc.logic\",\"contentChanges\":[{\"range\":{\"start\":{\"line\":0,\"character\":13},\"end\":{\"line\":0,\"character\":19}},\"text\":\"Robot\"}]}}"
+                (s2, _, _) = handleLSPRequest s1 changeReq
+                compReq = "{\"jsonrpc\":\"2.0\",\"id\":20,\"method\":\"textDocument/completion\",\"params\":{\"uri\":\"file:///inc.logic\",\"line\":0,\"character\":5}}"
+                (_, respOpt, _) = handleLSPRequest s2 compReq
+            case respOpt of
+                Nothing -> expectationFailure "Expected completion response after incremental change"
+                Just resp -> do
+                    resp `shouldContain` "Robot"
+                    resp `shouldNotContain` "\"Device\""
+
+        it "publishes embedded SAT semantic contradiction diagnostics" $ do
+            let satDoc = "(def-concept A)\\n(def-concept B A)\\n(def-concept C B)\\n(forall (x) (implies (C x) (not (A x))))\\n"
+                openReq = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"uri\":\"file:///sat.logic\",\"text\":\"" ++ satDoc ++ "\"}}"
+                (_, _, notifs) = handleLSPRequest initialLSPState openReq
+            length notifs `shouldBe` 1
+            let notif = head notifs
+            notif `shouldContain` "Semantic contradiction: Concept C implies A"
+            notif `shouldContain` "ontologic-linter"
+
+        it "handles client cancellation request $/cancelRequest cleanly" $ do
+            let cancelReq = "{\"jsonrpc\":\"2.0\",\"method\":\"$/cancelRequest\",\"params\":{\"id\":999}}"
+                (s1, respOpt, notifs) = handleLSPRequest initialLSPState cancelReq
+            respOpt `shouldBe` Nothing
+            notifs `shouldBe` []
+            s1 `shouldBe` initialLSPState
   where
     escapeForJson = concatMap (\c -> if c == '\n' then "\\n" else [c])
