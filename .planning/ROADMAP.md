@@ -27,3 +27,14 @@
 - Protobuf v3 (`Protobuf.hs`) and C++20 (`Cpp.hs`) code generators
 - VS Code extension v1.3.0 integration
 - Codebase-wide review remediation (string escaping, Neo4j optionality, GraphQL nullability, Go/Rust constraint types, JSON Schema & OpenAPI 3.1 collections & required arrays, OWL ranges, linter contradiction coverage)
+
+---
+
+## Planned Milestones
+
+### v1.4.0 — FOL Language Completeness & SMT Theory Expansion
+- *Plan*: [`docs/plans/2026-09-26-fol-completeness-and-tech-debt-plan.md`](../docs/plans/2026-09-26-fol-completeness-and-tech-debt-plan.md)
+- **Phase 1: Formal Logic Foundations**: Function terms ($f(t)$), typed literals, built-in equality ($t_1 = t_2$), and $\top$/$\bot$ truth constants.
+- **Phase 2: Many-Sorted SMT Theory**: Many-sorted sort partitioning, $n$-ary relations ($n \ge 3$), and native `:named` SMT unsat cores.
+- **Phase 3: Compiler Transparency & Emitter Robustness**: Unmapped axiom diagnostic warnings, pretty-printer migration, Neo4j community/enterprise flag.
+- **Phase 4: IDE Experience & Linter Hardening**: Async LSP SMT execution with cancellation, incremental document sync, embedded propositional SAT engine.
