@@ -35,6 +35,7 @@ data Env = Env
     { envConcepts  :: [Name]
     , envRelations :: [Name]
     , envProps     :: Map.Map Name PropertyType   -- ^ properties with a single consistent type
+    , envRelSigs   :: Map.Map Name [Name]         -- ^ relation signatures
     }
 
 theoryText :: Theory -> String
@@ -60,20 +61,33 @@ makeEnv reg =
             _          -> False
         relProps = [ propName p | p <- properties reg, isEntityProperty p ]
         relNames = nub (map relName (relations reg) ++ relProps)
+        declaredSigs = [ (relName r, if null (relSignature r) then [relDomain r, relRange r] else relSignature r) | r <- relations reg ]
+        propSigs = [ (propName p, [domain p, "Entity"]) | p <- properties reg, isEntityProperty p ]
+        sigMap = Map.fromList (declaredSigs ++ propSigs)
         dataProps = [ p | p <- properties reg, not (isEntityProperty p) ]
         typed = Map.fromListWith (\a b -> if a == b then a else Nothing)
                     [ (propName p, Just (rangeType p)) | p <- dataProps ]
-    in Env conceptNames relNames (Map.mapMaybe id typed)
+    in Env conceptNames relNames (Map.mapMaybe id typed) sigMap
 
 buildTheory :: Registry -> Theory
 buildTheory reg =
     let env = makeEnv reg
         conceptNames = envConcepts env
         relNames = envRelations env
+        funs = nub (concatMap extractFuns (axioms reg))
         decls =
             concatMap (\c -> "(declare-fun " ++ conceptPred c ++ " (Entity) Bool)\n") conceptNames ++
-            concatMap (\r -> "(declare-fun " ++ relPred r ++ " (Entity Entity) Bool)\n") relNames ++
+            concatMap (\r ->
+                let sig = Map.findWithDefault ["Entity", "Entity"] r (envRelSigs env)
+                    sorts = map (const "Entity") sig
+                in "(declare-fun " ++ relPred r ++ " (" ++ unwords sorts ++ ") Bool)\n"
+            ) relNames ++
             concatMap (\(p, t) -> "(declare-fun " ++ propFun p ++ " (Entity) " ++ mapSmtType t ++ ")\n") (Map.toList (envProps env)) ++
+            concatMap (\(f, arity) ->
+                if f `elem` ["+", "-", "*", "/", "abs"]
+                then ""
+                else "(declare-fun " ++ sanitizeIdent f ++ " (" ++ unwords (replicate arity "Entity") ++ ") Entity)\n"
+            ) funs ++
             concat [ "(assert (forall ((x Entity)) (=> (" ++ conceptPred c ++ " x) (" ++ conceptPred p ++ " x))))\n"
                    | (c, Just p) <- nub (concepts reg), p `elem` conceptNames ]
         results = [ (ax, translate env [] ax) | ax <- axioms reg ]
@@ -83,10 +97,45 @@ buildTheory reg =
         , theorySkipped = [ (ax, e) | (ax, Left e) <- results ]
         }
 
+extractFuns :: FOL -> [(Name, Int)]
+extractFuns f = case f of
+    ForAll _ b -> extractFuns b
+    Exists _ b -> extractFuns b
+    TypedForAll _ _ b -> extractFuns b
+    TypedExists _ _ b -> extractFuns b
+    And a b -> extractFuns a ++ extractFuns b
+    Or a b -> extractFuns a ++ extractFuns b
+    Not a -> extractFuns a
+    Implies a b -> extractFuns a ++ extractFuns b
+    Iff a b -> extractFuns a ++ extractFuns b
+    Eq t1 t2 -> extractTermFuns t1 ++ extractTermFuns t2
+    Predicate _ args -> concatMap extractTermFuns args
+    _ -> []
+
+extractTermFuns :: Term -> [(Name, Int)]
+extractTermFuns (Apply f args) = (f, length args) : concatMap extractTermFuns args
+extractTermFuns _ = []
+
 translate :: Env -> [Name] -> FOL -> Either String String
 translate env bound f = case f of
-    ForAll v b  -> quant "forall" v b
-    Exists v b  -> quant "exists" v b
+    ForAll v b  -> quant "forall" v "Entity" b
+    Exists v b  -> quant "exists" v "Entity" b
+    TypedForAll v sort b -> quant "forall" v (resolveSort sort) b
+    TypedExists v sort b -> quant "exists" v (resolveSort sort) b
+    Top         -> Right "true"
+    Bottom      -> Right "false"
+    Eq (Var prop) term
+        | Map.member prop (envProps env), Just val <- termVal term -> case bound of
+            [] -> Left ("comparison on " ++ prop ++ " outside any quantifier")
+            (subject : _) -> comparison OpEq subject prop val
+    Eq term (Var prop)
+        | Map.member prop (envProps env), Just val <- termVal term -> case bound of
+            [] -> Left ("comparison on " ++ prop ++ " outside any quantifier")
+            (subject : _) -> comparison OpEq subject prop val
+    Eq t1 t2    -> do
+        s1 <- translateTerm t1
+        s2 <- translateTerm t2
+        Right ("(= " ++ s1 ++ " " ++ s2 ++ ")")
     And a b     -> bin "and" a b
     Or a b      -> bin "or" a b
     Implies a b -> bin "=>" a b
@@ -94,8 +143,32 @@ translate env bound f = case f of
     Not a       -> (\s -> "(not " ++ s ++ ")") <$> translate env bound a
     Predicate name args -> predicate name args
   where
-    quant q v b = (\s -> "(" ++ q ++ " ((" ++ varName v ++ " Entity)) " ++ s ++ ")") <$> translate env (v : bound) b
+    resolveSort s
+        | s `elem` envConcepts env = "Entity"
+        | s `elem` ["Entity", "Int", "Real", "Bool", "String"] = s
+        | s `elem` ["Integer"] = "Int"
+        | s `elem` ["Float", "Double"] = "Real"
+        | otherwise = "Entity"
+
+    quant q v sort b = (\s -> "(" ++ q ++ " ((" ++ varName v ++ " " ++ sort ++ ")) " ++ s ++ ")") <$> translate env (v : bound) b
     bin op a b = (\x y -> "(" ++ op ++ " " ++ x ++ " " ++ y ++ ")") <$> translate env bound a <*> translate env bound b
+
+    translateTerm (Var v)
+        | v `elem` bound = Right (varName v)
+        | otherwise      = Left ("unbound variable " ++ v)
+    translateTerm (Constant c) =
+        case parseValue c of
+            VInt i    -> Right (show i)
+            VDouble d -> Right (show d)
+            VBool b   -> Right (if b then "true" else "false")
+            VString s -> Right (show s)
+    translateTerm (Apply fn args)
+        | Map.member fn (envProps env) = do
+            argStrs <- mapM translateTerm args
+            Right ("(" ++ propFun fn ++ " " ++ unwords argStrs ++ ")")
+        | otherwise = do
+            argStrs <- mapM translateTerm args
+            Right ("(" ++ sanitizeIdent fn ++ " " ++ unwords argStrs ++ ")")
 
     predicate name []
         | Just PTBoolean <- Map.lookup name (envProps env) = case bound of
@@ -109,9 +182,21 @@ translate env bound f = case f of
         | Just PTBoolean <- Map.lookup name (envProps env), v `elem` bound =
             Right ("(" ++ propFun name ++ " " ++ varName v ++ ")")
 
-    predicate name [Var a, Var b]
-        | name `elem` envRelations env && a `elem` bound && b `elem` bound =
-            Right ("(" ++ relPred name ++ " " ++ varName a ++ " " ++ varName b ++ ")")
+    predicate "eq" [t1, t2]
+        | not (isPropTerm t1) = do
+            s1 <- translateTerm t1
+            s2 <- translateTerm t2
+            Right ("(= " ++ s1 ++ " " ++ s2 ++ ")")
+    predicate "ne" [t1, t2]
+        | not (isPropTerm t1) = do
+            s1 <- translateTerm t1
+            s2 <- translateTerm t2
+            Right ("(not (= " ++ s1 ++ " " ++ s2 ++ "))")
+
+    predicate name args
+        | name `elem` envRelations env, length args >= 2, all isTermBoundOrConstant args = do
+            argStrs <- mapM translateTerm args
+            Right ("(" ++ relPred name ++ " " ++ unwords argStrs ++ ")")
 
     predicate opStr [Var prop, term]
         | Just op <- parseCompOp opStr, Just val <- termVal term = case bound of
@@ -123,6 +208,13 @@ translate env bound f = case f of
             comparison op subj prop val
 
     predicate name args = Left ("unsupported predicate " ++ name ++ "/" ++ show (length args))
+
+    isPropTerm (Var p) = Map.member p (envProps env)
+    isPropTerm _ = False
+
+    isTermBoundOrConstant (Var v) = v `elem` bound
+    isTermBoundOrConstant (Constant _) = True
+    isTermBoundOrConstant (Apply _ subArgs) = all isTermBoundOrConstant subArgs
 
     termVal (Constant v) = Just v
     termVal (Var v) | map toLower v `elem` ["true", "false"] = Just v

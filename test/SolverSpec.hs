@@ -260,6 +260,18 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
                     unsatCoreNames expl `shouldSatisfy` (\names -> length names >= 2)
                     unlines (unsatCoreDetails expl) `shouldContain` "Axiom #"
 
+        it "solves ontologies with multi-arity relations, function terms, and equality" $ do
+            let reg = load $ unlines
+                  [ "(def-concept Agent)"
+                  , "(def-concept Region)"
+                  , "(def-concept Time)"
+                  , "(def-relation occupies Agent Region Time)"
+                  , "(forall (a r t) (implies (occupies a r t) (= (parentOf a) a)))"
+                  ]
+            untranslatedAxioms reg `shouldBe` []
+            consistency <- checkConsistencyWith Z3 reg
+            consistency `shouldSatisfy` (\r -> case r of Sat _ -> True; _ -> False)
+
 withPath :: String -> IO a -> IO a
 withPath p act = do
     old <- lookupEnv "PATH"

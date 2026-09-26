@@ -123,9 +123,17 @@ data FOL = Predicate Name [Term]
          | Iff FOL FOL
          | ForAll Name FOL
          | Exists Name FOL
+         | Top
+         | Bottom
+         | Eq Term Term
+         | TypedForAll Name Name FOL
+         | TypedExists Name Name FOL
          deriving (Show, Eq, Generic)
 
-data Term = Var Name | Constant String deriving (Show, Eq, Generic)
+data Term = Var Name
+          | Constant String
+          | Apply Name [Term]
+          deriving (Show, Eq, Generic)
 
 instance Hashable FOL
 instance Hashable Term
@@ -174,6 +182,7 @@ data RelationDef = RelationDef
     , relDomain      :: Name
     , relRange       :: Name
     , relCardinality :: Cardinality
+    , relSignature   :: [Name]
     } deriving (Show, Eq, Ord, Generic)
 
 instance Hashable RelationDef
@@ -181,9 +190,9 @@ instance Hashable RelationDef
 type Relation = RelationDef
 
 pattern Relation :: Name -> Name -> Name -> RelationDef
-pattern Relation n d r <- RelationDef n d r _
+pattern Relation n d r <- RelationDef n d r _ _
   where
-    Relation n d r = RelationDef n d r CardDefault
+    Relation n d r = RelationDef n d r CardDefault [d, r]
 
 {-# COMPLETE Relation #-}
 
@@ -332,11 +341,13 @@ getLocalConstraints conceptName = concatMap (extract [])
     -- Only (forall (v) (implies (C v) body)) with C == conceptName and v bound yields bounds;
     -- conjunctive antecedents apply to a subset and stay in irUnmappedAxioms.
     extract bound (ForAll v body) = extract (v : bound) body
+    extract bound (TypedForAll v _ body) = extract (v : bound) body
     extract bound (Implies (Predicate name [Var x]) body)
         | name == conceptName && x `elem` bound = extractSimplePredicates body
     extract _ _ = []
 
     extractSimplePredicates (Predicate op [Var prop, Constant val]) = [(prop, op, val)]
+    extractSimplePredicates (Eq (Var prop) (Constant val)) = [(prop, "eq", val)]
     extractSimplePredicates (And p1 p2) = extractSimplePredicates p1 ++ extractSimplePredicates p2
     extractSimplePredicates _ = []
 
@@ -376,6 +387,7 @@ getLocalConditionalConstraints :: Name -> [FOL] -> [ConditionalConstraint]
 getLocalConditionalConstraints conceptName = concatMap (extract [])
   where
     extract bound (ForAll v body) = extract (v : bound) body
+    extract bound (TypedForAll v _ body) = extract (v : bound) body
     -- Pattern 1: (forall (x) (implies (C x) (implies premise conclusion)))
     extract bound (Implies (Predicate name [Var x]) (Implies premise conclusion))
         | name == conceptName && x `elem` bound =
@@ -408,10 +420,16 @@ formatFOL (Implies p1 p2) = formatFOL p1 ++ " implies " ++ formatFOL p2
 formatFOL (Iff p1 p2) = formatFOL p1 ++ " iff " ++ formatFOL p2
 formatFOL (ForAll v p) = "forall " ++ v ++ " (" ++ formatFOL p ++ ")"
 formatFOL (Exists v p) = "exists " ++ v ++ " (" ++ formatFOL p ++ ")"
+formatFOL Top = "true"
+formatFOL Bottom = "false"
+formatFOL (Eq t1 t2) = formatTerm t1 ++ " = " ++ formatTerm t2
+formatFOL (TypedForAll v s p) = "forall (" ++ v ++ " : " ++ s ++ ") (" ++ formatFOL p ++ ")"
+formatFOL (TypedExists v s p) = "exists (" ++ v ++ " : " ++ s ++ ") (" ++ formatFOL p ++ ")"
 
 formatTerm :: Term -> String
 formatTerm (Var v) = v
 formatTerm (Constant c) = c
+formatTerm (Apply f args) = f ++ "(" ++ intercalate ", " (map formatTerm args) ++ ")"
 
 formatConditional :: FOL -> FOL -> String
 formatConditional p c = "if " ++ formatFOL p ++ " then " ++ formatFOL c

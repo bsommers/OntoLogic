@@ -38,7 +38,35 @@ spec = do
       parse parseFOL "" "forall (x) (P x)" `shouldBe`
         Right (ForAll "x" (Predicate "P" [Var "x"]))
 
+    it "parses equality and inequality" $ do
+      parse parseFOL "" "(= x y)" `shouldBe` Right (Eq (Var "x") (Var "y"))
+      parse parseFOL "" "(!= x y)" `shouldBe` Right (Not (Eq (Var "x") (Var "y")))
+
+    it "parses truth constants top and bottom" $ do
+      parse parseFOL "" "top" `shouldBe` Right Top
+      parse parseFOL "" "true" `shouldBe` Right Top
+      parse parseFOL "" "bottom" `shouldBe` Right Bottom
+      parse parseFOL "" "false" `shouldBe` Right Bottom
+
+    it "parses typed quantifiers" $ do
+      parse parseFOL "" "forall ((x Device)) (P x)" `shouldBe`
+        Right (TypedForAll "x" "Device" (Predicate "P" [Var "x"]))
+      parse parseFOL "" "exists ((x Device)) (P x)" `shouldBe`
+        Right (TypedExists "x" "Device" (Predicate "P" [Var "x"]))
+
+    it "parses function application terms" $ do
+      parse parseFOL "" "(= (parentOf x) y)" `shouldBe`
+        Right (Eq (Apply "parentOf" [Var "x"]) (Var "y"))
+
   describe "Registry Parser" $ do
+    it "parses a multi-arity relation (n >= 3)" $ do
+      let input = "(def-relation occupies Agent Region Time)"
+      case parse parseRegistry "" input of
+        Left err -> expectationFailure (errorBundlePretty err)
+        Right reg -> do
+          let rel = head (relations reg)
+          relName rel `shouldBe` "occupies"
+          relSignature rel `shouldBe` ["Agent", "Region", "Time"]
     it "parses a simple concept" $ do
       let input = "(def-concept Robot)"
       case parse parseRegistry "" input of

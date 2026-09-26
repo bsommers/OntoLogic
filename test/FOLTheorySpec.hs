@@ -74,3 +74,65 @@ spec = describe "FOL theory translation (#18)" $ do
             theoryAxioms th `shouldBe`
                 ["(assert (forall ((v_x Entity)) (=> (is_Service v_x) (prop_is_active v_x))))\n"]
 
+    describe "FOL Language Completeness & SMT Theory expansion" $ do
+        it "translates variable-variable equality (= x y) and inequality (!= x y)" $ do
+            let reg = load $ unlines
+                    [ "(def-concept Node)"
+                    , "(forall (x y) (implies (and (Node x) (Node y)) (= x y)))"
+                    , "(forall (x y) (implies (and (Node x) (Node y)) (!= x y)))"
+                    ]
+                th = buildTheory reg
+            theorySkipped th `shouldBe` []
+            theoryAxioms th `shouldBe`
+                [ "(assert (forall ((v_x Entity)) (forall ((v_y Entity)) (=> (and (is_Node v_x) (is_Node v_y)) (= v_x v_y)))))\n"
+                , "(assert (forall ((v_x Entity)) (forall ((v_y Entity)) (=> (and (is_Node v_x) (is_Node v_y)) (not (= v_x v_y))))))\n"
+                ]
+
+        it "translates multi-arity relations (n >= 3) to n-ary SMT predicates" $ do
+            let reg = load $ unlines
+                    [ "(def-concept Agent)"
+                    , "(def-concept Region)"
+                    , "(def-concept Time)"
+                    , "(def-relation occupies Agent Region Time)"
+                    , "(forall (a r t) (implies (occupies a r t) (Agent a)))"
+                    ]
+                th = buildTheory reg
+            theorySkipped th `shouldBe` []
+            theoryDecls th `shouldContain` "(declare-fun rel_occupies (Entity Entity Entity) Bool)\n"
+            theoryAxioms th `shouldBe`
+                ["(assert (forall ((v_a Entity)) (forall ((v_r Entity)) (forall ((v_t Entity)) (=> (rel_occupies v_a v_r v_t) (is_Agent v_a))))))\n"]
+
+        it "translates uninterpreted function application terms in equality" $ do
+            let reg = load $ unlines
+                    [ "(def-concept Item)"
+                    , "(forall (x y) (implies (Item x) (= (parentOf x) y)))"
+                    ]
+                th = buildTheory reg
+            theorySkipped th `shouldBe` []
+            theoryDecls th `shouldContain` "(declare-fun parentOf (Entity) Entity)\n"
+            theoryAxioms th `shouldBe`
+                ["(assert (forall ((v_x Entity)) (forall ((v_y Entity)) (=> (is_Item v_x) (= (parentOf v_x) v_y)))))\n"]
+
+        it "translates truth constants top/true and bottom/false" $ do
+            let reg = load $ unlines
+                    [ "(def-concept Item)"
+                    , "(forall (x) (implies (Item x) top))"
+                    , "(forall (x) (implies bottom (Item x)))"
+                    ]
+                th = buildTheory reg
+            theorySkipped th `shouldBe` []
+            theoryAxioms th `shouldBe`
+                [ "(assert (forall ((v_x Entity)) (=> (is_Item v_x) true)))\n"
+                , "(assert (forall ((v_x Entity)) (=> false (is_Item v_x))))\n"
+                ]
+
+        it "translates typed quantifiers" $ do
+            let reg = load $ unlines
+                    [ "(def-concept Device)"
+                    , "(forall ((d Device)) (exists ((n Int)) (= d d)))"
+                    ]
+                th = buildTheory reg
+            theorySkipped th `shouldBe` []
+            theoryAxioms th `shouldBe`
+                ["(assert (forall ((v_d Entity)) (exists ((v_n Int)) (= v_d v_d))))\n"]
+

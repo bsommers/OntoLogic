@@ -168,14 +168,17 @@ parseDefRelation = do
     name <- identifier
     dom <- identifier
     rng <- identifier
+    rest <- many identifier
     opts <- many parseRelOption
     let card = case [c | Just c <- opts] of
                  (c:_) -> c
                  []    -> CardDefault
-    return $ IRelation pos (RelationDef name dom rng card)
+        sig = dom : rng : rest
+    return $ IRelation pos (RelationDef name dom rng card sig)
 
 parseFOL :: Parser FOL
 parseFOL = 
+    parens parseFOL <|>
     parseForAll <|>
     parseExists <|>
     parseImplies <|>
@@ -183,54 +186,99 @@ parseFOL =
     parseAnd <|>
     parseOr <|>
     parseNot <|>
+    try parseEq <|>
+    try parseNe <|>
+    try parseTop <|>
+    try parseBottom <|>
     parsePredicate
+
+parseTop :: Parser FOL
+parseTop = do
+    _ <- keyword "true" <|> keyword "True" <|> keyword "top" <|> keyword "Top"
+    return Top
+
+parseBottom :: Parser FOL
+parseBottom = do
+    _ <- keyword "false" <|> keyword "False" <|> keyword "bottom" <|> keyword "Bottom"
+    return Bottom
+
+parseEq :: Parser FOL
+parseEq = do
+    _ <- keyword "=" <|> keyword "eq"
+    t1 <- parseTerm
+    t2 <- parseTerm
+    return $ Eq t1 t2
+
+parseNe :: Parser FOL
+parseNe = do
+    _ <- keyword "!="
+    t1 <- parseTerm
+    t2 <- parseTerm
+    return $ Not (Eq t1 t2)
+
+parseVarBinding :: Parser (String, Maybe String)
+parseVarBinding =
+    try (parens $ do
+        v <- identifier
+        s <- identifier
+        return (v, Just s))
+    <|> ((\v -> (v, Nothing)) <$> identifier)
+
+subFOL :: Parser FOL
+subFOL = parens parseFOL <|> try parseTop <|> try parseBottom
 
 parseForAll :: Parser FOL
 parseForAll = do
     _ <- keyword "forall"
-    vars <- parens (some identifier)
-    body <- parens parseFOL
-    return $ foldr ForAll body vars
+    varsOrTyped <- parens (some parseVarBinding)
+    body <- subFOL
+    return $ foldr wrapQuant body varsOrTyped
+  where
+    wrapQuant (v, Nothing) acc   = ForAll v acc
+    wrapQuant (v, Just sort) acc = TypedForAll v sort acc
 
 parseExists :: Parser FOL
 parseExists = do
     _ <- keyword "exists"
-    vars <- parens (some identifier)
-    body <- parens parseFOL
-    return $ foldr Exists body vars
+    varsOrTyped <- parens (some parseVarBinding)
+    body <- subFOL
+    return $ foldr wrapQuant body varsOrTyped
+  where
+    wrapQuant (v, Nothing) acc   = Exists v acc
+    wrapQuant (v, Just sort) acc = TypedExists v sort acc
 
 parseImplies :: Parser FOL
 parseImplies = do
     _ <- keyword "implies"
-    p <- parens parseFOL
-    q <- parens parseFOL
+    p <- subFOL
+    q <- subFOL
     return $ Implies p q
 
 parseIff :: Parser FOL
 parseIff = do
     _ <- keyword "iff"
-    p <- parens parseFOL
-    q <- parens parseFOL
+    p <- subFOL
+    q <- subFOL
     return $ Iff p q
 
 parseAnd :: Parser FOL
 parseAnd = do
     _ <- keyword "and"
-    p <- parens parseFOL
-    q <- parens parseFOL
+    p <- subFOL
+    q <- subFOL
     return $ And p q
 
 parseOr :: Parser FOL
 parseOr = do
     _ <- keyword "or"
-    p <- parens parseFOL
-    q <- parens parseFOL
+    p <- subFOL
+    q <- subFOL
     return $ Or p q
 
 parseNot :: Parser FOL
 parseNot = do
     _ <- keyword "not"
-    p <- parens parseFOL
+    p <- subFOL
     return $ Not p
 
 reservedWords :: [String]
@@ -254,7 +302,16 @@ parseTerm = (Constant <$> try stringLiteral)
         <|> (try (keyword "False" >> pure (Constant "False")))
         <|> (try (keyword "true" >> pure (Constant "True")))
         <|> (try (keyword "false" >> pure (Constant "False")))
+        <|> try parseApplyTerm
         <|> (Var <$> identifier)
+
+parseApplyTerm :: Parser Term
+parseApplyTerm = parens $ do
+    fn <- funcName
+    args <- some parseTerm
+    return $ Apply fn args
+  where
+    funcName = lexeme ((:) <$> (letterChar <|> char '_' <|> char '+' <|> char '-' <|> char '*' <|> char '/') <*> many (identChar <|> char '+' <|> char '-' <|> char '*' <|> char '/'))
 
 identifier :: Parser String
 identifier = lexeme ((:) <$> (letterChar <|> char '_') <*> many identChar)

@@ -31,7 +31,7 @@ module Solver
 import OntoLogic
 import IR
 import Emitters.SMT (emitSMTDeclarations, mapSmtType)
-import FOLTheory (buildTheory, theoryText, theorySkipped, conceptPred, relPred, propFun, envRelations, envProps, makeEnv, translate)
+import FOLTheory (buildTheory, theoryText, theorySkipped, conceptPred, relPred, propFun, envRelations, envProps, envRelSigs, makeEnv, translate)
 import System.Process (readProcessWithExitCode)
 import System.Exit (ExitCode(..))
 import System.IO.Error (isDoesNotExistError)
@@ -308,7 +308,11 @@ emitSMTForUnsatCore reg =
                     ]
         nameMap = Map.fromList [ (name, desc) | (name, _, desc) <- hierEntries ++ axEntries ]
         declsOnly = concatMap (\c -> "(declare-fun " ++ conceptPred c ++ " (Entity) Bool)\n") conceptNames ++
-                    concatMap (\r -> "(declare-fun " ++ relPred r ++ " (Entity Entity) Bool)\n") (envRelations env) ++
+                    concatMap (\r ->
+                        let sig = Map.findWithDefault ["Entity", "Entity"] r (envRelSigs env)
+                            sorts = map (const "Entity") sig
+                        in "(declare-fun " ++ relPred r ++ " (" ++ unwords sorts ++ ") Bool)\n"
+                    ) (envRelations env) ++
                     concatMap (\(p, t) -> "(declare-fun " ++ propFun p ++ " (Entity) " ++ mapSmtType t ++ ")\n") (Map.toList (envProps env))
         smt = "(set-option :produce-unsat-cores true)\n" ++
               base ++

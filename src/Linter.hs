@@ -171,11 +171,17 @@ getSubFormulas f = f : case f of
     Iff p1 p2 -> getSubFormulas p1 ++ getSubFormulas p2
     ForAll _ p -> getSubFormulas p
     Exists _ p -> getSubFormulas p
+    TypedForAll _ _ p -> getSubFormulas p
+    TypedExists _ _ p -> getSubFormulas p
     _ -> []
 
 checkFormulaContradiction :: [FOL] -> [LintFinding]
 checkFormulaContradiction conjuncts =
-    checkPropositionalContradiction conjuncts ++ checkRangeContradiction conjuncts
+    checkPropositionalContradiction conjuncts ++ checkRangeContradiction conjuncts ++ checkBottomContradiction conjuncts
+
+checkBottomContradiction :: [FOL] -> [LintFinding]
+checkBottomContradiction conjuncts =
+    [ LintFinding "Axiom contradiction: bottom (false) asserted." Nothing | Bottom `elem` conjuncts ]
 
 checkPropositionalContradiction :: [FOL] -> [LintFinding]
 checkPropositionalContradiction conjuncts =
@@ -187,6 +193,8 @@ checkPropositionalContradiction conjuncts =
 checkRangeContradiction :: [FOL] -> [LintFinding]
 checkRangeContradiction conjuncts =
     let preds = [ (op, prop, val) | Predicate op [Var prop, Constant val] <- conjuncts ]
+             ++ [ ("eq", prop, val) | Eq (Var prop) (Constant val) <- conjuncts ]
+             ++ [ ("eq", prop, val) | Eq (Constant val) (Var prop) <- conjuncts ]
         grouped = Map.fromListWith (++) [ (prop, [(op, val)]) | (op, prop, val) <- preds ]
     in concatMap checkPropConstraints (Map.toList grouped)
 

@@ -105,6 +105,8 @@ compileRelation axs rel =
 matchesRelationAxiom :: Name -> FOL -> Bool
 matchesRelationAxiom rName (ForAll _ body) = matchesRelationAxiom rName body
 matchesRelationAxiom rName (Exists _ body) = matchesRelationAxiom rName body
+matchesRelationAxiom rName (TypedForAll _ _ body) = matchesRelationAxiom rName body
+matchesRelationAxiom rName (TypedExists _ _ body) = matchesRelationAxiom rName body
 matchesRelationAxiom rName (Implies _ body) = matchesRelationAxiom rName body
 matchesRelationAxiom rName (Predicate p _) = p == rName
 matchesRelationAxiom rName (And p1 p2) = matchesRelationAxiom rName p1 || matchesRelationAxiom rName p2
@@ -159,6 +161,8 @@ isUnmappedAxiom conceptsList rels ax =
     case ax of
         ForAll var (Implies cond body) ->
             not (isSimpleConceptMembership var conceptsList cond && isSimpleFieldPredicate body)
+        TypedForAll var _ (Implies cond body) ->
+            not (isSimpleConceptMembership var conceptsList cond && isSimpleFieldPredicate body)
         _ -> not (isKnownRelationAxiom rels ax)
   where
     knownConceptNames = Set.fromList (map fst conceptsList)
@@ -168,9 +172,10 @@ isUnmappedAxiom conceptsList rels ax =
     isSimpleConceptMembership _ _ _ = False
 
     isSimpleFieldPredicate (Predicate _ [Var _, Constant _]) = True
+    isSimpleFieldPredicate (Eq (Var _) (Constant _)) = True
     isSimpleFieldPredicate (And p1 p2) = isSimpleFieldPredicate p1 && isSimpleFieldPredicate p2
     isSimpleFieldPredicate _ = False
 
-    isKnownRelationAxiom knownRels (Predicate rName [Var _, Var _]) =
-        any (\r -> relName r == rName) knownRels
+    isKnownRelationAxiom knownRels (Predicate rName args) =
+        any (\r -> relName r == rName && length args >= 2) knownRels
     isKnownRelationAxiom _ _ = False
