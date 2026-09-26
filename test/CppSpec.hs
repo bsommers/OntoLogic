@@ -2,7 +2,6 @@
 module CppSpec (spec) where
 
 import Test.Hspec
-import OntoLogic
 import Parser (parseRegistry)
 import Text.Megaparsec (parse)
 import qualified Data.Text as T
@@ -18,6 +17,7 @@ spec = describe "C++20 Model Emitter" $ do
           [ "(def-concept Device)"
           , "(def-property serial_number Device String :cardinality 1..1)"
           , "(def-property firmware_version Device String :default \"1.0.0\")"
+          , "(def-property sub_device Device Device :optional True)"
           , "(def-concept Robot Device)"
           , "(def-property battery_level Robot Integer :cardinality 1..1)"
           , "(def-property temp_opt Robot Float :optional True)"
@@ -32,12 +32,14 @@ spec = describe "C++20 Model Emitter" $ do
         Right reg -> do
           let cpp = emitCpp reg
           cpp `shouldContain` "#pragma once"
+          cpp `shouldContain` "#include <memory>"
           cpp `shouldContain` "namespace ontologic {"
           cpp `shouldContain` "struct Device;"
           cpp `shouldContain` "struct Robot;"
           cpp `shouldContain` "struct Device {"
           cpp `shouldContain` "std::string serial_number;"
           cpp `shouldContain` "std::string firmware_version = \"1.0.0\";"
+          cpp `shouldContain` "std::shared_ptr<Device> sub_device = nullptr;"
           cpp `shouldContain` "struct Robot : public Device {"
           cpp `shouldContain` "int64_t battery_level;"
           cpp `shouldContain` "std::optional<float> temp_opt = std::nullopt;"
@@ -73,12 +75,15 @@ spec = describe "C++20 Model Emitter" $ do
                 , "int main() {"
                 , "    ontologic::Robot robot;"
                 , "    robot.serial_number = \"SN-12345\";"
+                , "    robot.firmware_version = \"1.0.0\";"
                 , "    robot.battery_level = 95;"
                 , "    robot.tasks.push_back(\"inspect\");"
+                , "    robot.sub_device = std::make_shared<ontologic::Device>();"
+                , "    robot.sub_device->serial_number = \"SUB-01\";"
                 , "    auto errs = robot.validate();"
                 , "    return errs.empty() ? 0 : 1;"
                 , "}"
                 ]
-              (code, stdoutStr, stderrStr) <- readProcessWithExitCode gpp ["-std=c++20", "-c", cppFile, "-o", tmpDir </> "test.o"] ""
+              (code, _stdoutStr, stderrStr) <- readProcessWithExitCode gpp ["-std=c++20", "-c", cppFile, "-o", tmpDir </> "test.o"] ""
               code `shouldBe` ExitSuccess
               stderrStr `shouldBe` ""

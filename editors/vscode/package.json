@@ -79,6 +79,21 @@
         "command": "ontologic.findUnsat",
         "title": "OntoLogic: Check Concept Satisfiability",
         "category": "OntoLogic"
+      },
+      {
+        "command": "ontologic.solve",
+        "title": "OntoLogic: Verify SMT Consistency (AutoProver)",
+        "category": "OntoLogic"
+      },
+      {
+        "command": "ontologic.explainUnsat",
+        "title": "OntoLogic: Explain SMT Unsatisfiable Core",
+        "category": "OntoLogic"
+      },
+      {
+        "command": "ontologic.inspectModel",
+        "title": "OntoLogic: Inspect SMT Satisfying Model",
+        "category": "OntoLogic"
       }
     ],
     "configuration": {

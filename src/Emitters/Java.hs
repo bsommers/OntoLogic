@@ -77,7 +77,7 @@ invertCompOp "lte" = "gte"
 invertCompOp op    = op
 
 escapeJava :: String -> String
-escapeJava = concatMap (\c -> if c == '"' then "\\\"" else [c])
+escapeJava = escapeTargetString
 
 isNumber :: String -> Bool
 isNumber s = case (readMaybe s :: Maybe Double) of

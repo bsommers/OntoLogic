@@ -47,7 +47,15 @@ emitProperty :: (Name -> String) -> Property -> String
 emitProperty iri p =
     "    <owl:DatatypeProperty rdf:about=\"" ++ escapeXml (iri (propName p)) ++ "\">\n" ++
     "        <rdfs:domain rdf:resource=\"" ++ escapeXml (iri (domain p)) ++ "\"/>\n" ++
+    "        <rdfs:range rdf:resource=\"" ++ escapeXml (rangeIri (rangeType p)) ++ "\"/>\n" ++
     "    </owl:DatatypeProperty>\n"
+  where
+    rangeIri PTInteger    = "http://www.w3.org/2001/XMLSchema#integer"
+    rangeIri PTFloat      = "http://www.w3.org/2001/XMLSchema#float"
+    rangeIri PTDouble     = "http://www.w3.org/2001/XMLSchema#double"
+    rangeIri PTBoolean    = "http://www.w3.org/2001/XMLSchema#boolean"
+    rangeIri PTString     = "http://www.w3.org/2001/XMLSchema#string"
+    rangeIri (PTCustom c) = iri c
 
 emitRelation :: (Name -> String) -> Relation -> String
 emitRelation iri r =

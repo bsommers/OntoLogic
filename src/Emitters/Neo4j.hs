@@ -25,7 +25,9 @@ emitCypher reg =
 emitConstraintsCypher :: Registry -> String
 emitConstraintsCypher reg =
     "// Property Existence Constraints (requires Neo4j Enterprise Edition)\n" ++
-    concatMap emitConstraint (properties reg)
+    concatMap emitConstraint (filter isRequiredProp (properties reg))
+  where
+    isRequiredProp p = propCardinality p `notElem` [CardZeroOrOne, CardZeroOrMore]
 
 -- | A Cypher label or property key, backticked so a namespaced name stays one token.
 cypherLabel :: String -> String

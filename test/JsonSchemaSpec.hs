@@ -81,3 +81,22 @@ spec = describe "JSON Schema Emitter" $ do
         (exitCode, _, stderr) <- readProcessWithExitCode "python3" ["-c", "import json, sys; json.loads(sys.stdin.read())"] schema
         exitCode `shouldBe` ExitSuccess
         stderr `shouldBe` ""
+
+    it "emits array items, minItems, and required array" $ do
+        let reg = Registry
+                { concepts = [("Cluster", Nothing)]
+                , properties = [ PropertyDef "nodes" "Cluster" PTString CardZeroOrMore Nothing
+                               , Property "primary" "Cluster" PTString
+                               , PropertyDef "timeout" "Cluster" PTInteger CardZeroOrOne Nothing
+                               ]
+                , axioms = []
+                , relations = []
+                , namespaces = []
+                , imports = []
+                }
+            schema = emitJsonSchema reg
+        schema `shouldContain` "\"nodes\":"
+        schema `shouldContain` "\"type\": \"array\""
+        schema `shouldContain` "\"items\":"
+        schema `shouldContain` "\"type\": \"string\""
+        schema `shouldContain` "\"required\": [\"primary\"]"

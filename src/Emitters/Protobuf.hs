@@ -34,15 +34,18 @@ emitProtoField :: Int -> CompiledProperty -> String
 emitProtoField tag p =
     let fName = sanitizeIdent (compPropName p)
         baseType = mapProtoType (compPropType p)
-        defComment = case compDefaultValue p of
-            Just d  -> " [default = " ++ d ++ "]"
-            Nothing -> ""
-        (modifier, extraComment) = case compCardinality p of
-            CardZeroOrOne  -> ("optional ", defComment)
-            CardZeroOrMore -> ("repeated ", defComment)
-            CardOneOrMore  -> ("repeated ", " // min_count: 1" ++ defComment)
-            _              -> ("", if null defComment then "" else " //" ++ defComment)
-    in "    " ++ modifier ++ baseType ++ " " ++ fName ++ " = " ++ show tag ++ ";" ++ extraComment ++ "\n"
+        defNote = case compDefaultValue p of
+            Just d  -> ["default: " ++ d]
+            Nothing -> []
+        (modifier, notes) = case compCardinality p of
+            CardZeroOrOne  -> ("optional ", defNote)
+            CardZeroOrMore -> ("repeated ", defNote)
+            CardOneOrMore  -> ("repeated ", ["min_count: 1"] ++ defNote)
+            _              -> ("", defNote)
+        comment = case notes of
+            [] -> ""
+            _  -> " // " ++ unwords notes
+    in "    " ++ modifier ++ baseType ++ " " ++ fName ++ " = " ++ show tag ++ ";" ++ comment ++ "\n"
 
 mapProtoType :: PropertyType -> String
 mapProtoType PTInteger    = "int64"

@@ -201,20 +201,26 @@ checkPropConstraints (prop, cs) =
 -- | Shared pairwise contradiction evaluation between two comparison constraints
 evalPairContradiction :: (String, String) -> (String, String) -> Bool
 evalPairContradiction (op1, val1) (op2, val2) =
-    case (readMaybe val1 :: Maybe Double, readMaybe val2 :: Maybe Double) of
-        (Just v1, Just v2) ->
-            case (op1, op2) of
-                ("eq", "eq")   -> v1 /= v2
-                ("eq", "lt")   -> v1 >= v2
-                ("eq", "lte")  -> v1 > v2
-                ("eq", "gt")   -> v1 <= v2
-                ("eq", "gte")  -> v1 < v2
-                ("gt", "lt")   -> v1 >= v2
-                ("gte", "lt")  -> v1 >= v2
-                ("gt", "lte")  -> v1 >= v2
-                ("gte", "lte") -> v1 > v2
-                _              -> False
-        _ -> False
+    case (op1, op2) of
+        ("eq", "ne") | val1 == val2 -> True
+        ("ne", "eq") | val1 == val2 -> True
+        _ ->
+            case (readMaybe val1 :: Maybe Double, readMaybe val2 :: Maybe Double) of
+                (Just v1, Just v2) ->
+                    case (op1, op2) of
+                        ("eq", "eq")   -> v1 /= v2
+                        ("eq", "ne")   -> v1 == v2
+                        ("ne", "eq")   -> v1 == v2
+                        ("eq", "lt")   -> v1 >= v2
+                        ("eq", "lte")  -> v1 > v2
+                        ("eq", "gt")   -> v1 <= v2
+                        ("eq", "gte")  -> v1 < v2
+                        ("gt", "lt")   -> v1 >= v2
+                        ("gte", "lt")  -> v1 >= v2
+                        ("gt", "lte")  -> v1 >= v2
+                        ("gte", "lte") -> v1 > v2
+                        _              -> False
+                _ -> False
 
 checkGlobalPropertyContradictions :: Registry -> [LintFinding]
 checkGlobalPropertyContradictions reg =

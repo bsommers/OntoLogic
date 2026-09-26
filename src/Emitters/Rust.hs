@@ -86,7 +86,29 @@ emitPropValidation parents cls p =
         fName = compPropName p
         pType = compPropType p
         constraints = compConstraints p
-    in concatMap (emitSingleBound fAccessor fName pType) constraints
+    in case compCardinality p of
+        CardZeroOrOne ->
+            let checks = concatMap (emitSingleBound "*val" fName pType) constraints
+            in if null constraints then "" else
+               "        if let Some(val) = &" ++ fAccessor ++ " {\n" ++
+               checks ++
+               "        }\n"
+        CardZeroOrMore ->
+            let checks = concatMap (emitSingleBound "*item" fName pType) constraints
+            in if null constraints then "" else
+               "        for item in &" ++ fAccessor ++ " {\n" ++
+               checks ++
+               "        }\n"
+        CardOneOrMore ->
+            let lenCheck = "        if " ++ fAccessor ++ ".is_empty() {\n            errors.push(\"" ++ fName ++ " must have at least one element\".to_string());\n        }\n"
+                checks = concatMap (emitSingleBound "*item" fName pType) constraints
+                loopCheck = if null constraints then "" else
+                            "        for item in &" ++ fAccessor ++ " {\n" ++
+                            checks ++
+                            "        }\n"
+            in lenCheck ++ loopCheck
+        _ ->
+            concatMap (emitSingleBound fAccessor fName pType) constraints
 
 emitSingleBound :: String -> String -> PropertyType -> BoundConstraint -> String
 emitSingleBound accessor fName pType (BoundConstraint op val) =
@@ -195,7 +217,7 @@ invertCompOp "lte" = "gte"
 invertCompOp op    = op
 
 escapeRust :: String -> String
-escapeRust = concatMap (\c -> if c == '"' then "\\\"" else [c])
+escapeRust = escapeTargetString
 
 isNumber :: String -> Bool
 isNumber s = case (readMaybe s :: Maybe Double) of

@@ -30,6 +30,17 @@ spec = describe "lint findings carry their symbol (#27)" $ do
                 }
         map lintSymbol (lintRegistryFindings reg) `shouldContain` [Just "Tank"]
 
+    it "names the concept for eq vs ne contradiction on same value" $ do
+        let reg = emptyRegistry
+                { concepts = [("Device", Nothing)]
+                , properties = [Property "status" "Device" PTString]
+                , axioms = [ ForAll "x" (Implies (Predicate "Device" [Var "x"])
+                                (And (Predicate "eq" [Var "status", Constant "ready"])
+                                     (Predicate "ne" [Var "status", Constant "ready"])))
+                           ]
+                }
+        map lintSymbol (lintRegistryFindings reg) `shouldContain` [Just "Device"]
+
     it "keeps lintRegistry's messages unchanged" $ do
         let reg = emptyRegistry { concepts = [("Pump", Just "bfo:Process")] }
         lintRegistry reg `shouldBe` ["Undeclared parent concept: bfo:Process referenced by Pump"]

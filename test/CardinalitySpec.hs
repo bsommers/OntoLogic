@@ -6,7 +6,6 @@ import OntoLogic
 import Parser (parseRegistry)
 import Text.Megaparsec (parse)
 import qualified Data.Text as T
-import IR (compileRegistry)
 import Emitters.Python (emitPython)
 import Emitters.TypeScript (emitTypeScript)
 import Emitters.Rust (emitRust)

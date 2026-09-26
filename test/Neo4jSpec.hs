@@ -122,3 +122,10 @@ spec = do
     it "backticks namespaced labels in audit queries" $ do
       let bounded = load "(def-concept bfo:Process) (def-property dur bfo:Process Integer) (forall (x) (implies (bfo:Process x) (gt dur 5)))"
       emitCypher bounded `shouldContain` "MATCH (n:`bfo:Process`) WHERE NOT (n.`dur` > 5)"
+
+    it "omits existence constraints for optional and collection properties" $ do
+      let optReg = load "(def-concept Device) (def-property req Device String :cardinality 1..1) (def-property opt Device String :optional True) (def-property tags Device String :cardinality 0..*)"
+          cs = emitConstraintsCypher optReg
+      cs `shouldContain` "REQUIRE n.`req` IS NOT NULL;"
+      cs `shouldNotContain` "REQUIRE n.`opt` IS NOT NULL;"
+      cs `shouldNotContain` "REQUIRE n.`tags` IS NOT NULL;"

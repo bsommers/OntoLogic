@@ -60,3 +60,9 @@ spec = do
     it "honours an explicit base" $
       emitOwlWithBase "http://acme.test/onto" (load "(def-concept Thing)")
         `shouldContain` "xml:base=\"http://acme.test/onto\""
+
+    it "emits rdfs:range referencing XML Schema datatypes" $ do
+      let reg = load "(def-concept Sensor) (def-property reading Sensor Float) (def-property count Sensor Integer)"
+          xml = emitOwl reg
+      xml `shouldContain` "<rdfs:range rdf:resource=\"http://www.w3.org/2001/XMLSchema#float\"/>"
+      xml `shouldContain` "<rdfs:range rdf:resource=\"http://www.w3.org/2001/XMLSchema#integer\"/>"

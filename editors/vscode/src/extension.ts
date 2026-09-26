@@ -162,6 +162,46 @@ export function activate(context: ExtensionContext) {
       child.stdin?.end(`:load ${filePath}\n:unsat\n:quit\n`);
     })
   );
+
+  // LSP Server-backed SMT Commands for Command Palette
+  const executeLspCommand = async (commandName: string, title: string) => {
+    const editor = window.activeTextEditor;
+    if (!editor || editor.document.languageId !== 'ontologic') {
+      window.showWarningMessage('Please open an OntoLogic (.logic) file first.');
+      return;
+    }
+    await editor.document.save();
+    if (!client) {
+      window.showErrorMessage('OntoLogic Language Server is not running.');
+      return;
+    }
+    try {
+      const uri = editor.document.uri.toString();
+      outputChannel.appendLine(`[LSP Command] Executing ${commandName} for ${uri}...`);
+      outputChannel.show(true);
+      const res: any = await client.sendRequest('workspace/executeCommand', {
+        command: commandName,
+        arguments: [uri]
+      });
+      outputChannel.appendLine(`[LSP Command Output: ${commandName}]\n` + JSON.stringify(res, null, 2));
+      if (res && res.status === 'sat') {
+        window.showInformationMessage(`OntoLogic (${title}): Satisfiable (SAT)`);
+      } else if (res && res.status === 'unsat') {
+        window.showErrorMessage(`OntoLogic (${title}): Unsatisfiable (UNSAT)`);
+      } else if (res && res.status === 'error') {
+        window.showErrorMessage(`OntoLogic (${title}) Error: ${res.details || 'Unknown error'}`);
+      }
+    } catch (err) {
+      outputChannel.appendLine(`[LSP Command Error] ${err}`);
+      window.showErrorMessage(`OntoLogic: Failed to execute ${commandName}`);
+    }
+  };
+
+  context.subscriptions.push(
+    commands.registerCommand('ontologic.solve', () => executeLspCommand('ontologic.solve', 'SMT Consistency')),
+    commands.registerCommand('ontologic.explainUnsat', () => executeLspCommand('ontologic.explainUnsat', 'Explain UNSAT')),
+    commands.registerCommand('ontologic.inspectModel', () => executeLspCommand('ontologic.inspectModel', 'Inspect Model'))
+  );
 }
 
 function resolveLspBinary(): string {

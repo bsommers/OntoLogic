@@ -58,13 +58,25 @@ emitGraphQLType classes cls =
 emitGraphQLField :: CompiledProperty -> String
 emitGraphQLField p =
     let fName = sanitizeIdent (compPropName p)
-        gType = mapGraphQLType (compPropType p)
+        gType = formatGraphQLFieldType (compPropType p) (compCardinality p)
     in "  " ++ fName ++ ": " ++ gType ++ "\n"
 
-mapGraphQLType :: PropertyType -> String
-mapGraphQLType PTInteger    = "Int!"
-mapGraphQLType PTFloat      = "Float!"
-mapGraphQLType PTDouble     = "Float!"
-mapGraphQLType PTBoolean    = "Boolean!"
-mapGraphQLType PTString     = "String!"
-mapGraphQLType (PTCustom c) = sanitizeIdent c
+mapGraphQLBaseType :: PropertyType -> String
+mapGraphQLBaseType PTInteger    = "Int"
+mapGraphQLBaseType PTFloat      = "Float"
+mapGraphQLBaseType PTDouble     = "Float"
+mapGraphQLBaseType PTBoolean    = "Boolean"
+mapGraphQLBaseType PTString     = "String"
+mapGraphQLBaseType (PTCustom c) = sanitizeIdent c
+
+formatGraphQLFieldType :: PropertyType -> Cardinality -> String
+formatGraphQLFieldType pt card =
+    let base = mapGraphQLBaseType pt
+    in case card of
+        CardZeroOrOne  -> base
+        CardZeroOrMore -> "[" ++ base ++ "!]"
+        CardOneOrMore  -> "[" ++ base ++ "!]!"
+        CardExactlyOne -> base ++ "!"
+        CardDefault    -> case pt of
+            PTCustom _ -> base
+            _          -> base ++ "!"

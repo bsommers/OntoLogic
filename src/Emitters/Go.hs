@@ -65,10 +65,34 @@ emitGoValidation cls =
 emitGoPropValidation :: String -> CompiledProperty -> String
 emitGoPropValidation recv p =
     let fName = toPascalCase (compPropName p)
-        accessor = recv ++ "." ++ fName
+        rawName = compPropName p
         pType = compPropType p
         constraints = compConstraints p
-    in concatMap (emitGoSingleBound accessor (compPropName p) pType) constraints
+        fieldRef = recv ++ "." ++ fName
+    in case compCardinality p of
+        CardZeroOrOne ->
+            let deref = "(*" ++ fieldRef ++ ")"
+                checks = concatMap (emitGoSingleBound deref rawName pType) constraints
+            in if null constraints then "" else
+               "    if " ++ fieldRef ++ " != nil {\n" ++
+               checks ++
+               "    }\n"
+        CardZeroOrMore ->
+            let checks = concatMap (emitGoSingleBound "item" rawName pType) constraints
+            in if null constraints then "" else
+               "    for _, item := range " ++ fieldRef ++ " {\n" ++
+               checks ++
+               "    }\n"
+        CardOneOrMore ->
+            let minCheck = "    if len(" ++ fieldRef ++ ") == 0 {\n        allErrors = append(allErrors, \"" ++ rawName ++ " must have at least one element\")\n    }\n"
+                checks = concatMap (emitGoSingleBound "item" rawName pType) constraints
+                loopCheck = if null constraints then "" else
+                            "    for _, item := range " ++ fieldRef ++ " {\n" ++
+                            checks ++
+                            "    }\n"
+            in minCheck ++ loopCheck
+        _ ->
+            concatMap (emitGoSingleBound fieldRef rawName pType) constraints
 
 emitGoSingleBound :: String -> String -> PropertyType -> BoundConstraint -> String
 emitGoSingleBound accessor fName pType (BoundConstraint op val) =

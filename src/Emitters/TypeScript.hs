@@ -152,7 +152,7 @@ invertCompOp "lte" = "gte"
 invertCompOp op    = op
 
 escapeJson :: String -> String
-escapeJson = concatMap (\c -> if c == '"' then "\\\"" else [c])
+escapeJson = escapeTargetString
 
 isNumber :: String -> Bool
 isNumber s = case (readMaybe s :: Maybe Double) of

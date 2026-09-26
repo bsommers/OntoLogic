@@ -93,7 +93,7 @@ invertCompOp "lte" = "gte"
 invertCompOp op    = op
 
 escapePy :: String -> String
-escapePy = concatMap (\c -> if c == '"' then "\\\"" else [c])
+escapePy = escapeTargetString
 
 isNumber :: String -> Bool
 isNumber s = case (readMaybe s :: Maybe Double) of

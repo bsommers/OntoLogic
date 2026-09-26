@@ -185,6 +185,16 @@ spec = describe "Language Server Protocol (LSP) Engine" $ do
             Nothing -> expectationFailure "Expected executeCommand response"
             Just resp -> resp `shouldContain` "\"status\":\"sat\""
 
+      it "executes ontologic.solve via workspace/executeCommand with standard arguments array" $ do
+        let docText = "(def-concept Widget)\\n(def-property weight Widget Float)\\n"
+            openReq = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"uri\":\"file:///args.logic\",\"text\":\"" ++ docText ++ "\"}}"
+        (st, _, _) <- handleLSPRequestIO initialLSPState openReq
+        let cmdReq = "{\"jsonrpc\":\"2.0\",\"id\":131,\"method\":\"workspace/executeCommand\",\"params\":{\"command\":\"ontologic.solve\",\"arguments\":[\"file:///args.logic\"]}}"
+        (_, respOpt, _) <- handleLSPRequestIO st cmdReq
+        case respOpt of
+            Nothing -> expectationFailure "Expected executeCommand response"
+            Just resp -> resp `shouldContain` "\"status\":\"sat\""
+
       it "displays property cardinality and defaults in hover" $ do
         let docText = "(def-concept Device)\\n(def-property serial Device String :cardinality 1..1)\\n(def-property desc Device String :cardinality 0..1 :default \\\"none\\\")\\n"
             openReq = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"uri\":\"file:///h_card.logic\",\"text\":\"" ++ docText ++ "\"}}"

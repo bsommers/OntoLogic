@@ -15,6 +15,7 @@ emitCpp reg =
        "#include <string>\n" ++
        "#include <vector>\n" ++
        "#include <optional>\n" ++
+       "#include <memory>\n" ++
        "#include <stdexcept>\n\n" ++
        "namespace ontologic {\n\n" ++
        "// Forward declarations\n" ++
@@ -40,15 +41,23 @@ emitCppStruct cls =
 emitCppField :: CompiledProperty -> String
 emitCppField p =
     let fName = sanitizeIdent (compPropName p)
-        baseType = mapCppType (compPropType p)
+        pType = compPropType p
+        baseType = mapCppType pType
+        isCustom = isCustomType pType
         (fType, defaultInit) = case compCardinality p of
-            CardZeroOrOne  -> ("std::optional<" ++ baseType ++ ">", " = std::nullopt")
+            CardZeroOrOne  ->
+                if isCustom
+                then (baseType, " = nullptr")
+                else ("std::optional<" ++ baseType ++ ">", " = std::nullopt")
             CardZeroOrMore -> ("std::vector<" ++ baseType ++ ">", " = {}")
             CardOneOrMore  -> ("std::vector<" ++ baseType ++ ">", " = {}")
             _              ->
                 case compDefaultValue p of
-                    Just d  -> (baseType, " = " ++ formatCppDefault (compPropType p) d)
-                    Nothing -> (baseType, "")
+                    Just d  -> (baseType, " = " ++ formatCppDefault pType d)
+                    Nothing ->
+                        if isCustom
+                        then (baseType, " = nullptr")
+                        else (baseType, "")
     in "    " ++ fType ++ " " ++ fName ++ defaultInit ++ ";\n"
 
 formatCppDefault :: PropertyType -> String -> String
@@ -59,13 +68,17 @@ formatCppDefault PTBoolean "false" = "false"
 formatCppDefault PTBoolean "False" = "false"
 formatCppDefault _ val = val
 
+isCustomType :: PropertyType -> Bool
+isCustomType (PTCustom _) = True
+isCustomType _            = False
+
 mapCppType :: PropertyType -> String
 mapCppType PTInteger    = "int64_t"
 mapCppType PTFloat      = "float"
 mapCppType PTDouble     = "double"
 mapCppType PTString     = "std::string"
 mapCppType PTBoolean    = "bool"
-mapCppType (PTCustom c) = sanitizeIdent c
+mapCppType (PTCustom c) = "std::shared_ptr<" ++ sanitizeIdent c ++ ">"
 
 emitCppValidation :: CompiledClass -> String
 emitCppValidation cls =
@@ -85,9 +98,14 @@ emitCppValidation cls =
 emitCppPropChecks :: CompiledProperty -> String
 emitCppPropChecks p =
     let fName = sanitizeIdent (compPropName p)
+        isCustom = isCustomType (compPropType p)
         cardCheck = case compCardinality p of
             CardOneOrMore -> "        if (" ++ fName ++ ".empty()) {\n" ++
                              "            errors.push_back(\"Field '" ++ fName ++ "' must have at least one element\");\n" ++
+                             "        }\n"
+            CardExactlyOne | isCustom ->
+                             "        if (!" ++ fName ++ ") {\n" ++
+                             "            errors.push_back(\"Field '" ++ fName ++ "' must not be null\");\n" ++
                              "        }\n"
             _ -> ""
         boundChecks = concatMap (emitCppBoundCheck fName (compPropType p) (compCardinality p)) (compConstraints p)

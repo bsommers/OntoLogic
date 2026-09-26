@@ -296,10 +296,12 @@ handleLSPRequestIO state raw
     | method == "workspace/executeCommand" = do
         let cmd = extractJsonString "command" raw
             reqId = extractJsonId raw
-            targetUri = case extractJsonString "uri" raw of
-                "" -> case Map.keys (lspRegistries state) of
-                    (u:_) -> u
-                    []    -> ""
+            targetUri = case extractJsonFirstArgString raw of
+                "" -> case extractJsonString "uri" raw of
+                    "" -> case Map.keys (lspRegistries state) of
+                        (u:_) -> u
+                        []    -> ""
+                    u  -> u
                 u  -> u
             reg = Map.findWithDefault emptyRegistry targetUri (lspRegistries state)
         case cmd of
@@ -480,6 +482,17 @@ extractJsonInt key json = case afterKey key json of
         [(n, _)] -> n
         _        -> 0
     Nothing -> 0
+
+extractJsonFirstArgString :: String -> String
+extractJsonFirstArgString json = case afterKey "arguments" json of
+    Just rest ->
+        let afterBracket = dropWhile isSpace (dropWhile (/= '[') rest)
+        in case afterBracket of
+            ('[':r) -> case dropWhile isSpace r of
+                ('"':s) -> unescapeJson (extractUntilUnescapedQuote s)
+                _       -> ""
+            _       -> ""
+    Nothing -> ""
 
 extractUntilUnescapedQuote :: String -> String
 extractUntilUnescapedQuote [] = []

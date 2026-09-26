@@ -83,3 +83,21 @@ spec = describe "OpenAPI 3.1 Emitter" $ do
     it "emits an empty properties object for a fieldless subclass (#26)" $ do
       let reg = load "(def-concept Base) (def-property b Base String) (def-concept Sub Base)"
       emitOpenApi reg `shouldContain` "          properties: {}"
+
+    it "emits array items, minItems, and required properties array" $ do
+        let reg = Registry
+                { concepts = [("Cluster", Nothing)]
+                , properties = [ PropertyDef "nodes" "Cluster" PTString CardZeroOrMore Nothing
+                               , Property "primary" "Cluster" PTString
+                               ]
+                , axioms = []
+                , relations = []
+                , namespaces = []
+                , imports = []
+                }
+            yamlDoc = emitOpenApi reg
+        yamlDoc `shouldContain` "        nodes:"
+        yamlDoc `shouldContain` "          type: array"
+        yamlDoc `shouldContain` "          items:"
+        yamlDoc `shouldContain` "            type: string"
+        yamlDoc `shouldContain` "      required:\n      - primary"

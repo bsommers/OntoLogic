@@ -80,3 +80,10 @@ spec = describe "GraphQL SDL Emitter" $ do
       it "gives a subclass its parent's fields" $ do
         let reg = load "(def-concept A) (def-property a A String) (def-concept B A) (def-property b B String)"
         emitGraphQL reg `shouldContain` "type B {\n  b: String!\n  a: String!\n}"
+
+      it "respects optionality and collections in GraphQL types" $ do
+        let reg = load "(def-concept Item) (def-property opt Item String :optional True) (def-property list Item Integer :cardinality 0..*) (def-property reqList Item Float :cardinality 1..*)"
+            sdl = emitGraphQL reg
+        sdl `shouldContain` "opt: String\n"
+        sdl `shouldContain` "list: [Int!]\n"
+        sdl `shouldContain` "reqList: [Float!]!\n"

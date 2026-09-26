@@ -88,3 +88,23 @@ spec = describe "Go Emitter" $ do
             goCode = emitGo reg
         goCode `shouldContain` "if ((m.IsActive == true)) && !((m.Temperature > 100)) {"
         goCode `shouldContain` "allErrors = append(allErrors, \"Axiom violation:"
+
+    it "emits nil checks for optional properties and loops for repeated properties in Validate()" $ do
+        let reg = Registry
+                { concepts = [("Server", Nothing)]
+                , properties = [ PropertyDef "port" "Server" PTInteger CardZeroOrOne Nothing
+                               , PropertyDef "scores" "Server" PTInteger CardZeroOrMore Nothing
+                               ]
+                , axioms = [ ForAll "s" (Implies (Predicate "Server" [Var "s"])
+                                (And (Predicate "gt" [Var "port", Constant "1024"])
+                                     (Predicate "gte" [Var "scores", Constant "0"])))
+                           ]
+                , relations = []
+                , namespaces = []
+                , imports = []
+                }
+            goCode = emitGo reg
+        goCode `shouldContain` "if m.Port != nil {"
+        goCode `shouldContain` "(*m.Port) <= 1024"
+        goCode `shouldContain` "for _, item := range m.Scores {"
+        goCode `shouldContain` "item < 0"

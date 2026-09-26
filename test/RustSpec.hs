@@ -100,3 +100,23 @@ spec = describe "Rust Emitter" $ do
         if rExists then removeFile tempFile else return ()
         oExists <- doesFileExist outFile
         if oExists then removeFile outFile else return ()
+
+    it "emits Option pattern matching and Vec loops for optional and repeated properties" $ do
+        let reg = Registry
+                { concepts = [("Server", Nothing)]
+                , properties = [ PropertyDef "port" "Server" PTInteger CardZeroOrOne Nothing
+                               , PropertyDef "scores" "Server" PTInteger CardZeroOrMore Nothing
+                               ]
+                , axioms = [ ForAll "s" (Implies (Predicate "Server" [Var "s"])
+                                (And (Predicate "gt" [Var "port", Constant "1024"])
+                                     (Predicate "gte" [Var "scores", Constant "0"])))
+                           ]
+                , relations = []
+                , namespaces = []
+                , imports = []
+                }
+            rustCode = emitRust reg
+        rustCode `shouldContain` "if let Some(val) = &self.port"
+        rustCode `shouldContain` "*val <= 1024"
+        rustCode `shouldContain` "for item in &self.scores"
+        rustCode `shouldContain` "*item < 0"

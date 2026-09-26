@@ -361,6 +361,16 @@ getAncestors name conceptsList = go (Set.singleton name) name
 sanitizeIdent :: String -> String
 sanitizeIdent = map (\c -> if c `elem` [':', '-', '.'] then '_' else c)
 
+-- | Escape string constants and descriptions for target code generation
+escapeTargetString :: String -> String
+escapeTargetString [] = []
+escapeTargetString ('\\':cs) = "\\\\" ++ escapeTargetString cs
+escapeTargetString ('"':cs)  = "\\\"" ++ escapeTargetString cs
+escapeTargetString ('\n':cs) = "\\n" ++ escapeTargetString cs
+escapeTargetString ('\r':cs) = "\\r" ++ escapeTargetString cs
+escapeTargetString ('\t':cs) = "\\t" ++ escapeTargetString cs
+escapeTargetString (c:cs)    = c : escapeTargetString cs
+
 -- | Extract multi-premise or conditional constraints where conceptName is the subject.
 getLocalConditionalConstraints :: Name -> [FOL] -> [ConditionalConstraint]
 getLocalConditionalConstraints conceptName = concatMap (extract [])

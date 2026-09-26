@@ -2,7 +2,6 @@
 module ProtobufSpec (spec) where
 
 import Test.Hspec
-import OntoLogic
 import Parser (parseRegistry)
 import Text.Megaparsec (parse)
 import qualified Data.Text as T
@@ -40,7 +39,7 @@ spec = describe "Protocol Buffers v3 Emitter" $ do
           let proto = emitProtobuf reg
           proto `shouldContain` "string asset_id = 1;"
           proto `shouldContain` "float reading = 1;"
-          proto `shouldContain` "optional int64 error_code = 2; [default = 0]"
+          proto `shouldContain` "optional int64 error_code = 2; // default: 0"
           proto `shouldContain` "repeated string metadata = 3;"
           proto `shouldContain` "repeated double calibrations = 4; // min_count: 1"
           proto `shouldContain` "bool is_active = 5;"
