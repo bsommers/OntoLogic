@@ -260,6 +260,23 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
                     unsatCoreNames expl `shouldSatisfy` (\names -> length names >= 2)
                     unlines (unsatCoreDetails expl) `shouldContain` "Axiom #"
 
+        it "identifies conflicting axioms via explainUnsatWith using CVC5" $ do
+            let reg = load $ unlines
+                  [ "(def-concept A)"
+                  , "(def-concept B)"
+                  , "(def-relation r A B)"
+                  , "(forall (x) (forall (y) (implies (and (A x) (B y)) (r x y))))"
+                  , "(forall (x) (forall (y) (implies (and (A x) (B y)) (not (r x y)))))"
+                  , "(exists (x) (A x))"
+                  , "(exists (y) (B y))"
+                  ]
+            explRes <- explainUnsatWith CVC5 reg
+            case explRes of
+                Left err -> expectationFailure err
+                Right expl -> do
+                    unsatCoreNames expl `shouldSatisfy` (\names -> length names >= 2)
+                    unlines (unsatCoreDetails expl) `shouldContain` "Axiom #"
+
         it "solves ontologies with multi-arity relations, function terms, and equality" $ do
             let reg = load $ unlines
                   [ "(def-concept Agent)"

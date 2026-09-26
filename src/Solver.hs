@@ -30,13 +30,13 @@ module Solver
 
 import OntoLogic
 import IR
-import Emitters.SMT (emitSMTDeclarations, mapSmtType)
-import FOLTheory (buildTheory, theoryText, theorySkipped, conceptPred, relPred, propFun, envRelations, envProps, envRelSigs, makeEnv, translate)
+import Emitters.SMT (emitSMTDeclarations)
+import FOLTheory (buildTheory, buildNamedTheory, theoryText, theorySkipped, conceptPred)
 import System.Process (readProcessWithExitCode)
 import System.Exit (ExitCode(..))
 import System.IO.Error (isDoesNotExistError)
 import Control.Exception (try, IOException)
-import Data.List (isPrefixOf, isInfixOf, nub)
+import Data.List (isPrefixOf, isInfixOf)
 import Data.Char (toLower)
 import qualified Data.Map as Map
 
@@ -114,7 +114,7 @@ runProverRaw Z3 = runBinary "Z3" "z3" ["-in"]
 -- --incremental: the coherence check uses push/pop, which cvc5 refuses without it.
 -- --finite-model-find: the FOL theory is quantified, and cvc5 answers "unknown"
 -- on satisfiable quantified input without finite model finding.
-runProverRaw CVC5 = runBinary "CVC5" "cvc5" ["--lang=smt2", "--produce-models", "--incremental", "--finite-model-find", "-"]
+runProverRaw CVC5 = runBinary "CVC5" "cvc5" ["--lang=smt2", "--produce-models", "--produce-unsat-cores", "--incremental", "--finite-model-find", "-"]
 runProverRaw Vampire = runBinary "Vampire" "vampire" ["--input_syntax", "smtlib2", "--mode", "smtcomp", "-"]
 runProverRaw AutoProver = \smtInput -> tryEach smtInput [Z3, CVC5, Vampire]
   where
@@ -262,6 +262,19 @@ data UnsatExplanation = UnsatExplanation
 explainUnsat :: Registry -> IO (Either String UnsatExplanation)
 explainUnsat = explainUnsatWith AutoProver
 
+-- | Parse S-expression list of unsat core identifiers from solver output (supporting both Z3 and CVC5)
+extractCoreNames :: String -> [String]
+extractCoreNames out =
+    let ws = words out
+    in case dropWhile (/= "unsat") ws of
+        ("unsat" : rest) ->
+            let body = unwords rest
+                inside = takeWhile (/= ')') (dropWhile (/= '(') body)
+            in words (filter (`notElem` ("()" :: String)) inside)
+        _ -> case [ l | l <- lines (trimStart out), "(" `isPrefixOf` l && not ("(error" `isPrefixOf` l) ] of
+            (c:_) -> words (filter (`notElem` ("():\r\n" :: String)) c)
+            []    -> []
+
 -- | Run SMT with :produce-unsat-cores to identify conflicting axioms with specified prover
 explainUnsatWith :: Prover -> Registry -> IO (Either String UnsatExplanation)
 explainUnsatWith p reg = do
@@ -270,55 +283,18 @@ explainUnsatWith p reg = do
     case res of
         Left err -> return (Left err)
         Right out ->
-            let lns = lines (trimStart out)
-            in case lns of
-                ("unsat":coreLine:_) ->
-                    let names = words (filter (`notElem` ("():\r\n" :: String)) coreLine)
-                        details = [ Map.findWithDefault n n nameMap | n <- names ]
-                    in return (Right (UnsatExplanation names details))
-                ("sat":_) ->
-                    return (Right (UnsatExplanation [] []))
-                _ ->
-                    case [ l | l <- lns, "(" `isPrefixOf` l && not ("(error" `isPrefixOf` l) ] of
-                        (c:_) ->
-                            let names = words (filter (`notElem` ("():\r\n" :: String)) c)
-                                details = [ Map.findWithDefault n n nameMap | n <- names ]
-                            in return (Right (UnsatExplanation names details))
-                        [] -> return (Left ("Could not extract unsat core from solver output:\n" ++ out))
+            let trimmed = trimStart out
+            in if "sat" `isPrefixOf` trimmed
+               then return (Right (UnsatExplanation [] []))
+               else
+                   let names = extractCoreNames out
+                       details = [ Map.findWithDefault n n nameMap | n <- names ]
+                   in if null names && "unsat" `isPrefixOf` trimmed
+                      then return (Right (UnsatExplanation [] []))
+                      else if null names
+                      then return (Left ("Could not extract unsat core from solver output:\n" ++ out))
+                      else return (Right (UnsatExplanation names details))
 
 -- | Emit SMT-LIB2 with :produce-unsat-cores and named assertions for tracking contradictions
 emitSMTForUnsatCore :: Registry -> (String, Map.Map String String)
-emitSMTForUnsatCore reg =
-    let base = emitSMTBase reg
-        conceptNames = nub (map fst (concepts reg))
-        hierPairs = [ (c, p) | (c, Just p) <- nub (concepts reg), p `elem` conceptNames ]
-        hierEntries = [ ( "hier_" ++ sanitizeIdent c ++ "_" ++ sanitizeIdent p
-                        , "(assert (! (forall ((x Entity)) (=> (" ++ conceptPred c ++ " x) (" ++ conceptPred p ++ " x))) :named hier_" ++ sanitizeIdent c ++ "_" ++ sanitizeIdent p ++ "))\n"
-                        , "Subclass hierarchy: " ++ c ++ " ⊑ " ++ p
-                        )
-                      | (c, p) <- hierPairs
-                      ]
-        env = makeEnv reg
-        axResults = [ (ax, translate env [] ax) | ax <- axioms reg ]
-        axEntries = [ ( "ax_" ++ show idx
-                      , "(assert (! " ++ s ++ " :named ax_" ++ show idx ++ "))\n"
-                      , "Axiom #" ++ show idx ++ ": " ++ show ax
-                      )
-                    | (idx, (ax, Right s)) <- zip ([1..] :: [Int]) axResults
-                    ]
-        nameMap = Map.fromList [ (name, desc) | (name, _, desc) <- hierEntries ++ axEntries ]
-        declsOnly = concatMap (\c -> "(declare-fun " ++ conceptPred c ++ " (Entity) Bool)\n") conceptNames ++
-                    concatMap (\r ->
-                        let sig = Map.findWithDefault ["Entity", "Entity"] r (envRelSigs env)
-                            sorts = map (const "Entity") sig
-                        in "(declare-fun " ++ relPred r ++ " (" ++ unwords sorts ++ ") Bool)\n"
-                    ) (envRelations env) ++
-                    concatMap (\(p, t) -> "(declare-fun " ++ propFun p ++ " (Entity) " ++ mapSmtType t ++ ")\n") (Map.toList (envProps env))
-        smt = "(set-option :produce-unsat-cores true)\n" ++
-              base ++
-              "; First-order theory declarations\n" ++
-              declsOnly ++
-              "; Named Assertions for Unsat Core Tracking\n" ++
-              concat [ stmt | (_, stmt, _) <- hierEntries ++ axEntries ] ++
-              "(check-sat)\n(get-unsat-core)\n"
-    in (smt, nameMap)
+emitSMTForUnsatCore = buildNamedTheory

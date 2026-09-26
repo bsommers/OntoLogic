@@ -22,30 +22,13 @@
 - Generated `(declare-fun fn (Entity ... Entity) Entity)` for uninterpreted function symbols.
 - Translated variable equality `(= v_x v_y)` and variable-property comparisons `(= (prop_p v_x) val)`.
 
-### Task 2.2: Native SMT-LIB2 `:named` Unsat Cores [CRITICAL NEXT ITEM]
-- **Current Limitation**:
-  [`Solver.explainUnsatWith`](file:///home/bill/ecosystem/ontologies-semantics/OntoLogic/src/Solver.hs#L170-L220) currently removes axioms sequentially in a Haskell loop:
-  For an ontology with $N$ axioms, finding the minimal unsat core requires up to $N+1$ full solver subprocess invocations.
-- **Specification**:
-  1. Add SMT-LIB2 unsat core mode configuration:
-     `(set-option :produce-unsat-cores true)` in theory header when explaining unsatisfiability.
-  2. In `buildTheoryNamed :: Registry -> Theory`:
-     Label each axiom assertion with an indexed identifier:
-     ```smt
-     (assert (! (forall ((v_x Entity)) ...) :named ax_1))
-     (assert (! (forall ((v_y Entity)) ...) :named ax_2))
-     ```
-  3. Execute single solver invocation:
-     ```smt
-     (check-sat)
-     (get-unsat-core)
-     ```
-  4. Parse the output `(ax_1 ax_4)` and extract exact offending axioms in a single round-trip ($O(1)$ prover run).
-  5. Provide fallback to sequential loop only if the target prover does not support `:named` cores.
-- **Files**:
-  - [`src/FOLTheory.hs`](file:///home/bill/ecosystem/ontologies-semantics/OntoLogic/src/FOLTheory.hs)
-  - [`src/Solver.hs`](file:///home/bill/ecosystem/ontologies-semantics/OntoLogic/src/Solver.hs)
-  - [`test/SolverSpec.hs`](file:///home/bill/ecosystem/ontologies-semantics/OntoLogic/test/SolverSpec.hs)
+### Task 2.2: Native SMT-LIB2 `:named` Unsat Cores [COMPLETED]
+- Implemented `buildNamedTheory :: Registry -> (String, Map.Map String String)` in [`src/FOLTheory.hs`](file:///home/bill/ecosystem/ontologies-semantics/OntoLogic/src/FOLTheory.hs).
+- Configured `(set-option :produce-unsat-cores true)` and indexed named assertions: `(! <s-expr> :named ax_N)` and `(! <hier> :named hier_C_P)`.
+- Replaced sequential removal loop with native single-invocation `(get-unsat-core)`.
+- Added multi-line S-expression core parser `extractCoreNames` handling both Z3 single-line and CVC5 multi-line outputs.
+- Added `--produce-unsat-cores` to CVC5 CLI flags.
+- Verified across both Z3 and CVC5 in [`test/SolverSpec.hs`](file:///home/bill/ecosystem/ontologies-semantics/OntoLogic/test/SolverSpec.hs).
 
 ### Task 2.3: Many-Sorted Sort Partitioning [PLANNED]
 - **Current Limitation**:

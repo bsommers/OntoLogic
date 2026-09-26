@@ -10,6 +10,7 @@
 module FOLTheory
     ( Theory(..)
     , buildTheory
+    , buildNamedTheory
     , theoryText
     , conceptPred
     , relPred
@@ -17,6 +18,7 @@ module FOLTheory
     , Env(..)
     , makeEnv
     , translate
+    , extractFuns
     ) where
 
 import Data.List (nub)
@@ -96,6 +98,47 @@ buildTheory reg =
         , theoryAxioms = [ "(assert " ++ s ++ ")\n" | (_, Right s) <- results ]
         , theorySkipped = [ (ax, e) | (ax, Left e) <- results ]
         }
+
+buildNamedTheory :: Registry -> (String, Map.Map String String)
+buildNamedTheory reg =
+    let env = makeEnv reg
+        conceptNames = envConcepts env
+        relNames = envRelations env
+        funs = nub (concatMap extractFuns (axioms reg))
+        decls =
+            "(set-option :produce-unsat-cores true)\n" ++
+            "(set-logic ALL)\n" ++
+            "(declare-sort Entity 0)\n" ++
+            concatMap (\c -> "(declare-fun " ++ conceptPred c ++ " (Entity) Bool)\n") conceptNames ++
+            concatMap (\r ->
+                let sig = Map.findWithDefault ["Entity", "Entity"] r (envRelSigs env)
+                    sorts = map (const "Entity") sig
+                in "(declare-fun " ++ relPred r ++ " (" ++ unwords sorts ++ ") Bool)\n"
+            ) relNames ++
+            concatMap (\(p, t) -> "(declare-fun " ++ propFun p ++ " (Entity) " ++ mapSmtType t ++ ")\n") (Map.toList (envProps env)) ++
+            concatMap (\(f, arity) ->
+                if f `elem` ["+", "-", "*", "/", "abs"]
+                then ""
+                else "(declare-fun " ++ sanitizeIdent f ++ " (" ++ unwords (replicate arity "Entity") ++ ") Entity)\n"
+            ) funs
+        hierPairs = [ (c, p) | (c, Just p) <- nub (concepts reg), p `elem` conceptNames ]
+        hierEntries = [ ( "hier_" ++ sanitizeIdent c ++ "_" ++ sanitizeIdent p
+                        , "(assert (! (forall ((x Entity)) (=> (" ++ conceptPred c ++ " x) (" ++ conceptPred p ++ " x))) :named hier_" ++ sanitizeIdent c ++ "_" ++ sanitizeIdent p ++ "))\n"
+                        , "Subclass hierarchy: " ++ c ++ " ⊑ " ++ p
+                        )
+                      | (c, p) <- hierPairs
+                      ]
+        axResults = [ (ax, translate env [] ax) | ax <- axioms reg ]
+        axEntries = [ ( "ax_" ++ show idx
+                      , "(assert (! " ++ s ++ " :named ax_" ++ show idx ++ "))\n"
+                      , "Axiom #" ++ show idx ++ ": " ++ formatFOL ax
+                      )
+                    | (idx, (ax, Right s)) <- zip ([1..] :: [Int]) axResults
+                    ]
+        namedAsserts = concat [ stmt | (_, stmt, _) <- hierEntries ++ axEntries ]
+        nameMap = Map.fromList [ (name, desc) | (name, _, desc) <- hierEntries ++ axEntries ]
+        smt = decls ++ namedAsserts ++ "(check-sat)\n(get-unsat-core)\n"
+    in (smt, nameMap)
 
 extractFuns :: FOL -> [(Name, Int)]
 extractFuns f = case f of
