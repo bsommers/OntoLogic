@@ -1,0 +1,189 @@
+# Changelog
+
+All notable changes to OntoLogic are recorded here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
+[Semantic Versioning](https://semver.org/).
+
+Entries before 1.5.1 were back-filled from git history. v1.4.0 and v1.5.0 were
+tagged after the fact, on their version-bump commits.
+
+## [1.5.1] - 2026-09-28
+
+Fixes for the code-review findings on v1.5.0 (#68).
+
+### Fixed
+- **FOL translation:** a one-argument use of a property or relation, such as
+  `(temperature x)`, is skipped as unsupported instead of producing an
+  undeclared SMT symbol.
+- **FOL translation:** user-defined predicates are declared as `up_<name>`, so
+  they can no longer clash with SMT-LIB built-ins (`distinct`, `div`, ...),
+  base declarations (`subClassOf`), or function names.
+- **FOL translation:** user-predicate arguments must be Entity-sorted.
+  Property applications and arithmetic terms are rejected instead of causing a
+  solver sort mismatch.
+- **FOL translation:** a predicate used with two arities is skipped with a
+  reason instead of being declared twice.
+- **Linter:** existential axioms are checked one at a time against the
+  universal axioms, removing false "Semantic contradiction" errors in the
+  linter and LSP. Concept coherence uses universal axioms only.
+- **Linter:** concept-typed quantifiers keep their sort guard when quantifiers
+  are stripped.
+- **Linter:** DPLL runs only when Horn resolution found no global
+  contradiction, and its "Involved" list is a minimal set of source axioms,
+  each listed once.
+- **Emitters:** every line of a multi-line unmapped axiom is commented, so a
+  string constant containing a newline no longer breaks generated code.
+- **Emitters:** Java writes the unmapped-axiom warning once, to
+  `package-info.java`, instead of into every class file.
+
+### Changed
+- User-defined predicates appear as `up_<name>` in generated SMT.
+- The DPLL finding now reads "Propositional clauses are jointly unsatisfiable
+  (DPLL)".
+- The unmapped-axiom warning is added by the target table instead of by each
+  emitter. Calling an emitter function directly (e.g. `emitCypher`) no longer
+  includes it. OWL output now carries the warning as an XML comment.
+- `nubOrd` comes from `Data.Containers.ListUtils`; the copy exported by
+  `OntoLogic` is removed.
+
+## [1.5.0] - 2026-09-28
+
+Tech-debt remediation.
+
+### Added
+- Sort-aware typed quantifiers in the FOL theory, emitting guarded forms for
+  concept sorts.
+- Translation of user-defined unary and n-ary predicates, and declarations for
+  uninterpreted functions.
+- Unmapped-axiom warnings as comments in generated code and schemas.
+- Clause-origin tracing in DPLL contradiction diagnostics.
+- Tests for multi-change, multi-line, and insertion edits in incremental LSP
+  sync.
+
+### Fixed
+- The DPLL fallback in the propositional linter was never reached.
+
+### Changed
+- Replaced O(n²) `nub` with O(n log n) `nubOrd` in the registry, FOL theory,
+  and SMT emitter.
+
+## [1.4.0] - 2026-09-26
+
+### Added
+- Full FOL language coverage and an expanded SMT theory.
+- Native SMT-LIB2 named unsat-core extraction for Z3 and CVC5.
+- `--neo4j-edition` CLI flag and source-located unmapped-axiom diagnostics.
+- Embedded propositional SAT linter (Horn resolution with a DPLL fallback),
+  an async SMT worker in the language server, and incremental document sync.
+
+### Fixed
+- Code-review findings in the Protobuf, C++, LSP, and VS Code extension (#67).
+
+## [1.3.0] - 2026-09-25
+
+### Added
+- LSP code actions backed by the SMT solver, proof inspection in the REPL, and
+  Protobuf and C++ emitters (#66).
+
+## [1.2.0] - 2026-09-25
+
+### Added
+- Software-systems ontology, cardinality and optionality, SMT proof
+  inspection, and a unified ecosystem model (#65).
+
+### Fixed
+- Name shadowing of `imports` in an emitter.
+
+## [1.1.1] - 2026-09-25
+
+### Added
+- Conditional-constraint parity across emitters, relational code generation,
+  and unmapped-axiom diagnostics (#63).
+- Source positions on AST nodes for diagnostics, and an Autonomous AI domain
+  ontology (#64).
+
+## [1.1.0] - 2026-09-24
+
+### Added
+- JSON Schema (Draft 2020-12) and W3C SHACL emitters.
+- Rust and Go struct emitters with validation methods.
+- TypeScript/Zod, OpenAPI 3.1, GraphQL SDL and SMT-LIB2 emitters, and an
+  interactive REPL.
+- Live Z3 solver, subsumption reasoning, and a Language Server Protocol
+  engine.
+- VS Code extension and a multi-prover backend (Z3, CVC5, Vampire).
+- BFO 2020 ontology bindings and cross-ecosystem symbols mapped to BFO.
+- Capability manifest and schemas.
+- CCO/DSF mid-level ontology alignment, a morphisms plant reference, and
+  conditional validators (#62).
+- Foundations (#45): registry helpers, a shared target table, cycle safety,
+  stricter parsing, and standard-library lookup.
+
+### Changed
+- Semantics and solver (#46): bound scoping, inheritance, valid SMT output,
+  and an instance-level FOL theory.
+- Emitters (#47): compilable code, loadable graphs, and configurable IRIs.
+- Language server (#50): byte-accurate framing, import resolution, and real
+  diagnostic positions.
+- Examples model software code as instance data with repository provenance
+  (#51), separate software code from software process per BFO (#56), and align
+  with BFO 2020 realism (#61).
+
+### Fixed
+- Solver failures are reported as failures, and unknown provers are rejected
+  (#39). The CLI exits with code 2 when the solver answers unknown (#40).
+- The REPL exits cleanly on EOF / Ctrl-D (#41).
+- The VS Code extension runs the CLI with `execFile`, validates the prover, and
+  finds stack binaries (#37).
+- OWL and SHACL resolve prefixed names into their namespace and agree with each
+  other (#52).
+- Neo4j enterprise-only constraints are separated so the graph loads on
+  Community Edition (#57).
+- The solver translates binary property relations, boolean literals, and 0-ary
+  predicates (#60).
+- Capability manifest entrypoints, test command, and checksums (#42, #43).
+
+## [1.0.0] - 2026-09-13
+
+First tagged release.
+
+### Added
+- S-expression ontology language with concepts, properties, relations, and
+  first-order axioms.
+- Java (one file per class, Jakarta validation, configurable package via
+  `--java-package`), Python (Pydantic), OWL, Neo4j Cypher, Mermaid and D2
+  emitters.
+- Typed `PropertyType` ADTs and a Model IR compiler pipeline.
+- Axiom-to-constraint extraction, with validation queries.
+- Linter checks: cycle detection, local constraints, propositional and numeric
+  contradictions, undeclared parents and domains, duplicates, and cross-axiom
+  contradictions.
+- Multi-entity relational axioms and graph transpilation.
+- Modular namespaces and multi-file imports.
+- Standard libraries: BFO 2020, CCO and UCO; STIX 2.1, MITRE ATT&CK and D3FEND;
+  MITRE ATLAS, NIST AI RMF, ISO 42001 and the EU AI Act; NIST SP 800-53 Rev 5,
+  OSCAL and NIST CSF 2.0; OCSF and SIGMA.
+- BFO, HiveMQ and domain example ontologies.
+- Test suites for the parser, linter, emitters, CLI, and compiled output, plus a
+  GitHub Actions workflow.
+- Release packaging script.
+
+### Fixed
+- OWL output is well-formed RDF/XML with standard W3C namespaces.
+- Python classes are sorted topologically to avoid `NameError` on subclasses.
+- Neo4j class nodes are separate from data instances and use `elementId`;
+  string literals are escaped.
+- Diagram rendering no longer passes input through a shell.
+- The CLI exits with a failure code on validation errors and unknown targets.
+
+### Changed
+- License changed to Apache 2.0.
+
+[1.5.1]: https://github.com/bsommers/OntoLogic/compare/v1.5.0...v1.5.1
+[1.5.0]: https://github.com/bsommers/OntoLogic/compare/v1.4.0...v1.5.0
+[1.4.0]: https://github.com/bsommers/OntoLogic/compare/v1.3.0...v1.4.0
+[1.3.0]: https://github.com/bsommers/OntoLogic/compare/v1.2.0...v1.3.0
+[1.2.0]: https://github.com/bsommers/OntoLogic/compare/v1.1.1...v1.2.0
+[1.1.1]: https://github.com/bsommers/OntoLogic/compare/v1.1.0...v1.1.1
+[1.1.0]: https://github.com/bsommers/OntoLogic/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/bsommers/OntoLogic/releases/tag/v1.0.0

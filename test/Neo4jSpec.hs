@@ -65,9 +65,7 @@ spec = do
         \MERGE (n:OntologyClass {name: 'Controller'});\n\
         \// Axiom Validations\n\
         \// Axiom validation: Refrigerator temperature lt 5\n\
-        \MATCH (n:`Refrigerator`) WHERE NOT (n.`temperature` < 5) RETURN elementId(n) AS invalid_node_id;\n\
-        \\n// WARNING: The following axioms could not be mapped to field constraints:\n\
-        \//   forall c (Controller(c) and is_active() implies eq(safety_status, False))\n"
+        \MATCH (n:`Refrigerator`) WHERE NOT (n.`temperature` < 5) RETURN elementId(n) AS invalid_node_id;\n"
       constraints `shouldBe`
         "// Property Existence Constraints (requires Neo4j Enterprise Edition)\n\
         \CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Refrigerator`) REQUIRE n.`temperature` IS NOT NULL;\n\

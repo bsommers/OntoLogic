@@ -2,8 +2,13 @@ module TargetsSpec (spec) where
 
 import Test.Hspec
 import Control.Monad (forM_)
-import Data.List (isInfixOf)
+import Data.List (isInfixOf, isPrefixOf)
+import Data.Text (pack)
+import System.Exit (ExitCode(..))
+import System.Process (readProcessWithExitCode)
+import Text.Megaparsec (parse, errorBundlePretty)
 import OntoLogic
+import Parser (parseRegistry)
 import Targets
 import REPL (evalREPLCommand, initialREPLState)
 
@@ -53,3 +58,41 @@ spec = describe "Shared emit-target table (#34)" $ do
         parseNeo4jEdition "community" `shouldBe` Just Neo4jCommunity
         parseNeo4jEdition "Enterprise" `shouldBe` Just Neo4jEnterprise
         parseNeo4jEdition "invalid" `shouldBe` Nothing
+
+    describe "unmapped-axiom warnings (v1.5.1 review)" $ do
+        let load src = either (error . errorBundlePretty) id (parse parseRegistry "t" (pack src))
+            -- A disjunction is never mapped to a field constraint; the string constant spans two lines.
+            reg = load "(def-concept Doc) (def-property label Doc String) (forall (x) (or (Doc x) (eq label \"a\\nb\")))"
+            warning = "WARNING: The following axioms could not be mapped"
+            emitFor n = maybe (error n) (\t -> targetEmit t defaultEmitOptions reg) (lookupTarget n)
+            count needle hay = length [ () | i <- [0 .. length hay - length needle], needle `isPrefixOf` drop i hay ]
+
+        it "the test axiom really contains a newline" $
+            map formatFOL (axioms reg) `shouldSatisfy` any ('\n' `elem`)
+
+        it "every target that supports comments carries the warning exactly once" $
+            forM_ (filter (/= "jsonschema") (map targetName targets)) $ \n ->
+                (n, sum (map (count warning . snd) (emitFor n))) `shouldBe` (n, 1)
+
+        it "comments every line of a multi-line axiom" $
+            forM_ [("python", "#"), ("go", "//"), ("rust", "//"), ("smt", ";"), ("graphql", "#"), ("mermaid", "%%")] $ \(n, prefix) -> do
+                let out = concatMap snd (emitFor n)
+                    tailLines = dropWhile (not . (warning `isInfixOf`)) (lines out)
+                (n, filter (not . (prefix `isPrefixOf`)) tailLines) `shouldBe` (n, [])
+
+        it "writes the Java warning once, in package-info.java" $ do
+            let files = emitFor "java"
+            [ f | (f, c) <- files, warning `isInfixOf` c ] `shouldBe` ["package-info.java"]
+            lookup "package-info.java" files `shouldSatisfy` maybe False ("package ontologic.generated;" `isInfixOf`)
+
+        it "keeps the Python output parseable" $ do
+            (code, _, err) <- readProcessWithExitCode "python3" ["-c", "import ast,sys; ast.parse(sys.stdin.read())"] (concatMap snd (emitFor "python"))
+            (code, err) `shouldBe` (ExitSuccess, "")
+
+        it "keeps the SMT output parseable by z3" $ do
+            (_, out, _) <- readProcessWithExitCode "z3" ["-in"] (concatMap snd (emitFor "smt"))
+            out `shouldNotContain` "error"
+
+        it "keeps the OWL output well-formed XML" $ do
+            (code, _, err) <- readProcessWithExitCode "python3" ["-c", "import sys, xml.dom.minidom as m; m.parseString(sys.stdin.read())"] (concatMap snd (emitFor "owl"))
+            (code, err) `shouldBe` (ExitSuccess, "")

@@ -66,13 +66,29 @@ data DerivationChain = DerivationChain
 -- AST to CNF & Horn Rule Conversion
 -- ----------------------------------------------------------------------------
 
--- | Strip quantifiers from FOL formulas.
-stripQuantifiers :: FOL -> FOL
-stripQuantifiers (ForAll _ f)        = stripQuantifiers f
-stripQuantifiers (Exists _ f)        = stripQuantifiers f
-stripQuantifiers (TypedForAll _ _ f) = stripQuantifiers f
-stripQuantifiers (TypedExists _ _ f) = stripQuantifiers f
-stripQuantifiers f                   = f
+-- | Strip the quantifier prefix from a FOL formula, keeping concept-sort guards:
+--   (forall ((x C)) f) becomes (implies (C x) f) and (exists ((x C)) f) becomes (and (C x) f).
+--   Sorts that are not concepts (Int, String, ...) carry no guard.
+stripQuantifiers :: [Name] -> FOL -> FOL
+stripQuantifiers cs = go
+  where
+    go (ForAll _ f)        = go f
+    go (Exists _ f)        = go f
+    go (TypedForAll v s f)
+        | s `elem` cs      = Implies (Predicate s [Var v]) (go f)
+        | otherwise        = go f
+    go (TypedExists v s f)
+        | s `elem` cs      = And (Predicate s [Var v]) (go f)
+        | otherwise        = go f
+    go f                   = f
+
+-- | True when the quantifier prefix contains an existential. Free variables count as universal.
+isExistential :: FOL -> Bool
+isExistential (ForAll _ f)        = isExistential f
+isExistential (TypedForAll _ _ f) = isExistential f
+isExistential (Exists _ _)        = True
+isExistential (TypedExists _ _ _) = True
+isExistential _                   = False
 
 -- | Convert formula to Negation Normal Form (NNF).
 toNNF :: FOL -> FOL
@@ -116,18 +132,25 @@ toCNFClauses litFol =
         Just lit -> [[lit]]
         Nothing  -> []
 
--- | Convert an entire Registry into CNF clauses.
-registryToClauses :: Registry -> [Clause]
-registryToClauses reg = inheritanceClauses ++ axiomClauses
+-- | Convert a Registry into CNF clauses: the universal clauses (inheritance and
+--   universally quantified axioms) and one clause group per existential axiom.
+--
+--   Collapsing all individuals into one is sound for UNSAT only when at most one
+--   existential witness is involved, so each existential group must be checked
+--   together with the universal clauses, never with another existential group.
+registryToClauses :: Registry -> ([Clause], [[Clause]])
+registryToClauses reg = (inheritanceClauses ++ concat universals, existentials)
   where
+    conceptNames = map fst (concepts reg)
     inheritanceClauses =
         [ Clause [Neg child, Pos parent] (InheritanceOrigin child parent)
         | (child, Just parent) <- concepts reg
         ]
-    axiomClauses = concat
-        [ map (\lits -> Clause lits (classifyOrigin idx ax lits)) (toCNFClauses (toNNF (stripQuantifiers ax)))
-        | (idx, ax) <- zip [1..] (axioms reg)
-        ]
+    indexed = zip [1..] (axioms reg)
+    universals   = [ axiomClauses idx ax | (idx, ax) <- indexed, not (isExistential ax) ]
+    existentials = [ axiomClauses idx ax | (idx, ax) <- indexed, isExistential ax ]
+    axiomClauses idx ax =
+        map (\lits -> Clause lits (classifyOrigin idx ax lits)) (toCNFClauses (toNNF (stripQuantifiers conceptNames ax)))
     classifyOrigin idx ax lits =
         case lits of
             [Neg _, Neg _] -> DisjointAxiom idx ax
@@ -330,9 +353,10 @@ runDPLL clauses = dpll (map clauseLits clauses)
 -- ----------------------------------------------------------------------------
 
 -- | Check whether an individual concept is coherent (satisfiable).
+--   Only universal clauses apply: an existential witness need not be the concept's instance.
 checkConceptCoherence :: Registry -> Name -> SatResult
 checkConceptCoherence reg conceptName =
-    let clauses = registryToClauses reg
+    let (clauses, _) = registryToClauses reg
         env = buildAtomEnv clauses
         (hornRules, _) = clausesToHornRules env clauses
     in runHornSAT env hornRules (Just conceptName)
@@ -340,15 +364,18 @@ checkConceptCoherence reg conceptName =
 -- | Run embedded propositional SAT check across all concepts and global axioms in a Registry.
 checkOntologySAT :: Registry -> [DerivationChain]
 checkOntologySAT reg =
-    let clauses = registryToClauses reg
-        env = buildAtomEnv clauses
-        (hornRules, nonHorns) = clausesToHornRules env clauses
+    let (universal, existentials) = registryToClauses reg
+        -- Each scenario is sound to check on its own (see registryToClauses).
+        scenarios = universal : map (universal ++) existentials
+        env = buildAtomEnv (universal ++ concat existentials)
+        (universalRules, _) = clausesToHornRules env universal
 
-        -- 1. Check global consistency (no hypothesis)
-        globalResult = runHornSAT env hornRules Nothing
-        globalContradictions = case globalResult of
-            SatContradiction chain -> [chain]
-            SatConsistent _        -> []
+        -- 1. Check global consistency (no hypothesis), first contradiction wins
+        globalContradictions = take 1
+            [ chain
+            | sc <- scenarios
+            , SatContradiction chain <- [runHornSAT env (fst (clausesToHornRules env sc)) Nothing]
+            ]
 
         -- 2. Check each declared concept for coherence
         conceptContradictions =
@@ -357,30 +384,66 @@ checkOntologySAT reg =
             else mapMaybe checkOneConcept (map fst (concepts reg))
 
         checkOneConcept cName =
-            case runHornSAT env hornRules (Just cName) of
+            case runHornSAT env universalRules (Just cName) of
                 SatContradiction chain -> Just chain
                 SatConsistent _        -> Nothing
 
-        -- 3. If non-Horn clauses exist, also verify with DPLL
-        dpllContradictions =
-            if null nonHorns || runDPLL clauses
-            then []
-            else [dpllFallbackChain]
+        -- 3. Horn resolution is complete for Horn clauses, so DPLL only adds
+        --    information when Horn found nothing and non-Horn clauses are present.
+        dpllContradictions
+            | not (null globalContradictions) = []
+            | otherwise = take 1
+                [ dpllChain (minimalCore sc)
+                | sc <- scenarios
+                , any (not . isHornClause) sc
+                , not (runDPLL sc)
+                ]
 
-        dpllFallbackChain = DerivationChain
+        dpllChain core = DerivationChain
             { chainConcept   = Nothing
             , chainDerived   = ""
             , chainPath      = []
             , chainConflict  = ""
             , chainOrigin    = PropositionalAxiom 0 Top
-            , chainFormatted = "Semantic contradiction: Non-Horn propositional clauses are jointly unsatisfiable (DPLL). Involved: " ++
-                               intercalate ", " (take 5 (map showOrigin (map clauseOrigin nonHorns)))
+            , chainFormatted = "Semantic contradiction: Propositional clauses are jointly unsatisfiable (DPLL). Involved: " ++
+                               intercalate ", " (map showOrigin core)
             }
 
-        showOrigin (InheritanceOrigin c p) = c ++ " -> " ++ p
-        showOrigin (DisjointAxiom _ ax) = formatFOL ax
-        showOrigin (SubsumptionAxiom _ ax) = formatFOL ax
-        showOrigin (PropositionalAxiom _ ax) = formatFOL ax
-        showOrigin (HypothesisOrigin n) = n
-
     in globalContradictions ++ conceptContradictions ++ dpllContradictions
+
+-- | Clauses with at most one positive literal are Horn.
+isHornClause :: Clause -> Bool
+isHornClause c = length [ () | Pos _ <- clauseLits c ] <= 1
+
+-- | Shrink an unsatisfiable clause set to a minimal set of source axioms by
+--   deletion: drop each axiom's clauses in turn and keep the drop if still UNSAT.
+minimalCore :: [Clause] -> [ClauseOrigin]
+minimalCore clauses = map fst (foldl' tryDrop groups groups)
+  where
+    groups = groupByOrigin clauses
+    tryDrop kept g =
+        let without = filter ((/= originKey (fst g)) . originKey . fst) kept
+        in if not (runDPLL (concatMap snd without)) then without else kept
+
+groupByOrigin :: [Clause] -> [(ClauseOrigin, [Clause])]
+groupByOrigin = foldr insertClause []
+  where
+    insertClause c acc = case break ((== originKey (clauseOrigin c)) . originKey . fst) acc of
+        (pre, (o, cs) : post) -> pre ++ (o, c : cs) : post
+        (_, [])               -> (clauseOrigin c, [c]) : acc
+
+-- | Identify the source axiom of a clause; one axiom can yield several clauses
+--   with different ClauseOrigin constructors.
+originKey :: ClauseOrigin -> Either (Name, Name) (Either Int Name)
+originKey (InheritanceOrigin c p)  = Left (c, p)
+originKey (DisjointAxiom i _)      = Right (Left i)
+originKey (SubsumptionAxiom i _)   = Right (Left i)
+originKey (PropositionalAxiom i _) = Right (Left i)
+originKey (HypothesisOrigin n)     = Right (Right n)
+
+showOrigin :: ClauseOrigin -> String
+showOrigin (InheritanceOrigin c p) = c ++ " -> " ++ p
+showOrigin (DisjointAxiom _ ax) = formatFOL ax
+showOrigin (SubsumptionAxiom _ ax) = formatFOL ax
+showOrigin (PropositionalAxiom _ ax) = formatFOL ax
+showOrigin (HypothesisOrigin n) = n

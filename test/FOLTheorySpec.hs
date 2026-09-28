@@ -8,6 +8,7 @@ import Text.Megaparsec (parse, errorBundlePretty)
 import OntoLogic
 import Parser (parseRegistry)
 import FOLTheory
+import Solver (emitSMTForConsistency)
 
 load :: String -> Registry
 load src = either (error . errorBundlePretty) id (parse parseRegistry "t" (pack src))
@@ -165,9 +166,9 @@ spec = describe "FOL theory translation (#18)" $ do
                     ]
                 th = buildTheory reg
             theorySkipped th `shouldBe` []
-            theoryDecls th `shouldContain` "(declare-fun Hazardous (Entity) Bool)\n"
+            theoryDecls th `shouldContain` "(declare-fun up_Hazardous (Entity) Bool)\n"
             theoryAxioms th `shouldBe`
-                ["(assert (forall ((v_x Entity)) (=> (is_Item v_x) (Hazardous v_x))))\n"]
+                ["(assert (forall ((v_x Entity)) (=> (is_Item v_x) (up_Hazardous v_x))))\n"]
 
         it "translates user-defined binary predicates" $ do
             let reg = load $ unlines
@@ -176,4 +177,72 @@ spec = describe "FOL theory translation (#18)" $ do
                     ]
                 th = buildTheory reg
             theorySkipped th `shouldBe` []
-            theoryDecls th `shouldContain` "(declare-fun AdjacentTo (Entity Entity) Bool)\n"
+            theoryDecls th `shouldContain` "(declare-fun up_AdjacentTo (Entity Entity) Bool)\n"
+
+    describe "user-defined predicate soundness (v1.5.1 review)" $ do
+        let solverAccepts prover reg = do
+                let args = if prover == "z3" then ["-in"] else ["--lang=smt2", "--produce-models"]
+                (_, out, err) <- readProcessWithExitCode prover args (emitSMTForConsistency reg)
+                takeWhile (/= '\n') out `shouldSatisfy` (`elem` ["sat", "unknown"])
+                (out ++ err) `shouldNotContain` "(error"
+
+        it "does not treat a unary use of a data property as a user predicate" $ do
+            let reg = load $ unlines
+                    [ "(def-concept Device)"
+                    , "(def-property temperature Device Integer)"
+                    , "(forall (x) (implies (Device x) (temperature x)))"
+                    ]
+                th = buildTheory reg
+            map snd (theorySkipped th) `shouldBe` ["unsupported predicate temperature/1"]
+            solverAccepts "z3" reg
+
+        it "does not treat a unary use of a relation as a user predicate" $ do
+            let reg = load $ unlines
+                    [ "(def-concept Part)"
+                    , "(def-relation partOf Part Part)"
+                    , "(forall (x) (implies (Part x) (partOf x)))"
+                    ]
+                th = buildTheory reg
+            map snd (theorySkipped th) `shouldBe` ["unsupported predicate partOf/1"]
+            solverAccepts "z3" reg
+
+        it "prefixes user predicates so they cannot clash with built-ins or base declarations" $ do
+            let reg = load $ unlines
+                    [ "(def-concept Node)"
+                    , "(forall (x y) (implies (subClassOf x y) (Node x)))"
+                    , "(forall (x y) (implies (distinct x y) (Node y)))"
+                    , "(forall (x y) (implies (Node x) (= (f x) y)))"
+                    , "(forall (x) (implies (f x) (Node x)))"
+                    ]
+                th = buildTheory reg
+            theorySkipped th `shouldBe` []
+            theoryDecls th `shouldContain` "(declare-fun up_subClassOf (Entity Entity) Bool)\n"
+            theoryDecls th `shouldContain` "(declare-fun up_distinct (Entity Entity) Bool)\n"
+            theoryDecls th `shouldContain` "(declare-fun up_f (Entity) Bool)\n"
+            solverAccepts "z3" reg
+            solverAccepts "cvc5" reg
+
+        it "rejects non-Entity arguments to user predicates" $ do
+            let reg = load $ unlines
+                    [ "(def-concept Device)"
+                    , "(def-property temperature Device Integer)"
+                    , "(forall (x) (implies (Device x) (Hot (temperature x))))"
+                    , "(forall (x) (implies (Device x) (Warm (+ x x))))"
+                    ]
+                th = buildTheory reg
+            map snd (theorySkipped th) `shouldBe` ["unsupported predicate Hot/1", "unsupported predicate Warm/1"]
+            theoryDecls th `shouldNotContain` "up_Hot"
+            solverAccepts "z3" reg
+
+        it "skips a user predicate used with inconsistent arities instead of redeclaring it" $ do
+            let reg = load $ unlines
+                    [ "(def-concept Cell)"
+                    , "(forall (x) (implies (Cell x) (Adj x)))"
+                    , "(forall (x y) (implies (Adj x y) (Cell x)))"
+                    ]
+                th = buildTheory reg
+            map snd (theorySkipped th) `shouldBe`
+                [ "predicate Adj used with inconsistent arities 1, 2"
+                , "predicate Adj used with inconsistent arities 1, 2" ]
+            theoryDecls th `shouldNotContain` "Adj"
+            solverAccepts "cvc5" reg

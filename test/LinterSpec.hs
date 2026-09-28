@@ -98,5 +98,70 @@ spec = describe "lint findings carry their symbol (#27)" $ do
             findings = lintRegistryFindings reg
         map lintMessage findings `shouldSatisfy` any (\m -> "DPLL" `isInfixOf` m)
 
+    describe "propositional abstraction soundness (v1.5.1 review)" $ do
+        let a v = Predicate "A" [Var v]
+            b v = Predicate "B" [Var v]
+            c v = Predicate "C" [Var v]
+            d v = Predicate "D" [Var v]
+            satMessages reg = [ m | m <- map lintMessage (lintRegistryFindings reg), "Semantic contradiction" `isInfixOf` m ]
+
+        it "does not flag distinct existential witnesses as contradictory" $ do
+            let reg = emptyRegistry
+                    { concepts = [("A", Nothing), ("B", Nothing)]
+                    , axioms =
+                        [ Exists "x" (Not (a "x"))
+                        , Exists "y" (Not (b "y"))
+                        , ForAll "z" (Or (a "z") (b "z"))
+                        ]
+                    }
+            satMessages reg `shouldBe` []
+
+        it "still flags an existential that contradicts a universal" $ do
+            let reg = emptyRegistry
+                    { concepts = [("A", Nothing)]
+                    , axioms = [ Exists "x" (a "x"), ForAll "y" (Not (a "y")) ]
+                    }
+            satMessages reg `shouldSatisfy` (not . null)
+
+        it "keeps the sort guard on concept-typed quantifiers" $ do
+            let reg = emptyRegistry
+                    { concepts = [("Device", Nothing), ("Broken", Nothing)]
+                    , axioms =
+                        [ TypedForAll "d" "Device" (Predicate "Broken" [Var "d"])
+                        , ForAll "x" (Not (Predicate "Broken" [Var "x"]))
+                        ]
+                    }
+                msgs = satMessages reg
+            msgs `shouldSatisfy` all (not . ("Global axioms" `isInfixOf`))
+            msgs `shouldSatisfy` any ("Concept Device" `isInfixOf`)
+
+        it "does not add a DPLL finding when Horn already found a global contradiction" $ do
+            let reg = emptyRegistry
+                    { concepts = [("A", Nothing), ("C", Nothing), ("D", Nothing)]
+                    , axioms = [ a "x", Not (a "x"), ForAll "x" (Or (c "x") (d "x")) ]
+                    }
+                msgs = satMessages reg
+            length msgs `shouldBe` 1
+            msgs `shouldSatisfy` all (not . ("DPLL" `isInfixOf`))
+
+        it "lists each involved axiom once and omits unrelated ones in DPLL findings" $ do
+            let reg = emptyRegistry
+                    { concepts = [("A", Nothing), ("B", Nothing), ("C", Nothing), ("D", Nothing)]
+                    , axioms =
+                        [ Iff (a "x") (Not (b "x"))
+                        , Or (c "x") (d "x")
+                        , Or (a "x") (b "x")
+                        , Implies (a "x") (b "x")
+                        , Implies (b "x") (a "x")
+                        ]
+                    }
+                msgs = satMessages reg
+                dpll = filter ("DPLL" `isInfixOf`) msgs
+            length dpll `shouldBe` 1
+            let m = head dpll
+            m `shouldNotContain` "C(x)"
+            countOcc (formatFOL (Iff (a "x") (Not (b "x")))) m `shouldBe` 1
+
   where
+    countOcc needle hay = length [ () | i <- [0 .. length hay - length needle], take (length needle) (drop i hay) == needle ]
     insertConceptPos name p m = Map.insert ("concept:" ++ name) p m

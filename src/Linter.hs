@@ -3,6 +3,7 @@ module Linter where
 
 import qualified Data.Map as Map
 import qualified Data.Set as Set
+import Data.Containers.ListUtils (nubOrd)
 import OntoLogic
 import Text.Read (readMaybe)
 import Linter.SAT (checkOntologySAT, DerivationChain(..))

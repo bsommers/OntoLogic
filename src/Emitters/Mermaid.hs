@@ -2,17 +2,13 @@ module Emitters.Mermaid where
 
 import OntoLogic
 
-import IR (compileRegistry, formatUnmappedComments)
-
 emitMermaid :: Registry -> String
 emitMermaid reg =
-    let modelIR = compileRegistry reg
-    in "classDiagram\n" ++
+    "classDiagram\n" ++
        concatMap emitClass (concepts reg) ++
        concatMap emitRelation (concepts reg) ++
        concatMap emitProperty (properties reg) ++
-       concatMap emitAssociation (relations reg) ++
-       formatUnmappedComments "%%" modelIR
+       concatMap emitAssociation (relations reg)
 
 -- A ':' in a class id is a mermaid syntax error, so the id is sanitized and the
 -- original name moves into the display label.
