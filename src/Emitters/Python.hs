@@ -28,8 +28,7 @@ emitPython reg =
        "from __future__ import annotations\n\n" ++
        importSection ++
        concatMap emitPythonClass classes ++
-       concatMap (\c -> sanitizeIdent (compClassName c) ++ ".model_rebuild()\n") classes ++
-       formatUnmappedComments "#" modelIR
+       concatMap (\c -> sanitizeIdent (compClassName c) ++ ".model_rebuild()\n") classes
 
 emitPythonClass :: CompiledClass -> String
 emitPythonClass cls =

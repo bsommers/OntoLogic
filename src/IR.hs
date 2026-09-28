@@ -179,11 +179,31 @@ isUnmappedAxiom conceptsList rels ax =
     isKnownRelationAxiom knownRels (Predicate rName args) =
         any (\r -> relName r == rName && length args >= 2) knownRels
     isKnownRelationAxiom _ _ = False
+-- | How a target writes comments.
+data CommentStyle
+    = LineComment String   -- ^ a line prefix such as "//", "#", "--", ";" or "%%"
+    | XmlComment           -- ^ a single <!-- ... --> block
+    deriving (Show, Eq)
+
 -- | Format unmapped axioms as comment lines for target output.
--- The caller provides the comment prefix (e.g. "//", "#", "--", ";").
+--   A formatted axiom can span several lines (a string constant may hold a
+--   newline), so every line gets its own prefix.
 formatUnmappedComments :: String -> ModelIR -> String
-formatUnmappedComments _prefix ir
+formatUnmappedComments prefix = formatUnmappedWarning (LineComment prefix)
+
+formatUnmappedWarning :: CommentStyle -> ModelIR -> String
+formatUnmappedWarning style ir
     | null (irUnmappedAxioms ir) = ""
-formatUnmappedComments prefix ir =
-    "\n" ++ prefix ++ " WARNING: The following axioms could not be mapped to field constraints:\n" ++
-    concatMap (\ax -> prefix ++ "   " ++ formatFOL ax ++ "\n") (irUnmappedAxioms ir)
+    | otherwise = case style of
+        LineComment prefix -> "\n" ++ concatMap (\l -> prefix ++ " " ++ l ++ "\n") body
+        XmlComment -> "<!--\n" ++ concatMap (\l -> "  " ++ xmlSafe l ++ "\n") body ++ "-->\n"
+  where
+    body = header : [ "  " ++ l | ax <- irUnmappedAxioms ir, l <- splitLines (formatFOL ax) ]
+    header = "WARNING: The following axioms could not be mapped to field constraints:"
+    splitLines s = case break (`elem` ("\r\n" :: String)) s of
+        (l, [])       -> [l]
+        (l, _ : rest) -> l : splitLines rest
+    -- "--" may not appear inside an XML comment.
+    xmlSafe ('-' : '-' : rest) = "- " ++ xmlSafe ('-' : rest)
+    xmlSafe (c : rest)         = c : xmlSafe rest
+    xmlSafe []                 = []

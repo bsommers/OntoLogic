@@ -3,17 +3,14 @@ module Emitters.D2 where
 import OntoLogic
 import Data.List (intercalate)
 
-import IR (compileRegistry, formatUnmappedComments)
-
 emitD2 :: Registry -> String
 emitD2 reg =
-    let modelIR = compileRegistry reg
-    in intercalate "\n" (
+    intercalate "\n" (
         map emitClass (concepts reg) ++
         map emitRelation (concepts reg) ++
         map emitPropertyReference (properties reg) ++
         map emitAssociation (relations reg)
-       ) ++ formatUnmappedComments "#" modelIR
+       )
 
 -- | A D2 key, quoted so ':' is not read as a key/value separator.
 d2Key :: String -> String

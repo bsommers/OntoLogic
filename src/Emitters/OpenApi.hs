@@ -16,8 +16,7 @@ emitOpenApi reg =
        "  version: 1.0.0\n" ++
        "components:\n" ++
        "  schemas:\n" ++
-       schemas ++
-       formatUnmappedComments "#" modelIR
+       schemas
 
 emitOpenApiSchema :: CompiledClass -> String
 emitOpenApiSchema cls =

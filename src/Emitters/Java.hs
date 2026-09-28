@@ -11,7 +11,7 @@ emitJava = emitJavaWithPackage "ontologic.generated"
 emitJavaWithPackage :: String -> Registry -> [(String, String)]
 emitJavaWithPackage pkg reg =
     let modelIR = compileRegistry reg
-    in map (\cls -> (sanitizeIdent (compClassName cls), emitJavaClass pkg cls ++ formatUnmappedComments "//" modelIR)) (irClasses modelIR)
+    in map (\cls -> (sanitizeIdent (compClassName cls), emitJavaClass pkg cls)) (irClasses modelIR)
 
 emitJavaClass :: String -> CompiledClass -> String
 emitJavaClass pkg cls =
