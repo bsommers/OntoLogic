@@ -4,9 +4,8 @@ All notable changes to OntoLogic are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
-Entries before 1.5.1 were back-filled from git history. Releases v1.0.0–v1.3.0
-are tagged. v1.4.0 and v1.5.0 were version bumps in `package.yaml` without a
-tag; their dates come from the bump commits.
+Entries before 1.5.1 were back-filled from git history. v1.4.0 and v1.5.0 were
+tagged after the fact, on their version-bump commits.
 
 ## [1.5.1] - Unreleased
 
@@ -181,8 +180,8 @@ First tagged release.
 - License changed to Apache 2.0.
 
 [1.5.1]: https://github.com/bsommers/OntoLogic/pull/68
-[1.5.0]: https://github.com/bsommers/OntoLogic/compare/b084531...0b7295d
-[1.4.0]: https://github.com/bsommers/OntoLogic/compare/v1.3.0...b084531
+[1.5.0]: https://github.com/bsommers/OntoLogic/compare/v1.4.0...v1.5.0
+[1.4.0]: https://github.com/bsommers/OntoLogic/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/bsommers/OntoLogic/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/bsommers/OntoLogic/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/bsommers/OntoLogic/compare/v1.1.0...v1.1.1
