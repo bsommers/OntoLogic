@@ -4,6 +4,7 @@
 --   def-concept C P -> (assert (forall ((x Entity)) (=> (is_C x) (is_P x))))
 --   relation r      -> (declare-fun rel_r (Entity Entity) Bool)
 --   property p : T  -> (declare-fun prop_p (Entity) T)
+--   user pred P/n   -> (declare-fun up_P (Entity ... Entity) Bool)
 --   (op p v) inside a quantifier compares (prop_p <innermost variable>) with v.
 --
 -- The caller must emit (declare-sort Entity 0) first.
@@ -15,6 +16,7 @@ module FOLTheory
     , conceptPred
     , relPred
     , propFun
+    , userPred
     , Env(..)
     , makeEnv
     , translate
@@ -23,6 +25,8 @@ module FOLTheory
     ) where
 
 import Data.Char (toLower)
+import Data.List (intercalate)
+import qualified Data.List as L
 import qualified Data.Map as Map
 import OntoLogic
 import Emitters.SMT (smtNumeral, mapSmtType)
@@ -38,6 +42,7 @@ data Env = Env
     , envRelations :: [Name]
     , envProps     :: Map.Map Name PropertyType   -- ^ properties with a single consistent type
     , envRelSigs   :: Map.Map Name [Name]         -- ^ relation signatures
+    , envUserPreds :: Map.Map Name [Int]          -- ^ undeclared predicate symbols and the arities they are used with
     }
 
 theoryText :: Theory -> String
@@ -51,6 +56,9 @@ relPred r = "rel_" ++ sanitizeIdent r
 
 propFun :: Name -> String
 propFun p = "prop_" ++ sanitizeIdent p
+
+userPred :: Name -> String
+userPred p = "up_" ++ sanitizeIdent p
 
 varName :: Name -> String
 varName v = "v_" ++ sanitizeIdent v
@@ -69,7 +77,19 @@ makeEnv reg =
         dataProps = [ p | p <- properties reg, not (isEntityProperty p) ]
         typed = Map.fromListWith (\a b -> if a == b then a else Nothing)
                     [ (propName p, Just (rangeType p)) | p <- dataProps ]
-    in Env conceptNames relNames (Map.mapMaybe id typed) sigMap
+        propNames = map propName (properties reg)
+        userPreds = Map.fromListWith (\a b -> nubOrd (a ++ b))
+                        [ (n, [k]) | ax <- axioms reg, (n, k) <- extractUserPredsWith conceptNames relNames propNames ax ]
+    in Env conceptNames relNames (Map.mapMaybe id typed) sigMap userPreds
+
+-- | User predicates used with exactly one arity; the only ones that get declared.
+declaredUserPreds :: Env -> [(Name, Int)]
+declaredUserPreds env = [ (p, k) | (p, [k]) <- Map.toList (envUserPreds env) ]
+
+userPredDecls :: Env -> String
+userPredDecls env = concatMap (\(p, arity) ->
+    "(declare-fun " ++ userPred p ++ " (" ++ unwords (replicate arity "Entity") ++ ") Bool)\n"
+    ) (declaredUserPreds env)
 
 buildTheory :: Registry -> Theory
 buildTheory reg =
@@ -77,7 +97,6 @@ buildTheory reg =
         conceptNames = envConcepts env
         relNames = envRelations env
         funs = nubOrd (concatMap extractFuns (axioms reg))
-        userPreds = nubOrd (concatMap (extractUserPreds env) (axioms reg))
         decls =
             concatMap (\c -> "(declare-fun " ++ conceptPred c ++ " (Entity) Bool)\n") conceptNames ++
             concatMap (\r ->
@@ -87,13 +106,11 @@ buildTheory reg =
             ) relNames ++
             concatMap (\(p, t) -> "(declare-fun " ++ propFun p ++ " (Entity) " ++ mapSmtType t ++ ")\n") (Map.toList (envProps env)) ++
             concatMap (\(f, arity) ->
-                if f `elem` ["+", "-", "*", "/", "abs"]
+                if f `elem` arithmeticFuns
                 then ""
                 else "(declare-fun " ++ sanitizeIdent f ++ " (" ++ unwords (replicate arity "Entity") ++ ") Entity)\n"
             ) funs ++
-            concatMap (\(p, arity) ->
-                "(declare-fun " ++ sanitizeIdent p ++ " (" ++ unwords (replicate arity "Entity") ++ ") Bool)\n"
-            ) userPreds ++
+            userPredDecls env ++
             concat [ "(assert (forall ((x Entity)) (=> (" ++ conceptPred c ++ " x) (" ++ conceptPred p ++ " x))))\n"
                    | (c, Just p) <- nubOrd (concepts reg), p `elem` conceptNames ]
         results = [ (ax, translate env [] ax) | ax <- axioms reg ]
@@ -109,7 +126,6 @@ buildNamedTheory reg =
         conceptNames = envConcepts env
         relNames = envRelations env
         funs = nubOrd (concatMap extractFuns (axioms reg))
-        userPreds = nubOrd (concatMap (extractUserPreds env) (axioms reg))
         decls =
             "(set-option :produce-unsat-cores true)\n" ++
             "(set-logic ALL)\n" ++
@@ -122,13 +138,11 @@ buildNamedTheory reg =
             ) relNames ++
             concatMap (\(p, t) -> "(declare-fun " ++ propFun p ++ " (Entity) " ++ mapSmtType t ++ ")\n") (Map.toList (envProps env)) ++
             concatMap (\(f, arity) ->
-                if f `elem` ["+", "-", "*", "/", "abs"]
+                if f `elem` arithmeticFuns
                 then ""
                 else "(declare-fun " ++ sanitizeIdent f ++ " (" ++ unwords (replicate arity "Entity") ++ ") Entity)\n"
             ) funs ++
-            concatMap (\(p, arity) ->
-                "(declare-fun " ++ sanitizeIdent p ++ " (" ++ unwords (replicate arity "Entity") ++ ") Bool)\n"
-            ) userPreds
+            userPredDecls env
         hierPairs = [ (c, p) | (c, Just p) <- nubOrd (concepts reg), p `elem` conceptNames ]
         hierEntries = [ ( "hier_" ++ sanitizeIdent c ++ "_" ++ sanitizeIdent p
                         , "(assert (! (forall ((x Entity)) (=> (" ++ conceptPred c ++ " x) (" ++ conceptPred p ++ " x))) :named hier_" ++ sanitizeIdent c ++ "_" ++ sanitizeIdent p ++ "))\n"
@@ -167,31 +181,50 @@ extractTermFuns :: Term -> [(Name, Int)]
 extractTermFuns (Apply f args) = (f, length args) : concatMap extractTermFuns args
 extractTermFuns _ = []
 
--- | Extract user-defined predicate symbols not known as concepts, relations, or properties.
+-- | Extract user-defined predicate symbols (with arity) from an axiom, given the
+--   registry's concept, relation and property names.
 extractUserPreds :: Env -> FOL -> [(Name, Int)]
-extractUserPreds env f = case f of
-    ForAll _ b -> extractUserPreds env b
-    Exists _ b -> extractUserPreds env b
-    TypedForAll _ _ b -> extractUserPreds env b
-    TypedExists _ _ b -> extractUserPreds env b
-    And a b -> extractUserPreds env a ++ extractUserPreds env b
-    Or a b -> extractUserPreds env a ++ extractUserPreds env b
-    Not a -> extractUserPreds env a
-    Implies a b -> extractUserPreds env a ++ extractUserPreds env b
-    Iff a b -> extractUserPreds env a ++ extractUserPreds env b
-    Predicate name args
-        | name `notElem` envConcepts env
-        , name `notElem` envRelations env
-        , not (Map.member name (envProps env))
-        , Nothing <- parseCompOp name
-        , name `notElem` ["eq", "ne"]
-        , all isVarOrApply args
-        -> [(name, length args)]
-    _ -> []
+extractUserPreds env = extractUserPredsWith (envConcepts env) (envRelations env) (Map.keys (envProps env))
+
+extractUserPredsWith :: [Name] -> [Name] -> [Name] -> FOL -> [(Name, Int)]
+extractUserPredsWith cs rs ps = go
   where
-    isVarOrApply (Var _) = True
-    isVarOrApply (Apply _ subArgs) = all isVarOrApply subArgs
-    isVarOrApply (Constant _) = False
+    go f = case f of
+        ForAll _ b -> go b
+        Exists _ b -> go b
+        TypedForAll _ _ b -> go b
+        TypedExists _ _ b -> go b
+        And a b -> go a ++ go b
+        Or a b -> go a ++ go b
+        Not a -> go a
+        Implies a b -> go a ++ go b
+        Iff a b -> go a ++ go b
+        Predicate name args
+            | isUserPredShape cs rs ps name args -> [(name, length args)]
+        _ -> []
+
+-- | A predicate application is a user predicate when its name is not otherwise
+--   interpreted and every argument is an Entity-sorted term.
+isUserPredShape :: [Name] -> [Name] -> [Name] -> Name -> [Term] -> Bool
+isUserPredShape cs rs ps name args =
+    not (null args)
+    && name `notElem` cs
+    && name `notElem` rs
+    && name `notElem` ps
+    && isNothingOp name
+    && name `notElem` ["eq", "ne"]
+    && all entityTerm args
+  where
+    isNothingOp n = case parseCompOp n of
+        Nothing -> True
+        Just _  -> False
+    entityTerm (Var _) = True
+    entityTerm (Constant _) = False
+    entityTerm (Apply fn subArgs) =
+        fn `notElem` ps && fn `notElem` arithmeticFuns && all entityTerm subArgs
+
+arithmeticFuns :: [Name]
+arithmeticFuns = ["+", "-", "*", "/", "abs"]
 
 translate :: Env -> [Name] -> FOL -> Either String String
 translate env bound f = case f of
@@ -263,9 +296,6 @@ translate env bound f = case f of
             Right ("(" ++ conceptPred name ++ " " ++ varName v ++ ")")
         | Just PTBoolean <- Map.lookup name (envProps env), v `elem` bound =
             Right ("(" ++ propFun name ++ " " ++ varName v ++ ")")
-        | v `elem` bound =
-            -- User-defined unary predicate (declared via extractUserPreds)
-            Right ("(" ++ sanitizeIdent name ++ " " ++ varName v ++ ")")
 
     predicate "eq" [t1, t2]
         | not (isPropTerm t1) = do
@@ -292,16 +322,15 @@ translate env bound f = case f of
         | Just op <- parseCompOp opStr, Just val <- termVal term, subj `elem` bound =
             comparison op subj prop val
 
-    -- User-defined predicate fallback (declared via extractUserPreds)
+    -- User-defined predicate fallback (declared by userPredDecls)
     predicate name args
-        | all isTermBoundVar args, not (null args),
-          name `notElem` envConcepts env,
-          name `notElem` envRelations env,
-          not (Map.member name (envProps env)),
-          Nothing <- parseCompOp name,
-          name `notElem` ["eq", "ne"] = do
-            argStrs <- mapM translateTerm args
-            Right ("(" ++ sanitizeIdent name ++ " " ++ unwords argStrs ++ ")")
+        | Just arities <- Map.lookup name (envUserPreds env), length args `elem` arities =
+            case arities of
+                [_] | all isTermBoundVar args -> do
+                    argStrs <- mapM translateTerm args
+                    Right ("(" ++ userPred name ++ " " ++ unwords argStrs ++ ")")
+                [_] -> Left ("unbound variable in predicate " ++ name)
+                _ -> Left ("predicate " ++ name ++ " used with inconsistent arities " ++ intercalate ", " (map show (L.sort arities)))
 
     predicate name args = Left ("unsupported predicate " ++ name ++ "/" ++ show (length args))
 
