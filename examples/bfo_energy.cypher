@@ -141,3 +141,8 @@ MERGE (n)-[:SUBCLASS_OF]->(p);
 MERGE (n:OntologyClass {name: 'FailureRisk'})
 MERGE (p:OntologyClass {name: 'InformationContentEntity'})
 MERGE (n)-[:SUBCLASS_OF]->(p);
+
+// WARNING: The following axioms could not be mapped to field constraints:
+//   forall p (Pipeline(p) and gt(has_pressure, 1000) implies exists e (LimitBreachEvent(e)))
+//   forall p (Pump(p) and gt(has_vibration_level, 50) implies exists r (FailureRisk(r)))
+//   forall r (RefiningProcess(r) implies exists s (Petroleum(s) or NaturalGas(s)))

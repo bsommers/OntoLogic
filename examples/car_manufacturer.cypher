@@ -55,3 +55,9 @@ MATCH (n:`SUV`) WHERE NOT (n.`weld_count` >= 5000) RETURN elementId(n) AS invali
 MATCH (n:`Sedan`) WHERE NOT (n.`weld_count` >= 3000) RETURN elementId(n) AS invalid_node_id;
 // Axiom validation: BluewristScanner scan_resolution_microns lt 50
 MATCH (n:`BluewristScanner`) WHERE NOT (n.`scan_resolution_microns` < 50) RETURN elementId(n) AS invalid_node_id;
+
+// WARNING: The following axioms could not be mapped to field constraints:
+//   forall v (Vehicle(v) and is_painted() implies not paint_color = None)
+//   forall r (Robot(r) and is_active() implies exists s (LightCurtain(s) and barrier_active = True))
+//   forall w (WeldingRobot(w) and gt(temperature, 200) implies is_active = False)
+//   forall s (BluewristScanner(s) and defect_detected = True implies forall v (not is_quality_approved = True))

@@ -18,7 +18,8 @@ emitTypeScript reg =
         -- schema's inferred type would depend on itself.
         isCyclic from to = from `elem` reachableFrom refs to
     in "import { z } from \"zod\";\n\n" ++
-       concatMap (emitTypeScriptClass isCyclic) classes
+       concatMap (emitTypeScriptClass isCyclic) classes ++
+       formatUnmappedComments "//" modelIR
 
 -- | Every class reachable from the given one by custom-typed properties, itself included.
 reachableFrom :: [(Name, [Name])] -> Name -> [Name]

@@ -248,8 +248,6 @@ checkConceptAxioms reg conceptName =
         , p1 == p2
         , evalPairContradiction (o1, v1) (o2, v2) || evalPairContradiction (o2, v2) (o1, v1)
         ]
-  where
-    nubOrd = Set.toList . Set.fromList
 
 -- | Propositional SAT & Horn resolution contradiction check.
 -- Detects transitive implications violating disjointness or unsatisfiable concepts in sub-millisecond pure Haskell.

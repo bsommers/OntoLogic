@@ -117,3 +117,9 @@ MERGE (n)-[:SUBCLASS_OF]->(p);
 MERGE (n:OntologyClass {name: 'ExecutiveRole'})
 MERGE (p:OntologyClass {name: 'Role'})
 MERGE (n)-[:SUBCLASS_OF]->(p);
+
+// WARNING: The following axioms could not be mapped to field constraints:
+//   forall c (Contract(c) and gt(contract_value, 100000) implies exists r (ExecutiveRole(r)))
+//   forall p (HiveMQCloud(p) implies exists e (PublicCloudEnvironment(e)))
+//   forall c (Customer(c) and lt(customer_satisfaction, 50) implies exists p (IncidentResolutionProcess(p)))
+//   forall f (FeatureRequest(f) implies exists p (SoftwareDesignProcess(p)))

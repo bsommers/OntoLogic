@@ -68,3 +68,7 @@
 "KubernetesCluster"."replica_count": Integer
 "SoftwareComponent"."is_healthy": Boolean
 "Object"."region": String
+# WARNING: The following axioms could not be mapped to field constraints:
+#   forall vm (VirtualMachine(vm) and gt(cpu_usage, 80) implies exists p (ScalingProcess(p)))
+#   forall b (MQTTBroker(b) and gt(active_connections, 0) implies is_healthy = True)
+#   forall c (SoftwareComponent(c) and is_healthy = False implies exists a (Alert(a)))

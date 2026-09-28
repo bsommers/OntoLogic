@@ -126,7 +126,7 @@ spec = describe "FOL theory translation (#18)" $ do
                 , "(assert (forall ((v_x Entity)) (=> false (is_Item v_x))))\n"
                 ]
 
-        it "translates typed quantifiers" $ do
+        it "translates typed quantifiers with concept sort as guarded" $ do
             let reg = load $ unlines
                     [ "(def-concept Device)"
                     , "(forall ((d Device)) (exists ((n Int)) (= d d)))"
@@ -134,5 +134,46 @@ spec = describe "FOL theory translation (#18)" $ do
                 th = buildTheory reg
             theorySkipped th `shouldBe` []
             theoryAxioms th `shouldBe`
-                ["(assert (forall ((v_d Entity)) (exists ((v_n Int)) (= v_d v_d))))\n"]
+                ["(assert (forall ((v_d Entity)) (=> (is_Device v_d) (exists ((v_n Int)) (= v_d v_d)))))\n"]
 
+        it "translates concept-sorted existential with guard" $ do
+            let reg = load $ unlines
+                    [ "(def-concept Sensor)"
+                    , "(def-concept Device)"
+                    , "(forall ((d Device)) (exists ((s Sensor)) (= d d)))"
+                    ]
+                th = buildTheory reg
+            theorySkipped th `shouldBe` []
+            theoryAxioms th `shouldBe`
+                ["(assert (forall ((v_d Entity)) (=> (is_Device v_d) (exists ((v_s Entity)) (and (is_Sensor v_s) (= v_d v_d))))))\n"]
+
+        it "passes non-concept sorts through to SMT directly" $ do
+            let reg = load $ unlines
+                    [ "(def-concept Item)"
+                    , "(forall ((x Item)) (exists ((n Integer)) (= x x)))"
+                    ]
+                th = buildTheory reg
+            theorySkipped th `shouldBe` []
+            theoryAxioms th `shouldBe`
+                ["(assert (forall ((v_x Entity)) (=> (is_Item v_x) (exists ((v_n Int)) (= v_x v_x)))))\n"]
+
+
+        it "translates user-defined unary predicates" $ do
+            let reg = load $ unlines
+                    [ "(def-concept Item)"
+                    , "(forall (x) (implies (Item x) (Hazardous x)))"
+                    ]
+                th = buildTheory reg
+            theorySkipped th `shouldBe` []
+            theoryDecls th `shouldContain` "(declare-fun Hazardous (Entity) Bool)\n"
+            theoryAxioms th `shouldBe`
+                ["(assert (forall ((v_x Entity)) (=> (is_Item v_x) (Hazardous v_x))))\n"]
+
+        it "translates user-defined binary predicates" $ do
+            let reg = load $ unlines
+                    [ "(def-concept Item)"
+                    , "(forall (x y) (implies (Item x) (AdjacentTo x y)))"
+                    ]
+                th = buildTheory reg
+            theorySkipped th `shouldBe` []
+            theoryDecls th `shouldContain` "(declare-fun AdjacentTo (Entity Entity) Bool)\n"

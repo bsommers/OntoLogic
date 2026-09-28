@@ -179,3 +179,11 @@ isUnmappedAxiom conceptsList rels ax =
     isKnownRelationAxiom knownRels (Predicate rName args) =
         any (\r -> relName r == rName && length args >= 2) knownRels
     isKnownRelationAxiom _ _ = False
+-- | Format unmapped axioms as comment lines for target output.
+-- The caller provides the comment prefix (e.g. "//", "#", "--", ";").
+formatUnmappedComments :: String -> ModelIR -> String
+formatUnmappedComments _prefix ir
+    | null (irUnmappedAxioms ir) = ""
+formatUnmappedComments prefix ir =
+    "\n" ++ prefix ++ " WARNING: The following axioms could not be mapped to field constraints:\n" ++
+    concatMap (\ax -> prefix ++ "   " ++ formatFOL ax ++ "\n") (irUnmappedAxioms ir)

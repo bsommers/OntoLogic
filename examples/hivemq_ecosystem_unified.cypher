@@ -291,3 +291,10 @@ MERGE (n)-[:SUBCLASS_OF]->(p);
 MERGE (n:OntologyClass {name: 'TrustedRole'})
 MERGE (p:OntologyClass {name: 'Role'})
 MERGE (n)-[:SUBCLASS_OF]->(p);
+
+// WARNING: The following axioms could not be mapped to field constraints:
+//   forall c (DigitalCertificate(c) and is_valid = True implies exists r (TrustedRole(r)))
+//   forall vm (VirtualMachine(vm) and gt(cpu_usage, 80) implies exists p (ScalingProcess(p) and participates_in(vm, p)))
+//   forall o (Oven(o) and is_active() implies gt(temperature, 100))
+//   forall c (Contract(c) and gt(contract_value, 100000) implies exists r (ExecutiveRole(r) and exists o (bearer_of(o, r))))
+//   forall p (SoftwareProcess(p) implies exists c (SoftwareCode(c) and concretizes(c, p)))

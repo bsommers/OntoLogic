@@ -238,5 +238,26 @@ spec = describe "Language Server Protocol (LSP) Engine" $ do
             respOpt `shouldBe` Nothing
             notifs `shouldBe` []
             s1 `shouldBe` initialLSPState
+
+        it "applies multiple sequential range changes correctly" $ do
+            let original = "hello world"
+                -- Replace "hello" (0:0-0:5) with "hi"
+                change1 = applyRangeChange 0 0 0 5 "hi" original
+                -- Replace "world" now at 0:3-0:8 in "hi world"
+                change2 = applyRangeChange 0 3 0 8 "earth" change1
+            change1 `shouldBe` "hi world"
+            change2 `shouldBe` "hi earth"
+
+        it "handles multi-line range replacement" $ do
+            let original = "line1\nline2\nline3\n"
+                -- Replace line2 entirely (1:0-2:0)
+                result = applyRangeChange 1 0 2 0 "replaced\n" original
+            result `shouldBe` "line1\nreplaced\nline3\n"
+
+        it "handles insertion at position (same start and end)" $ do
+            let original = "abc"
+                result = applyRangeChange 0 1 0 1 "XY" original
+            result `shouldBe` "aXYbc"
+
   where
     escapeForJson = concatMap (\c -> if c == '\n' then "\\n" else [c])

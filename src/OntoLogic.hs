@@ -4,7 +4,7 @@ module OntoLogic where
 import GHC.Generics
 import Data.Hashable
 import Text.Read (readMaybe)
-import Data.List (nub, intercalate)
+import Data.List (intercalate)
 import qualified Data.Set as Set
 import qualified Data.Map as Map
 import Control.Applicative ((<|>))
@@ -128,12 +128,12 @@ data FOL = Predicate Name [Term]
          | Eq Term Term
          | TypedForAll Name Name FOL
          | TypedExists Name Name FOL
-         deriving (Show, Eq, Generic)
+         deriving (Show, Eq, Ord, Generic)
 
 data Term = Var Name
           | Constant String
           | Apply Name [Term]
-          deriving (Show, Eq, Generic)
+          deriving (Show, Eq, Ord, Generic)
 
 instance Hashable FOL
 instance Hashable Term
@@ -143,7 +143,7 @@ data ConditionalConstraint = ConditionalConstraint
     { condPremise     :: FOL
     , condConclusion  :: FOL
     , condDescription :: String
-    } deriving (Show, Eq, Generic)
+    } deriving (Show, Eq, Ord, Generic)
 
 instance Hashable ConditionalConstraint
 
@@ -306,15 +306,24 @@ instance Monoid Registry where
 -- | Drop repeated entries; for namespaces keep the last declaration of each prefix.
 deduplicateRegistry :: Registry -> Registry
 deduplicateRegistry reg = Registry
-    { concepts   = nub (concepts reg)
-    , axioms     = nub (axioms reg)
-    , properties = nub (properties reg)
-    , relations  = nub (relations reg)
-    , imports    = nub (imports reg)
+    { concepts   = nubOrd (concepts reg)
+    , axioms     = nubOrd (axioms reg)
+    , properties = nubOrd (properties reg)
+    , relations  = nubOrd (relations reg)
+    , imports    = nubOrd (imports reg)
     , namespaces = nubByPrefix (namespaces reg)
     }
   where
     nubByPrefix = foldr (\n acc -> if any (\x -> nsPrefix x == nsPrefix n) acc then acc else n : acc) []
+
+-- | O(n log n) deduplication preserving first-occurrence order.
+nubOrd :: Ord a => [a] -> [a]
+nubOrd = go Set.empty
+  where
+    go _ [] = []
+    go seen (x:xs)
+        | Set.member x seen = go seen xs
+        | otherwise         = x : go (Set.insert x seen) xs
 
 data PropertyDef = PropertyDef 
     { propName        :: Name
@@ -322,7 +331,7 @@ data PropertyDef = PropertyDef
     , rangeType       :: PropertyType
     , propCardinality :: Cardinality
     , propDefault     :: Maybe String
-    } deriving (Show, Eq, Generic)
+    } deriving (Show, Eq, Ord, Generic)
 
 instance Hashable PropertyDef
 

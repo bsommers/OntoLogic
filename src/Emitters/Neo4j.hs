@@ -12,6 +12,7 @@ module Emitters.Neo4j
     ) where
 
 import OntoLogic
+import IR (compileRegistry, formatUnmappedComments)
 import Data.Char (toLower)
 
 data Neo4jEdition
@@ -27,10 +28,12 @@ parseNeo4jEdition s = case map toLower s of
 
 emitCypher :: Registry -> String
 emitCypher reg = 
-    "// Nodes and Hierarchy\n" ++
-    concatMap emitNode (concepts reg) ++
-    (if null (relations reg) then "" else "// Relationships\n" ++ concatMap emitRelation (relations reg)) ++
-    (if null auditQueries then "" else "// Axiom Validations\n" ++ auditQueries)
+    let modelIR = compileRegistry reg
+    in "// Nodes and Hierarchy\n" ++
+       concatMap emitNode (concepts reg) ++
+       (if null (relations reg) then "" else "// Relationships\n" ++ concatMap emitRelation (relations reg)) ++
+       (if null auditQueries then "" else "// Axiom Validations\n" ++ auditQueries) ++
+       formatUnmappedComments "//" modelIR
   where
     auditQueries = concatMap (emitAuditQueries reg) (concepts reg)
 

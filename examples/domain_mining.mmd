@@ -65,3 +65,8 @@ classDiagram
     Crusher : +Integer vibration_level
     GasSensor : +Integer methane_level
     HeavyMachinery : +Boolean is_autonomous
+
+%% WARNING: The following axioms could not be mapped to field constraints:
+%%   forall s (GasSensor(s) and gt(methane_level, 5) implies exists a (SafetyAlert(a)))
+%%   forall c (Crusher(c) and gt(vibration_level, 80) implies exists a (SafetyAlert(a)))
+%%   forall t (HaulTruck(t) and is_autonomous = True implies exists d (TelemetryData(d)))

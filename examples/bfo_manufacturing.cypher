@@ -84,3 +84,9 @@ MERGE (n)-[:SUBCLASS_OF]->(p);
 MERGE (n:OntologyClass {name: 'WeldingFunction'})
 MERGE (p:OntologyClass {name: 'Function'})
 MERGE (n)-[:SUBCLASS_OF]->(p);
+
+// WARNING: The following axioms could not be mapped to field constraints:
+//   forall r (Robot(r) implies exists f (Function(f)))
+//   forall p (WeldingProcess(p) implies exists m (Robot(m) and participates_in(m, p)))
+//   forall p (SoftwareProcess(p) implies exists c (SoftwareCode(c) and concretizes(c, p)))
+//   forall p (ManufacturingProcess(p) and is_running = True implies gt(duration, 0))

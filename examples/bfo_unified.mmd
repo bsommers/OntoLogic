@@ -165,3 +165,10 @@ classDiagram
     Object : +Role bearer_of
     Process : +Function realizes
     InformationContentEntity : +Process concretizes
+
+%% WARNING: The following axioms could not be mapped to field constraints:
+%%   forall o (Oven(o) and is_active() implies gt(temperature, 100))
+%%   forall p (Pipeline(p) and gt(has_pressure, 1000) implies exists e (LimitBreachEvent(e)))
+%%   forall m (Mixer(m) and is_active() implies gt(rpm, 0))
+%%   forall p (Pump(p) and gt(has_vibration_level, 50) implies exists r (FailureRisk(r)))
+%%   forall p (SoftwareProcess(p) implies exists c (SoftwareCode(c) and concretizes(c, p)))

@@ -8,3 +8,6 @@ classDiagram
     IndustrialEntity <|-- RobotArm
     IndustrialEntity : +Boolean safety_status
     RobotArm : +Integer axis_count
+
+%% WARNING: The following axioms could not be mapped to field constraints:
+%%   forall c (Controller(c) and safety_status = False implies active = False)

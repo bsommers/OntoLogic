@@ -117,3 +117,9 @@ MERGE (n)-[:SUBCLASS_OF]->(p);
 // Axiom Validations
 // Axiom validation: PrivateKey key_length gte 2048
 MATCH (n:`PrivateKey`) WHERE NOT (n.`key_length` >= 2048) RETURN elementId(n) AS invalid_node_id;
+
+// WARNING: The following axioms could not be mapped to field constraints:
+//   forall c (DigitalCertificate(c) and is_valid = True implies exists r (TrustedRole(r)))
+//   forall v (Vulnerability(v) and gt(risk_score, 7) implies exists m (Mitigation(m)))
+//   forall p (AuthorizationProcess(p) implies exists pol (SecurityPolicy(pol)))
+//   forall p (SoftwareProcess(p) implies exists c (SoftwareCode(c) and concretizes(c, p)))

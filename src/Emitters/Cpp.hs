@@ -21,7 +21,8 @@ emitCpp reg =
        "// Forward declarations\n" ++
        fwdDecls ++ "\n" ++
        concatMap emitCppStruct classes ++
-       "} // namespace ontologic\n"
+       "} // namespace ontologic\n" ++
+       formatUnmappedComments "//" modelIR
 
 emitCppStruct :: CompiledClass -> String
 emitCppStruct cls =

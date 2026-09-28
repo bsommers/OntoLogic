@@ -363,8 +363,24 @@ checkOntologySAT reg =
 
         -- 3. If non-Horn clauses exist, also verify with DPLL
         dpllContradictions =
-            if null nonHorns || not (runDPLL clauses)
+            if null nonHorns || runDPLL clauses
             then []
-            else []
+            else [dpllFallbackChain]
+
+        dpllFallbackChain = DerivationChain
+            { chainConcept   = Nothing
+            , chainDerived   = ""
+            , chainPath      = []
+            , chainConflict  = ""
+            , chainOrigin    = PropositionalAxiom 0 Top
+            , chainFormatted = "Semantic contradiction: Non-Horn propositional clauses are jointly unsatisfiable (DPLL). Involved: " ++
+                               intercalate ", " (take 5 (map showOrigin (map clauseOrigin nonHorns)))
+            }
+
+        showOrigin (InheritanceOrigin c p) = c ++ " -> " ++ p
+        showOrigin (DisjointAxiom _ ax) = formatFOL ax
+        showOrigin (SubsumptionAxiom _ ax) = formatFOL ax
+        showOrigin (PropositionalAxiom _ ax) = formatFOL ax
+        showOrigin (HypothesisOrigin n) = n
 
     in globalContradictions ++ conceptContradictions ++ dpllContradictions

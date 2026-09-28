@@ -85,5 +85,18 @@ spec = describe "lint findings carry their symbol (#27)" $ do
             reg = emptyRegistry { concepts = chainConcepts }
             findings = lintRegistryFindings reg
         findings `shouldBe` []
+    it "detects non-Horn unsatisfiability via DPLL fallback" $ do
+        -- (or A B) and (not A) and (not B) is UNSAT but non-Horn
+        let reg = emptyRegistry
+                { concepts = [("A", Nothing), ("B", Nothing)]
+                , axioms =
+                    [ Or (Predicate "A" [Var "x"]) (Predicate "B" [Var "x"])
+                    , Not (Predicate "A" [Var "x"])
+                    , Not (Predicate "B" [Var "x"])
+                    ]
+                }
+            findings = lintRegistryFindings reg
+        map lintMessage findings `shouldSatisfy` any (\m -> "DPLL" `isInfixOf` m)
+
   where
     insertConceptPos name p m = Map.insert ("concept:" ++ name) p m

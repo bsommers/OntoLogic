@@ -231,3 +231,10 @@ MERGE (n)-[:SUBCLASS_OF]->(p);
 // Axiom Validations
 // Axiom validation: BluewristScanner scan_resolution_microns lt 50
 MATCH (n:`BluewristScanner`) WHERE NOT (n.`scan_resolution_microns` < 50) RETURN elementId(n) AS invalid_node_id;
+
+// WARNING: The following axioms could not be mapped to field constraints:
+//   forall o (Oven(o) and is_active() implies gt(temperature, 100))
+//   forall p (Pipeline(p) and gt(has_pressure, 1000) implies exists e (LimitBreachEvent(e)))
+//   forall m (Mixer(m) and is_active() implies gt(rpm, 0))
+//   forall p (Pump(p) and gt(has_vibration_level, 50) implies exists r (FailureRisk(r)))
+//   forall p (SoftwareProcess(p) implies exists c (SoftwareCode(c) and concretizes(c, p)))

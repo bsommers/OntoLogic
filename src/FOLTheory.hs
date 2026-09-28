@@ -19,9 +19,9 @@ module FOLTheory
     , makeEnv
     , translate
     , extractFuns
+    , extractUserPreds
     ) where
 
-import Data.List (nub)
 import Data.Char (toLower)
 import qualified Data.Map as Map
 import OntoLogic
@@ -57,12 +57,12 @@ varName v = "v_" ++ sanitizeIdent v
 
 makeEnv :: Registry -> Env
 makeEnv reg =
-    let conceptNames = nub (map fst (concepts reg))
+    let conceptNames = nubOrd (map fst (concepts reg))
         isEntityProperty p = case rangeType p of
             PTCustom _ -> True
             _          -> False
         relProps = [ propName p | p <- properties reg, isEntityProperty p ]
-        relNames = nub (map relName (relations reg) ++ relProps)
+        relNames = nubOrd (map relName (relations reg) ++ relProps)
         declaredSigs = [ (relName r, if null (relSignature r) then [relDomain r, relRange r] else relSignature r) | r <- relations reg ]
         propSigs = [ (propName p, [domain p, "Entity"]) | p <- properties reg, isEntityProperty p ]
         sigMap = Map.fromList (declaredSigs ++ propSigs)
@@ -76,7 +76,8 @@ buildTheory reg =
     let env = makeEnv reg
         conceptNames = envConcepts env
         relNames = envRelations env
-        funs = nub (concatMap extractFuns (axioms reg))
+        funs = nubOrd (concatMap extractFuns (axioms reg))
+        userPreds = nubOrd (concatMap (extractUserPreds env) (axioms reg))
         decls =
             concatMap (\c -> "(declare-fun " ++ conceptPred c ++ " (Entity) Bool)\n") conceptNames ++
             concatMap (\r ->
@@ -90,8 +91,11 @@ buildTheory reg =
                 then ""
                 else "(declare-fun " ++ sanitizeIdent f ++ " (" ++ unwords (replicate arity "Entity") ++ ") Entity)\n"
             ) funs ++
+            concatMap (\(p, arity) ->
+                "(declare-fun " ++ sanitizeIdent p ++ " (" ++ unwords (replicate arity "Entity") ++ ") Bool)\n"
+            ) userPreds ++
             concat [ "(assert (forall ((x Entity)) (=> (" ++ conceptPred c ++ " x) (" ++ conceptPred p ++ " x))))\n"
-                   | (c, Just p) <- nub (concepts reg), p `elem` conceptNames ]
+                   | (c, Just p) <- nubOrd (concepts reg), p `elem` conceptNames ]
         results = [ (ax, translate env [] ax) | ax <- axioms reg ]
     in Theory
         { theoryDecls = decls
@@ -104,7 +108,8 @@ buildNamedTheory reg =
     let env = makeEnv reg
         conceptNames = envConcepts env
         relNames = envRelations env
-        funs = nub (concatMap extractFuns (axioms reg))
+        funs = nubOrd (concatMap extractFuns (axioms reg))
+        userPreds = nubOrd (concatMap (extractUserPreds env) (axioms reg))
         decls =
             "(set-option :produce-unsat-cores true)\n" ++
             "(set-logic ALL)\n" ++
@@ -120,8 +125,11 @@ buildNamedTheory reg =
                 if f `elem` ["+", "-", "*", "/", "abs"]
                 then ""
                 else "(declare-fun " ++ sanitizeIdent f ++ " (" ++ unwords (replicate arity "Entity") ++ ") Entity)\n"
-            ) funs
-        hierPairs = [ (c, p) | (c, Just p) <- nub (concepts reg), p `elem` conceptNames ]
+            ) funs ++
+            concatMap (\(p, arity) ->
+                "(declare-fun " ++ sanitizeIdent p ++ " (" ++ unwords (replicate arity "Entity") ++ ") Bool)\n"
+            ) userPreds
+        hierPairs = [ (c, p) | (c, Just p) <- nubOrd (concepts reg), p `elem` conceptNames ]
         hierEntries = [ ( "hier_" ++ sanitizeIdent c ++ "_" ++ sanitizeIdent p
                         , "(assert (! (forall ((x Entity)) (=> (" ++ conceptPred c ++ " x) (" ++ conceptPred p ++ " x))) :named hier_" ++ sanitizeIdent c ++ "_" ++ sanitizeIdent p ++ "))\n"
                         , "Subclass hierarchy: " ++ c ++ " ⊑ " ++ p
@@ -159,12 +167,44 @@ extractTermFuns :: Term -> [(Name, Int)]
 extractTermFuns (Apply f args) = (f, length args) : concatMap extractTermFuns args
 extractTermFuns _ = []
 
+-- | Extract user-defined predicate symbols not known as concepts, relations, or properties.
+extractUserPreds :: Env -> FOL -> [(Name, Int)]
+extractUserPreds env f = case f of
+    ForAll _ b -> extractUserPreds env b
+    Exists _ b -> extractUserPreds env b
+    TypedForAll _ _ b -> extractUserPreds env b
+    TypedExists _ _ b -> extractUserPreds env b
+    And a b -> extractUserPreds env a ++ extractUserPreds env b
+    Or a b -> extractUserPreds env a ++ extractUserPreds env b
+    Not a -> extractUserPreds env a
+    Implies a b -> extractUserPreds env a ++ extractUserPreds env b
+    Iff a b -> extractUserPreds env a ++ extractUserPreds env b
+    Predicate name args
+        | name `notElem` envConcepts env
+        , name `notElem` envRelations env
+        , not (Map.member name (envProps env))
+        , Nothing <- parseCompOp name
+        , name `notElem` ["eq", "ne"]
+        , all isVarOrApply args
+        -> [(name, length args)]
+    _ -> []
+  where
+    isVarOrApply (Var _) = True
+    isVarOrApply (Apply _ subArgs) = all isVarOrApply subArgs
+    isVarOrApply (Constant _) = False
+
 translate :: Env -> [Name] -> FOL -> Either String String
 translate env bound f = case f of
     ForAll v b  -> quant "forall" v "Entity" b
     Exists v b  -> quant "exists" v "Entity" b
-    TypedForAll v sort b -> quant "forall" v (resolveSort sort) b
-    TypedExists v sort b -> quant "exists" v (resolveSort sort) b
+    TypedForAll v sort b
+        | sort `elem` envConcepts env ->
+            (\s -> "(forall ((" ++ varName v ++ " Entity)) (=> (" ++ conceptPred sort ++ " " ++ varName v ++ ") " ++ s ++ "))") <$> translate env (v : bound) b
+        | otherwise -> quant "forall" v (resolveSort sort) b
+    TypedExists v sort b
+        | sort `elem` envConcepts env ->
+            (\s -> "(exists ((" ++ varName v ++ " Entity)) (and (" ++ conceptPred sort ++ " " ++ varName v ++ ") " ++ s ++ "))") <$> translate env (v : bound) b
+        | otherwise -> quant "exists" v (resolveSort sort) b
     Top         -> Right "true"
     Bottom      -> Right "false"
     Eq (Var prop) term
@@ -187,7 +227,6 @@ translate env bound f = case f of
     Predicate name args -> predicate name args
   where
     resolveSort s
-        | s `elem` envConcepts env = "Entity"
         | s `elem` ["Entity", "Int", "Real", "Bool", "String"] = s
         | s `elem` ["Integer"] = "Int"
         | s `elem` ["Float", "Double"] = "Real"
@@ -224,6 +263,9 @@ translate env bound f = case f of
             Right ("(" ++ conceptPred name ++ " " ++ varName v ++ ")")
         | Just PTBoolean <- Map.lookup name (envProps env), v `elem` bound =
             Right ("(" ++ propFun name ++ " " ++ varName v ++ ")")
+        | v `elem` bound =
+            -- User-defined unary predicate (declared via extractUserPreds)
+            Right ("(" ++ sanitizeIdent name ++ " " ++ varName v ++ ")")
 
     predicate "eq" [t1, t2]
         | not (isPropTerm t1) = do
@@ -250,6 +292,17 @@ translate env bound f = case f of
         | Just op <- parseCompOp opStr, Just val <- termVal term, subj `elem` bound =
             comparison op subj prop val
 
+    -- User-defined predicate fallback (declared via extractUserPreds)
+    predicate name args
+        | all isTermBoundVar args, not (null args),
+          name `notElem` envConcepts env,
+          name `notElem` envRelations env,
+          not (Map.member name (envProps env)),
+          Nothing <- parseCompOp name,
+          name `notElem` ["eq", "ne"] = do
+            argStrs <- mapM translateTerm args
+            Right ("(" ++ sanitizeIdent name ++ " " ++ unwords argStrs ++ ")")
+
     predicate name args = Left ("unsupported predicate " ++ name ++ "/" ++ show (length args))
 
     isPropTerm (Var p) = Map.member p (envProps env)
@@ -258,6 +311,10 @@ translate env bound f = case f of
     isTermBoundOrConstant (Var v) = v `elem` bound
     isTermBoundOrConstant (Constant _) = True
     isTermBoundOrConstant (Apply _ subArgs) = all isTermBoundOrConstant subArgs
+
+    isTermBoundVar (Var v) = v `elem` bound
+    isTermBoundVar (Apply _ subArgs) = all isTermBoundVar subArgs
+    isTermBoundVar (Constant _) = False
 
     termVal (Constant v) = Just v
     termVal (Var v) | map toLower v `elem` ["true", "false"] = Just v

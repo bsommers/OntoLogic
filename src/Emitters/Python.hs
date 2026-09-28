@@ -7,7 +7,8 @@ import Text.Read (readMaybe)
 
 emitPython :: Registry -> String
 emitPython reg =
-    let classes = irClasses (compileRegistry reg)
+    let modelIR = compileRegistry reg
+        classes = irClasses modelIR
         hasConditional = any (not . null . compConditionalAxioms) classes
         pydanticImport = if hasConditional
                          then "from pydantic import BaseModel, Field, model_validator\n"
@@ -27,7 +28,8 @@ emitPython reg =
        "from __future__ import annotations\n\n" ++
        importSection ++
        concatMap emitPythonClass classes ++
-       concatMap (\c -> sanitizeIdent (compClassName c) ++ ".model_rebuild()\n") classes
+       concatMap (\c -> sanitizeIdent (compClassName c) ++ ".model_rebuild()\n") classes ++
+       formatUnmappedComments "#" modelIR
 
 emitPythonClass :: CompiledClass -> String
 emitPythonClass cls =

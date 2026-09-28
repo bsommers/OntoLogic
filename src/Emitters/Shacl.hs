@@ -16,7 +16,7 @@ emitShaclWithBase base reg =
         prefixes = emitPrefixes base (namespaces reg)
         fmt = formatIri (namespaces reg) base
         shapes = concatMap (emitNodeShape fmt) (irClasses modelIR)
-    in prefixes ++ "\n" ++ shapes
+    in prefixes ++ "\n" ++ shapes ++ formatUnmappedComments "#" modelIR
 
 emitPrefixes :: String -> [NamespaceDecl] -> String
 emitPrefixes base customNs =
