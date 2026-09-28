@@ -28,6 +28,7 @@ import Data.Char (toLower)
 import Data.List (intercalate)
 import qualified Data.List as L
 import qualified Data.Map as Map
+import Data.Containers.ListUtils (nubOrd)
 import OntoLogic
 import Emitters.SMT (smtNumeral, mapSmtType)
 

@@ -6,6 +6,7 @@ import Data.Hashable
 import Text.Read (readMaybe)
 import Data.List (intercalate)
 import qualified Data.Set as Set
+import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Map as Map
 import Control.Applicative ((<|>))
 
@@ -315,15 +316,6 @@ deduplicateRegistry reg = Registry
     }
   where
     nubByPrefix = foldr (\n acc -> if any (\x -> nsPrefix x == nsPrefix n) acc then acc else n : acc) []
-
--- | O(n log n) deduplication preserving first-occurrence order.
-nubOrd :: Ord a => [a] -> [a]
-nubOrd = go Set.empty
-  where
-    go _ [] = []
-    go seen (x:xs)
-        | Set.member x seen = go seen xs
-        | otherwise         = x : go (Set.insert x seen) xs
 
 data PropertyDef = PropertyDef 
     { propName        :: Name
