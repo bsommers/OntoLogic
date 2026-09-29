@@ -1,55 +1,45 @@
-# Session Checkpoint: 2026-09-28 (v1.5.1 review fixes)
+# Session Checkpoint: 2026-09-28 (v1.5.1 and v1.5.2 Releases)
 
-## 1. Goal
-Fix the 10 findings from `/code-review high` on the v1.5.0 release commit (`0b7295d`),
-ship them as v1.5.1 in one PR, add a back-filled CHANGELOG, and tag untagged releases.
+## 1. Summary of Completed Operations
+Successfully resolved, verified, and shipped two consecutive releases (v1.5.1 and v1.5.2) with all pre-push verification gates passing locally:
+1. **v1.5.1 Release**:
+   - Merged PR #68 (`5983aaa`) into `main`.
+   - Dated `[1.5.1] - 2026-09-28` in `CHANGELOG.md`.
+   - Tagged and pushed annotated tag `v1.5.1`.
+2. **5-Axis Code Review**:
+   - Identified 2 Critical items (user predicate sort guard, multi-variable existential SAT abstraction) and 3 Warnings (Go string escaping, property shorthand variable shadowing, CRLF comment line normalization).
+3. **v1.5.2 Remediation & Release**:
+   - Created `fix/v1.5.2-review-remediations` branch.
+   - Fixed all 5 findings via TDD with 5 new regression tests (440 examples, 0 failures).
+   - Bumped version to `1.5.2` in `package.yaml` and `ontologic.cabal`, updated `CHANGELOG.md`.
+   - Opened PR #69 and merged into `main` (`1540041`).
+   - Tagged and pushed annotated tag `v1.5.2`.
+4. **Housekeeping & Planning Sync**:
+   - Synchronized `.planning/STATE.md` and `.planning/ROADMAP.md` (recorded v1.4.0 through v1.5.2 history; scoped v1.6.0 candidates).
+   - Pruned merged local and remote fix branches (`fix/v1.5.1-review-findings`, `fix/v1.5.2-review-remediations`).
+   - Pushed planning sync to `origin/main` (`751b49d`).
 
-## 2. User decisions (verbatim)
-- "yes" — start a v1.5.1 fix branch, TDD per finding, run the gate before any push.
-- "yes do 7-10 before opening PR"
-- "make a CHANGELOG.md change log. back-fill it with history. commit and push"
-- "tag v1.4.0 (b084531) and v1.5.0 (0b7295d) so the history lines up"
-- "yes" — write this checkpoint.
+## 2. Current State
+- **Branch**: `main` (in sync with `origin/main`, clean working tree).
+- **Latest Release Tag**: `v1.5.2` at `1540041`.
+- **Latest Commit**: `751b49d` (`docs(planning): update ROADMAP and STATE for v1.5.0-v1.5.2 releases`).
+- **Open PRs / Issues**: 0 open PRs, 0 open issues.
+- **Background Processes**: None.
 
-## 3. Current state
-- **Branch**: `fix/v1.5.1-review-findings`, in sync with origin, clean except this file.
-- **PR**: #68 (https://github.com/bsommers/OntoLogic/pull/68), OPEN, MERGEABLE. **Not merged.**
-- **Version**: 1.5.1 in `package.yaml` and `ontologic.cabal` (on the branch only).
-- **Tags pushed**: v1.4.0 → b084531, v1.5.0 → 0b7295d (annotated, "Release vX: ..." style).
-  v1.5.1 is NOT tagged (tag after merge).
-- **Background processes**: none.
+## 3. Verification State (Verified 2026-09-28)
+- `stack test --ghc-options="-Wall -Werror"`: 440 examples, 0 failures.
+- `./gradlew :models-java:compileJava`: PASSED.
+- `./scripts/regenerate_examples.sh`: 37 files regenerated, 0 diffs.
+- `go vet`, `rustc`, `z3`, `cvc5`, `python3`, `d2`, `mmdc`: all passed.
 
-## 4. Commits on the branch (after 0b86a8f on main)
-- `5060b2a` fix(fol): user predicates classified once in makeEnv (`envUserPreds`), declared as
-  `up_<name>`, Entity-sorted args only, inconsistent arities skipped (items 1–4)
-- `d418ebc` fix(linter): sound propositional abstraction: existential axioms checked one at a
-  time with universals; typed-quantifier guards kept; DPLL only when Horn found no global
-  contradiction; deletion-minimized "Involved" list (items 5–6)
-- `637887b` fix(emit): per-line comment prefix; warning added once in `Targets.withWarning`;
-  Java → `package-info.java`; OWL gets XML comment; JSON Schema none (items 7–9)
-- `c709a6d` refactor: `nubOrd` from `Data.Containers.ListUtils` (item 10)
-- `ea53134` chore(release): bump version to 1.5.1
-- `f22dea3` docs: add CHANGELOG.md back-filled from git history
-- `bf31efb` docs(changelog): link v1.4.0 and v1.5.0 to their new tags
+## 4. Key Commits & Tags
+- `5983aaa`: `Merge pull request #68 from bsommers/fix/v1.5.1-review-findings` (tag: `v1.5.1`)
+- `d9b78c4`: `fix: review remediations (FOL user pred sort guard, multi-var SAT, Go string escape, CRLF)`
+- `b835a5c`: `chore(release): bump version to 1.5.2 and update CHANGELOG`
+- `1540041`: `Merge pull request #69 from bsommers/fix/v1.5.2-review-remediations` (tag: `v1.5.2`)
+- `751b49d`: `docs(planning): update ROADMAP and STATE for v1.5.0-v1.5.2 releases`
 
-## 5. Verification (last run, 2026-09-28)
-- `stack test --ghc-options="-Wall -Werror"`: 435 examples, 0 failures.
-- `./gradlew :models-java:compileJava`: passed. `./scripts/regenerate_examples.sh`: no diffs.
-- `--solve` with z3 and cvc5 on all 14 examples: same results as before the change.
-- javac on `package-info.java`, d2, mmdc, XML parse of OWL: all passed.
-
-## 6. Known issues / dead ends
-- **GitHub Actions fails in ~2s with no steps** on PR #68 and on `main` since 2026-09-26.
-  Looks like an account/billing/quota problem, not code. Not investigated further.
-- The mmdc snap cannot read `/tmp`; run it on files inside the repo, then delete them.
-- `stack exec` prints a harmless "ghcup: not found" hook warning.
-
-## 7. Authorizations
-- Merging PR #68 requires an explicit user command (CLAUDE.md merge gate). None given.
-- Pushing to the PR branch and pushing tags v1.4.0/v1.5.0 was authorized for those actions
-  only. Re-confirm any other outward-facing action after reset.
-
-## 8. Next step
-Wait for the user. Likely: investigate the Actions failure
-(`gh run view 36497550683 --json jobs`) or merge #68 on explicit approval, then
-`git tag -a v1.5.1 <merge commit>`, push it, and date the 1.5.1 section in CHANGELOG.md.
+## 5. Candidate Next Steps (v1.6.0 Planning)
+- **Vampire Prover Bridge**: Native integration with Vampire theorem prover using TPTP format emission alongside Z3 and CVC5.
+- **SQL / Relational Schema Target**: PostgreSQL / ANSI SQL DDL emitter with tables, foreign keys, and check constraints.
+- **LSP Language Features**: Semantic tokens, hover documentation, rename symbol refactoring, and code formatting provider.
