@@ -7,6 +7,32 @@ All notable changes to OntoLogic are recorded here. The format follows
 Entries before 1.5.1 were back-filled from git history. v1.4.0 and v1.5.0 were
 tagged after the fact, on their version-bump commits.
 
+## [1.5.2] - 2026-09-28
+
+Post-v1.5.1 review remediations: FOL sort safety, multi-variable SAT abstraction, Go string escaping, and CRLF comment normalization.
+
+### Fixed
+- **FOL translation:** arguments to registered user predicates are checked
+  during translation to strictly require Entity sorts; property applications
+  and arithmetic terms are rejected with a clear diagnostic instead of causing
+  an SMT solver sort mismatch.
+- **FOL translation:** shorthand property equality and comparison expressions
+  guard against variable shadowing (`prop notElem bound`) so bound variables
+  sharing a name with a property are translated as variable equality.
+- **Linter:** multi-variable existential axioms are excluded from propositional
+  abstraction (`countExistentials == 1` only), avoiding false-positive
+  contradiction errors when distinct existential variables satisfy disjoint
+  concepts.
+- **Go emitter:** `escapeGo` uses full string escaping (`escapeTargetString`),
+  properly escaping `\n`, `\r`, `\t`, and quotes so multiline conditional
+  constraint descriptions compile cleanly with `go vet`.
+- **Emitters:** `splitLines` in `IR.hs` normalizes CRLF (`\r\n`) without
+  producing empty comment lines.
+
+### Refactored
+- **FOL translation:** deduplicated symbol declarations across `buildTheory`
+  and `buildNamedTheory` via shared `commonDecls`.
+
 ## [1.5.1] - 2026-09-28
 
 Fixes for the code-review findings on v1.5.0 (#68).
@@ -179,6 +205,7 @@ First tagged release.
 ### Changed
 - License changed to Apache 2.0.
 
+[1.5.2]: https://github.com/bsommers/OntoLogic/compare/v1.5.1...v1.5.2
 [1.5.1]: https://github.com/bsommers/OntoLogic/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/bsommers/OntoLogic/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/bsommers/OntoLogic/compare/v1.3.0...v1.4.0

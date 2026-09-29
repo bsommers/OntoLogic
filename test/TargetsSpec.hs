@@ -80,6 +80,12 @@ spec = describe "Shared emit-target table (#34)" $ do
                     tailLines = dropWhile (not . (warning `isInfixOf`)) (lines out)
                 (n, filter (not . (prefix `isPrefixOf`)) tailLines) `shouldBe` (n, [])
 
+        it "normalizes CRLF without producing empty comment lines" $ do
+            let regCRLF = load "(def-concept Doc) (def-property label Doc String) (forall (x) (or (Doc x) (eq label \"a\\r\\nb\")))"
+                out = concatMap snd (maybe (error "go") (\t -> targetEmit t defaultEmitOptions regCRLF) (lookupTarget "go"))
+                warningLines = dropWhile (not . (warning `isInfixOf`)) (lines out)
+            filter (== "// ") warningLines `shouldBe` []
+
         it "writes the Java warning once, in package-info.java" $ do
             let files = emitFor "java"
             [ f | (f, c) <- files, warning `isInfixOf` c ] `shouldBe` ["package-info.java"]

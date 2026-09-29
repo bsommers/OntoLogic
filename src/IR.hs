@@ -200,9 +200,7 @@ formatUnmappedWarning style ir
   where
     body = header : [ "  " ++ l | ax <- irUnmappedAxioms ir, l <- splitLines (formatFOL ax) ]
     header = "WARNING: The following axioms could not be mapped to field constraints:"
-    splitLines s = case break (`elem` ("\r\n" :: String)) s of
-        (l, [])       -> [l]
-        (l, _ : rest) -> l : splitLines rest
+    splitLines = lines . filter (/= '\r')
     -- "--" may not appear inside an XML comment.
     xmlSafe ('-' : '-' : rest) = "- " ++ xmlSafe ('-' : rest)
     xmlSafe (c : rest)         = c : xmlSafe rest

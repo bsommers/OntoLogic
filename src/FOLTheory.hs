@@ -92,26 +92,29 @@ userPredDecls env = concatMap (\(p, arity) ->
     "(declare-fun " ++ userPred p ++ " (" ++ unwords (replicate arity "Entity") ++ ") Bool)\n"
     ) (declaredUserPreds env)
 
+commonDecls :: Env -> [(Name, Int)] -> String
+commonDecls env funs =
+    concatMap (\c -> "(declare-fun " ++ conceptPred c ++ " (Entity) Bool)\n") (envConcepts env) ++
+    concatMap (\r ->
+        let sig = Map.findWithDefault ["Entity", "Entity"] r (envRelSigs env)
+            sorts = map (const "Entity") sig
+        in "(declare-fun " ++ relPred r ++ " (" ++ unwords sorts ++ ") Bool)\n"
+    ) (envRelations env) ++
+    concatMap (\(p, t) -> "(declare-fun " ++ propFun p ++ " (Entity) " ++ mapSmtType t ++ ")\n") (Map.toList (envProps env)) ++
+    concatMap (\(f, arity) ->
+        if f `elem` arithmeticFuns
+        then ""
+        else "(declare-fun " ++ sanitizeIdent f ++ " (" ++ unwords (replicate arity "Entity") ++ ") Entity)\n"
+    ) funs ++
+    userPredDecls env
+
 buildTheory :: Registry -> Theory
 buildTheory reg =
     let env = makeEnv reg
         conceptNames = envConcepts env
-        relNames = envRelations env
         funs = nubOrd (concatMap extractFuns (axioms reg))
         decls =
-            concatMap (\c -> "(declare-fun " ++ conceptPred c ++ " (Entity) Bool)\n") conceptNames ++
-            concatMap (\r ->
-                let sig = Map.findWithDefault ["Entity", "Entity"] r (envRelSigs env)
-                    sorts = map (const "Entity") sig
-                in "(declare-fun " ++ relPred r ++ " (" ++ unwords sorts ++ ") Bool)\n"
-            ) relNames ++
-            concatMap (\(p, t) -> "(declare-fun " ++ propFun p ++ " (Entity) " ++ mapSmtType t ++ ")\n") (Map.toList (envProps env)) ++
-            concatMap (\(f, arity) ->
-                if f `elem` arithmeticFuns
-                then ""
-                else "(declare-fun " ++ sanitizeIdent f ++ " (" ++ unwords (replicate arity "Entity") ++ ") Entity)\n"
-            ) funs ++
-            userPredDecls env ++
+            commonDecls env funs ++
             concat [ "(assert (forall ((x Entity)) (=> (" ++ conceptPred c ++ " x) (" ++ conceptPred p ++ " x))))\n"
                    | (c, Just p) <- nubOrd (concepts reg), p `elem` conceptNames ]
         results = [ (ax, translate env [] ax) | ax <- axioms reg ]
@@ -125,25 +128,12 @@ buildNamedTheory :: Registry -> (String, Map.Map String String)
 buildNamedTheory reg =
     let env = makeEnv reg
         conceptNames = envConcepts env
-        relNames = envRelations env
         funs = nubOrd (concatMap extractFuns (axioms reg))
         decls =
             "(set-option :produce-unsat-cores true)\n" ++
             "(set-logic ALL)\n" ++
             "(declare-sort Entity 0)\n" ++
-            concatMap (\c -> "(declare-fun " ++ conceptPred c ++ " (Entity) Bool)\n") conceptNames ++
-            concatMap (\r ->
-                let sig = Map.findWithDefault ["Entity", "Entity"] r (envRelSigs env)
-                    sorts = map (const "Entity") sig
-                in "(declare-fun " ++ relPred r ++ " (" ++ unwords sorts ++ ") Bool)\n"
-            ) relNames ++
-            concatMap (\(p, t) -> "(declare-fun " ++ propFun p ++ " (Entity) " ++ mapSmtType t ++ ")\n") (Map.toList (envProps env)) ++
-            concatMap (\(f, arity) ->
-                if f `elem` arithmeticFuns
-                then ""
-                else "(declare-fun " ++ sanitizeIdent f ++ " (" ++ unwords (replicate arity "Entity") ++ ") Entity)\n"
-            ) funs ++
-            userPredDecls env
+            commonDecls env funs
         hierPairs = [ (c, p) | (c, Just p) <- nubOrd (concepts reg), p `elem` conceptNames ]
         hierEntries = [ ( "hier_" ++ sanitizeIdent c ++ "_" ++ sanitizeIdent p
                         , "(assert (! (forall ((x Entity)) (=> (" ++ conceptPred c ++ " x) (" ++ conceptPred p ++ " x))) :named hier_" ++ sanitizeIdent c ++ "_" ++ sanitizeIdent p ++ "))\n"
@@ -242,11 +232,11 @@ translate env bound f = case f of
     Top         -> Right "true"
     Bottom      -> Right "false"
     Eq (Var prop) term
-        | Map.member prop (envProps env), Just val <- termVal term -> case bound of
+        | Map.member prop (envProps env), prop `notElem` bound, Just val <- termVal term -> case bound of
             [] -> Left ("comparison on " ++ prop ++ " outside any quantifier")
             (subject : _) -> comparison OpEq subject prop val
     Eq term (Var prop)
-        | Map.member prop (envProps env), Just val <- termVal term -> case bound of
+        | Map.member prop (envProps env), prop `notElem` bound, Just val <- termVal term -> case bound of
             [] -> Left ("comparison on " ++ prop ++ " outside any quantifier")
             (subject : _) -> comparison OpEq subject prop val
     Eq t1 t2    -> do
@@ -315,7 +305,7 @@ translate env bound f = case f of
             Right ("(" ++ relPred name ++ " " ++ unwords argStrs ++ ")")
 
     predicate opStr [Var prop, term]
-        | Just op <- parseCompOp opStr, Just val <- termVal term = case bound of
+        | prop `notElem` bound, Just op <- parseCompOp opStr, Just val <- termVal term = case bound of
             [] -> Left ("comparison on " ++ prop ++ " outside any quantifier")
             (subject : _) -> comparison op subject prop val
 
@@ -327,10 +317,13 @@ translate env bound f = case f of
     predicate name args
         | Just arities <- Map.lookup name (envUserPreds env), length args `elem` arities =
             case arities of
-                [_] | all isTermBoundVar args -> do
+                [_] | not (all termVarsBound args) ->
+                    Left ("unbound variable in predicate " ++ name)
+                [_] | not (all isBoundEntityTerm args) ->
+                    Left ("argument in user predicate " ++ name ++ " is not Entity-sorted")
+                [_] -> do
                     argStrs <- mapM translateTerm args
                     Right ("(" ++ userPred name ++ " " ++ unwords argStrs ++ ")")
-                [_] -> Left ("unbound variable in predicate " ++ name)
                 _ -> Left ("predicate " ++ name ++ " used with inconsistent arities " ++ intercalate ", " (map show (L.sort arities)))
 
     predicate name args = Left ("unsupported predicate " ++ name ++ "/" ++ show (length args))
@@ -342,9 +335,16 @@ translate env bound f = case f of
     isTermBoundOrConstant (Constant _) = True
     isTermBoundOrConstant (Apply _ subArgs) = all isTermBoundOrConstant subArgs
 
-    isTermBoundVar (Var v) = v `elem` bound
-    isTermBoundVar (Apply _ subArgs) = all isTermBoundVar subArgs
-    isTermBoundVar (Constant _) = False
+    termVarsBound (Var v) = v `elem` bound
+    termVarsBound (Constant _) = True
+    termVarsBound (Apply _ subArgs) = all termVarsBound subArgs
+
+    isBoundEntityTerm (Var v) = v `elem` bound
+    isBoundEntityTerm (Constant _) = False
+    isBoundEntityTerm (Apply fn subArgs) =
+        not (Map.member fn (envProps env))
+        && fn `notElem` arithmeticFuns
+        && all isBoundEntityTerm subArgs
 
     termVal (Constant v) = Just v
     termVal (Var v) | map toLower v `elem` ["true", "false"] = Just v

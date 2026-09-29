@@ -184,7 +184,7 @@ invertCompOp "lte" = "gte"
 invertCompOp op    = op
 
 escapeGo :: String -> String
-escapeGo = concatMap (\c -> if c == '"' then "\\\"" else [c])
+escapeGo = escapeTargetString
 
 isNumber :: String -> Bool
 isNumber s = case (readMaybe s :: Maybe Double) of

@@ -246,3 +246,27 @@ spec = describe "FOL theory translation (#18)" $ do
                 , "predicate Adj used with inconsistent arities 1, 2" ]
             theoryDecls th `shouldNotContain` "Adj"
             solverAccepts "cvc5" reg
+
+        it "rejects non-Entity arguments to registered user predicates during translation" $ do
+            let reg = load $ unlines
+                    [ "(def-concept Device)"
+                    , "(def-property temperature Device Integer)"
+                    , "(forall (x) (implies (Device x) (Hot x)))"
+                    , "(forall (x) (implies (Device x) (Hot (temperature x))))"
+                    ]
+                th = buildTheory reg
+            map snd (theorySkipped th) `shouldBe` ["argument in user predicate Hot is not Entity-sorted"]
+            theoryDecls th `shouldContain` "(declare-fun up_Hot (Entity) Bool)\n"
+            solverAccepts "z3" reg
+
+        it "does not misinterpret bound variables as property shorthand" $ do
+            let reg = load $ unlines
+                    [ "(def-concept Device)"
+                    , "(def-property capacity Device Integer)"
+                    , "(forall (d capacity) (implies (Device d) (= capacity d)))"
+                    ]
+                th = buildTheory reg
+            theorySkipped th `shouldBe` []
+            theoryAxioms th `shouldBe`
+                ["(assert (forall ((v_d Entity)) (forall ((v_capacity Entity)) (=> (is_Device v_d) (= v_capacity v_d)))))\n"]
+            solverAccepts "z3" reg
