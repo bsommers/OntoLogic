@@ -75,7 +75,7 @@ spec = describe "Shared emit-target table (#34)" $ do
                 (n, sum (map (count warning . snd) (emitFor n))) `shouldBe` (n, 1)
 
         it "comments every line of a multi-line axiom" $
-            forM_ [("python", "#"), ("go", "//"), ("rust", "//"), ("smt", ";"), ("graphql", "#"), ("mermaid", "%%")] $ \(n, prefix) -> do
+            forM_ [("python", "#"), ("go", "//"), ("rust", "//"), ("smt", ";"), ("graphql", "#"), ("mermaid", "%%"), ("sql", "--")] $ \(n, prefix) -> do
                 let out = concatMap snd (emitFor n)
                     tailLines = dropWhile (not . (warning `isInfixOf`)) (lines out)
                 (n, filter (not . (prefix `isPrefixOf`)) tailLines) `shouldBe` (n, [])
