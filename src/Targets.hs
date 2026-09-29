@@ -28,6 +28,7 @@ import Emitters.Mermaid (emitMermaid)
 import Emitters.D2 (emitD2)
 import Emitters.Protobuf (emitProtobuf)
 import Emitters.Cpp (emitCpp)
+import Emitters.Sql (emitSql)
 
 -- | Options that emitters may consult.
 data EmitOptions = EmitOptions
@@ -95,10 +96,12 @@ targets =
     , Target "d2" [] "D2 diagram" Nothing (withWarning hash (single "diagram.d2" emitD2))
     , Target "protobuf" ["proto", "proto3"] "Protocol Buffers schema" Nothing (withWarning slashes (single "schema.proto" emitProtobuf))
     , Target "cpp" ["c++"] "C++20 models" (Just "C++") (withWarning slashes (single "models.hpp" emitCpp))
+    , Target "sql" ["postgres", "postgresql", "ddl"] "PostgreSQL DDL schema" (Just "SQL") (withWarning dashes (single "schema.sql" emitSql))
     ]
   where
     hash = LineComment "#"
     slashes = LineComment "//"
+    dashes = LineComment "--"
 
 lookupTarget :: String -> Maybe Target
 lookupTarget t =

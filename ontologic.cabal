@@ -55,6 +55,7 @@ library
       Emitters.Rust
       Emitters.Shacl
       Emitters.SMT
+      Emitters.Sql
       Emitters.TypeScript
       FOLTheory
       IR
@@ -104,6 +105,7 @@ executable ontologic-exe
       Emitters.Rust
       Emitters.Shacl
       Emitters.SMT
+      Emitters.Sql
       Emitters.TypeScript
       FOLTheory
       IR
@@ -199,6 +201,7 @@ test-suite ontologic-test
       SMTSpec
       SoftwareSystemsSpec
       SolverSpec
+      SqlSpec
       StandardLibrarySpec
       TargetsSpec
       TelemetryMonitoringSpec
