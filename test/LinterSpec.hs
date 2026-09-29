@@ -116,6 +116,16 @@ spec = describe "lint findings carry their symbol (#27)" $ do
                     }
             satMessages reg `shouldBe` []
 
+        it "does not flag multi-variable existentials as contradictory with disjointness" $ do
+            let reg = emptyRegistry
+                    { concepts = [("A", Nothing), ("B", Nothing)]
+                    , axioms =
+                        [ Exists "x" (Exists "y" (And (a "x") (b "y")))
+                        , ForAll "z" (Or (Not (a "z")) (Not (b "z")))
+                        ]
+                    }
+            satMessages reg `shouldBe` []
+
         it "still flags an existential that contradicts a universal" $ do
             let reg = emptyRegistry
                     { concepts = [("A", Nothing)]

@@ -137,6 +137,19 @@ spec = describe "generated code compiles (#25)" $ do
         (code, out, err) <- runIn dir go ["vet", "./..."]
         (code, out ++ err) `shouldBe` (ExitSuccess, "")
 
+    it "go vet accepts conditional constraints with newlines and quotes in description" $ withTool "go" $ \go -> do
+        let multilineDesc = either (error . errorBundlePretty) id . parse parseRegistry "t" . pack $ unlines
+                [ "(def-concept Order)"
+                , "(def-property total Order Integer)"
+                , "(def-property status Order String)"
+                , "(forall (o) (implies (= (status o) \"pending\\nreview\") (gt total 0)))"
+                ]
+        dir <- tmpDir "go-multiline"
+        writeFile (dir </> "go.mod") "module models\n\ngo 1.21\n"
+        writeFile (dir </> "models.go") (emitGo multilineDesc)
+        (code, out, err) <- runIn dir go ["vet", "./..."]
+        (code, out ++ err) `shouldBe` (ExitSuccess, "")
+
     it "rustc compiles the three-level Rust output" $ withTool "rustc" $ \rustc -> do
         dir <- tmpDir "rust"
         writeFile (dir </> "models.rs") (emitRust threeLevel)

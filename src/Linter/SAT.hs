@@ -82,13 +82,13 @@ stripQuantifiers cs = go
         | otherwise        = go f
     go f                   = f
 
--- | True when the quantifier prefix contains an existential. Free variables count as universal.
-isExistential :: FOL -> Bool
-isExistential (ForAll _ f)        = isExistential f
-isExistential (TypedForAll _ _ f) = isExistential f
-isExistential (Exists _ _)        = True
-isExistential (TypedExists _ _ _) = True
-isExistential _                   = False
+-- | Count the existential quantifiers in the formula's outer quantifier prefix.
+countExistentials :: FOL -> Int
+countExistentials (ForAll _ f)        = countExistentials f
+countExistentials (TypedForAll _ _ f) = countExistentials f
+countExistentials (Exists _ f)        = 1 + countExistentials f
+countExistentials (TypedExists _ _ f) = 1 + countExistentials f
+countExistentials _                   = 0
 
 -- | Convert formula to Negation Normal Form (NNF).
 toNNF :: FOL -> FOL
@@ -147,8 +147,8 @@ registryToClauses reg = (inheritanceClauses ++ concat universals, existentials)
         | (child, Just parent) <- concepts reg
         ]
     indexed = zip [1..] (axioms reg)
-    universals   = [ axiomClauses idx ax | (idx, ax) <- indexed, not (isExistential ax) ]
-    existentials = [ axiomClauses idx ax | (idx, ax) <- indexed, isExistential ax ]
+    universals   = [ axiomClauses idx ax | (idx, ax) <- indexed, countExistentials ax == 0 ]
+    existentials = [ axiomClauses idx ax | (idx, ax) <- indexed, countExistentials ax == 1 ]
     axiomClauses idx ax =
         map (\lits -> Clause lits (classifyOrigin idx ax lits)) (toCNFClauses (toNNF (stripQuantifiers conceptNames ax)))
     classifyOrigin idx ax lits =
