@@ -10,9 +10,14 @@ module LSP
     , applyRangeChange
     , extractJsonRange
     , extractNewDocumentText
+    , computeSemanticTokens
+    , formatLogicDocument
+    , findSymbolOccurrences
+    , getHoverInfo
     ) where
 
 import System.IO (Handle, hFlush, stdout, stdin, hSetBinaryMode, hIsEOF)
+import System.Directory (doesFileExist)
 import Control.Concurrent (forkIO, killThread)
 import Control.Concurrent.MVar (newMVar, readMVar, takeMVar, putMVar, modifyMVar, modifyMVar_)
 import qualified Data.ByteString as BS
@@ -27,7 +32,7 @@ import Data.Void (Void)
 import System.FilePath (takeDirectory)
 import Loader (stdlibSearchPaths, loadImportFrom)
 import Data.List (isPrefixOf, isInfixOf)
-import Data.Char (isAlphaNum, isSpace, isHexDigit, chr)
+import Data.Char (isAlphaNum, isSpace, isHexDigit, chr, isUpper, isDigit)
 
 import OntoLogic
 import Parser (parseRegistry, parseRegistryWithSource)
@@ -145,6 +150,9 @@ handleLSPRequest state rawJson =
                        "\"completionProvider\":{\"triggerCharacters\":[\"(\",\" \",\"\\\"\"]}," ++
                        "\"hoverProvider\":true," ++
                        "\"definitionProvider\":true," ++
+                       "\"renameProvider\":{\"prepareProvider\":true}," ++
+                       "\"documentFormattingProvider\":true," ++
+                       "\"semanticTokensProvider\":{\"legend\":" ++ semanticLegendJson ++ ",\"full\":true}," ++
                        "\"codeActionProvider\":true," ++
                        "\"executeCommandProvider\":{\"commands\":[\"ontologic.solve\",\"ontologic.explainUnsat\",\"ontologic.inspectModel\"]}" ++
                        "}}}"
@@ -170,14 +178,14 @@ handleLSPRequest state rawJson =
             in (newState, Nothing, [notif])
 
         "textDocument/completion" ->
-            let uri = extractJsonString "uri" rawJson
+            let uri = extractJsonUri rawJson
                 reg = Map.findWithDefault emptyRegistry uri (lspRegistries state)
                 items = getCompletions reg
                 resp = "{\"jsonrpc\":\"2.0\",\"id\":" ++ formatId reqId ++ ",\"result\":[" ++ items ++ "]}"
             in (state, Just resp, [])
 
         "textDocument/hover" ->
-            let uri = extractJsonString "uri" rawJson
+            let uri = extractJsonUri rawJson
                 line = extractJsonInt "line" rawJson
                 char = extractJsonInt "character" rawJson
                 content = Map.findWithDefault "" uri (lspDocs state)
@@ -188,8 +196,65 @@ handleLSPRequest state rawJson =
                     Nothing -> "{\"jsonrpc\":\"2.0\",\"id\":" ++ formatId reqId ++ ",\"result\":null}"
             in (state, Just resp, [])
 
+        "textDocument/semanticTokens/full" ->
+            let uri = extractJsonUri rawJson
+                content = Map.findWithDefault "" uri (lspDocs state)
+                reg = Map.findWithDefault emptyRegistry uri (lspRegistries state)
+                toksData = computeSemanticTokens content reg
+                resp = "{\"jsonrpc\":\"2.0\",\"id\":" ++ formatId reqId ++ ",\"result\":{\"data\":[" ++ intercalateComma (map show toksData) ++ "]}}"
+            in (state, Just resp, [])
+
+        "textDocument/rename" ->
+            let uri = extractJsonUri rawJson
+                line = extractJsonInt "line" rawJson
+                char = extractJsonInt "character" rawJson
+                newName = extractJsonString "newName" rawJson
+                content = Map.findWithDefault "" uri (lspDocs state)
+                reg = Map.findWithDefault emptyRegistry uri (lspRegistries state)
+                word = getWordAtPosition content line char
+            in if null word || isKeyword word
+               then let errResp = "{\"jsonrpc\":\"2.0\",\"id\":" ++ formatId reqId ++ ",\"error\":{\"code\":-32602,\"message\":\"Cannot rename keyword or empty symbol\"}}"
+                    in (state, Just errResp, [])
+               else if not (isValidSymbolName newName)
+               then let errResp = "{\"jsonrpc\":\"2.0\",\"id\":" ++ formatId reqId ++ ",\"error\":{\"code\":-32602,\"message\":\"Invalid new symbol name: '" ++ escapeJson newName ++ "'\"}}"
+                    in (state, Just errResp, [])
+               else if not (isRenameableSymbol reg content word)
+               then let errResp = "{\"jsonrpc\":\"2.0\",\"id\":" ++ formatId reqId ++ ",\"error\":{\"code\":-32602,\"message\":\"Symbol '" ++ escapeJson word ++ "' is not a declared concept, property, or relation\"}}"
+                    in (state, Just errResp, [])
+               else let edits = computeRenameEdits uri content word newName
+                        resp = "{\"jsonrpc\":\"2.0\",\"id\":" ++ formatId reqId ++ ",\"result\":{\"changes\":{\"" ++ escapeJson uri ++ "\":[" ++ intercalateComma edits ++ "]}}}"
+                    in (state, Just resp, [])
+
+        "textDocument/prepareRename" ->
+            let uri = extractJsonUri rawJson
+                line = extractJsonInt "line" rawJson
+                char = extractJsonInt "character" rawJson
+                content = Map.findWithDefault "" uri (lspDocs state)
+                reg = Map.findWithDefault emptyRegistry uri (lspRegistries state)
+                word = getWordAtPosition content line char
+            in if null word || isKeyword word || not (isRenameableSymbol reg content word)
+               then let resp = "{\"jsonrpc\":\"2.0\",\"id\":" ++ formatId reqId ++ ",\"result\":null}"
+                    in (state, Just resp, [])
+               else let (sChar, eChar) = getWordCharRange content line char word
+                        resp = "{\"jsonrpc\":\"2.0\",\"id\":" ++ formatId reqId ++ ",\"result\":{\"range\":{\"start\":{\"line\":" ++ show line ++ ",\"character\":" ++ show sChar ++ "},\"end\":{\"line\":" ++ show line ++ ",\"character\":" ++ show eChar ++ "}},\"placeholder\":\"" ++ escapeJson word ++ "\"}}"
+                    in (state, Just resp, [])
+
+        "textDocument/formatting" ->
+            let uri = extractJsonUri rawJson
+                tabSize = extractTabSize rawJson
+                content = Map.findWithDefault "" uri (lspDocs state)
+            in if null content
+               then let resp = "{\"jsonrpc\":\"2.0\",\"id\":" ++ formatId reqId ++ ",\"result\":[]}"
+                    in (state, Just resp, [])
+               else let formatted = formatLogicDocument content tabSize
+                        totalLines = length (lines content)
+                        lastLineLen = if null (lines content) then 0 else length (last (lines content))
+                        edit = "{\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":" ++ show totalLines ++ ",\"character\":" ++ show lastLineLen ++ "}},\"newText\":\"" ++ escapeJson formatted ++ "\"}"
+                        resp = "{\"jsonrpc\":\"2.0\",\"id\":" ++ formatId reqId ++ ",\"result\":[" ++ edit ++ "]}"
+                    in (state, Just resp, [])
+
         "textDocument/definition" ->
-            let uri = extractJsonString "uri" rawJson
+            let uri = extractJsonUri rawJson
                 line = extractJsonInt "line" rawJson
                 char = extractJsonInt "character" rawJson
                 content = Map.findWithDefault "" uri (lspDocs state)
@@ -197,7 +262,7 @@ handleLSPRequest state rawJson =
             in (state, Just (definitionResponse reqId loc), [])
 
         "textDocument/codeAction" ->
-            let uri = extractJsonString "uri" rawJson
+            let uri = extractJsonUri rawJson
                 actions =
                     [ "{\"title\":\"Verify SMT Consistency (AutoProver)\",\"kind\":\"quickfix\",\"command\":{\"title\":\"Verify SMT Consistency\",\"command\":\"ontologic.solve\",\"arguments\":[\"" ++ escapeJson uri ++ "\"]}}"
                     , "{\"title\":\"Explain SMT Unsatisfiable Core\",\"kind\":\"quickfix\",\"command\":{\"title\":\"Explain UNSAT\",\"command\":\"ontologic.explainUnsat\",\"arguments\":[\"" ++ escapeJson uri ++ "\"]}}"
@@ -348,6 +413,19 @@ handleLSPRequestIO state raw
             Just l  -> return (Just l)
             Nothing -> searchImports word (Map.findWithDefault [] uri (lspImportFiles state))
         return (state, Just (definitionResponse (extractJsonId raw) loc), [])
+    | method `elem` ["textDocument/semanticTokens/full", "textDocument/rename", "textDocument/prepareRename", "textDocument/formatting", "textDocument/hover"] = do
+        case Map.lookup uri (lspDocs state) of
+            Just _ -> return (handleLSPRequest state raw)
+            Nothing -> case uriToPath uri of
+                Just p -> do
+                    exists <- doesFileExist p
+                    if exists
+                        then do
+                            content <- readFile p
+                            let (st, _) = updateDoc state uri content
+                            return (handleLSPRequest st raw)
+                        else return (handleLSPRequest state raw)
+                Nothing -> return (handleLSPRequest state raw)
     | method == "workspace/executeCommand" = do
         let cmd = extractJsonString "command" raw
             reqId = extractJsonId raw
@@ -425,7 +503,9 @@ getHoverInfo content line char reg =
                     Nothing -> ""
                 props = compProperties cls
                 propLines = if null props then "" else "\n- **Properties:**\n" ++ unlines (map formatPropHover props)
-            in Just $ "### Concept `" ++ compClassName cls ++ "`" ++ parentStr ++ propLines
+                docLines = getDocCommentBefore content ("def-concept " ++ word)
+                docStr = if null docLines then "" else "\n\n" ++ docLines
+            in Just $ "### Concept `" ++ compClassName cls ++ "`" ++ parentStr ++ propLines ++ docStr
         [] -> case filter (\p -> propName p == word) (properties reg) of
             (p:_) ->
                 let cardStr = case propCardinality p of
@@ -434,14 +514,72 @@ getHoverInfo content line char reg =
                     defStr = case propDefault p of
                         Nothing -> ""
                         Just d  -> "\n- **Default:** `" ++ d ++ "`"
-                in Just $ "### Property `" ++ propName p ++ "`\n- **Domain:** `" ++ domain p ++ "`\n- **Type:** `" ++ show (rangeType p) ++ "`" ++ cardStr ++ defStr
+                    docLines = getDocCommentBefore content ("def-property " ++ word)
+                    docStr = if null docLines then "" else "\n\n" ++ docLines
+                in Just $ "### Property `" ++ propName p ++ "`\n- **Domain:** `" ++ domain p ++ "`\n- **Type:** `" ++ show (rangeType p) ++ "`" ++ cardStr ++ defStr ++ docStr
             [] -> case filter (\r -> relName r == word) (relations reg) of
                 (r:_) ->
                     let cardStr = case relCardinality r of
                             CardDefault -> ""
                             c -> "\n- **Cardinality:** `" ++ cardinalityToString c ++ "`"
-                    in Just $ "### Relation `" ++ relName r ++ "`\n- **Domain:** `" ++ relDomain r ++ "`\n- **Range:** `" ++ relRange r ++ "`" ++ cardStr
-                [] -> Nothing
+                        sigStr = if length (relSignature r) > 2
+                                 then "\n- **Signature:** `" ++ unwords (relSignature r) ++ "`"
+                                 else ""
+                        docLines = getDocCommentBefore content ("def-relation " ++ word)
+                        docStr = if null docLines then "" else "\n\n" ++ docLines
+                    in Just $ "### Relation `" ++ relName r ++ "`\n- **Domain:** `" ++ relDomain r ++ "`\n- **Range:** `" ++ relRange r ++ "`" ++ cardStr ++ sigStr ++ docStr
+                [] -> getKeywordHover word
+
+getDocCommentBefore :: String -> String -> String
+getDocCommentBefore content defPattern =
+    let allLines = lines content
+    in case [ idx | (idx, l) <- zip [0..] allLines, defPattern `isInfixOf` l ] of
+        (defIdx:_) ->
+            let preceding = take defIdx allLines
+                commentLines = reverse (takeWhile isComment (reverse preceding))
+                cleanLines = filter (not . isDividerLine) (map cleanComment commentLines)
+            in unlines (filter (not . null) cleanLines)
+        [] -> ""
+  where
+    isComment l = let t = dropWhile isSpace l in ";" `isPrefixOf` t
+    cleanComment l =
+        let t = dropWhile isSpace l
+            noSemicolons = dropWhile (\c -> c == ';' || c == ' ') t
+        in dropWhile (== '|') (dropWhile isSpace noSemicolons)
+
+isDividerLine :: String -> Bool
+isDividerLine s =
+    let t = dropWhile (\c -> c == ';' || c == ' ' || c == '-') s
+    in not (null t) && all (`elem` ("=-_*~#" :: String)) t
+
+getKeywordHover :: String -> Maybe String
+getKeywordHover "def-concept" = Just "### Keyword `def-concept`\nDeclares an ontological concept (class) in the taxonomy, optionally inheriting from a parent concept.\n\n**Syntax:** `(def-concept <Name> [<Parent>])`"
+getKeywordHover "def-property" = Just "### Keyword `def-property`\nDeclares a strongly typed datatype property associated with a domain concept.\n\n**Syntax:** `(def-property <name> <Domain> <Type> [:cardinality <card>] [:default <val>])`"
+getKeywordHover "def-relation" = Just "### Keyword `def-relation`\nDeclares an object property or n-ary relation between domain and range concepts.\n\n**Syntax:** `(def-relation <name> <Domain> <Range> ... [:cardinality <card>])`"
+getKeywordHover "def-axiom" = Just "### Keyword `def-axiom`\nDeclares a first-order logic axiom or semantic rule, with an optional description string.\n\n**Syntax:** `(def-axiom [\"description\"] <FOL-formula>)`"
+getKeywordHover "forall" = Just "### Keyword `forall`\nUniversal quantifier ($\\forall x$). Asserts that the enclosed formula holds for all individuals in the domain.\n\n**Syntax:** `(forall (x) ...)` or `(forall ((x Type)) ...)`"
+getKeywordHover "exists" = Just "### Keyword `exists`\nExistential quantifier ($\\exists x$). Asserts that there exists at least one individual satisfying the enclosed formula.\n\n**Syntax:** `(exists (x) ...)` or `(exists ((x Type)) ...)`"
+getKeywordHover "implies" = Just "### Keyword `implies`\nMaterial implication ($A \\implies B$). Asserts that if premise $A$ holds, conclusion $B$ must hold."
+getKeywordHover "iff" = Just "### Keyword `iff`\nLogical biconditional equivalence ($A \\iff B$). True when both $A$ and $B$ have the same truth value."
+getKeywordHover "and" = Just "### Keyword `and`\nLogical conjunction ($A \\land B$). True when all conjoined formulas hold."
+getKeywordHover "or" = Just "### Keyword `or`\nLogical disjunction ($A \\lor B$). True when at least one disjoined formula holds."
+getKeywordHover "not" = Just "### Keyword `not`\nLogical negation ($\\neg A$). Inverts the truth value of the enclosed formula."
+getKeywordHover "import" = Just "### Keyword `import`\nImports ontology declarations from an external `.logic` file.\n\n**Syntax:** `(import \"<path>\")`"
+getKeywordHover "namespace" = Just "### Keyword `namespace`\nDeclares a namespace prefix and optional IRI base URI for modular ontologies.\n\n**Syntax:** `(namespace <prefix> [\"<uri>\"])`"
+getKeywordHover "top" = Just "### Keyword `top`\nLogical truth constant ($\\top$ / True)."
+getKeywordHover "bottom" = Just "### Keyword `bottom`\nLogical absurdity or contradiction ($\\bot$ / False)."
+getKeywordHover "eq" = Just "### Operator `eq`\nEquality comparison ($x = y$)."
+getKeywordHover "ne" = Just "### Operator `ne`\nInequality comparison ($x \\neq y$)."
+getKeywordHover "gt" = Just "### Operator `gt`\nStrict greater-than inequality ($x > y$)."
+getKeywordHover "gte" = Just "### Operator `gte`\nGreater-than or equal inequality ($x \\ge y$)."
+getKeywordHover "lt" = Just "### Operator `lt`\nStrict less-than inequality ($x < y$)."
+getKeywordHover "lte" = Just "### Operator `lte`\nLess-than or equal inequality ($x \\le y$)."
+getKeywordHover "Integer" = Just "### Type `Integer`\nSigned integral number (e.g. `42`, `-10`)."
+getKeywordHover "Float" = Just "### Type `Float`\nSingle-precision floating-point number (e.g. `3.14`)."
+getKeywordHover "Double" = Just "### Type `Double`\nIEEE-754 double-precision floating-point number."
+getKeywordHover "String" = Just "### Type `String`\nUTF-8 textual string literal (e.g. `\"abc\"`)."
+getKeywordHover "Boolean" = Just "### Type `Boolean`\nTruth value: `True` or `False`."
+getKeywordHover _ = Nothing
 
 formatPropHover :: CompiledProperty -> String
 formatPropHover p =
@@ -499,8 +637,6 @@ getWordAtPosition content lineIdx charIdx =
                 wBefore = reverse (takeWhile isIdentChar (reverse before))
                 wAfter = takeWhile isIdentChar after
             in wBefore ++ wAfter
-  where
-    isIdentChar c = isAlphaNum c || c `elem` ("_:-" :: String)
 
 -- Helpers for minimal JSON parsing / formatting without heavy dependencies
 extractJsonString :: String -> String -> String
@@ -650,3 +786,321 @@ extractNewDocumentText rawJson oldDoc =
             in applyRangeChange sL sC eL eC replText oldDoc
         Nothing ->
             extractJsonString "text" rawJson
+
+-- | Check if character is part of an identifier in OntoLogic DSL.
+isIdentChar :: Char -> Bool
+isIdentChar c = isAlphaNum c || c `elem` ("_:-" :: String)
+
+-- | Validate whether a word is a DSL keyword or primitive.
+isKeyword :: String -> Bool
+isKeyword w = w `elem`
+    [ "def-concept", "def-property", "def-relation", "def-axiom"
+    , "forall", "exists", "implies", "iff", "and", "or", "not"
+    , "import", "namespace", "true", "false", "top", "bottom"
+    , "eq", "ne", "gt", "gte", "lt", "lte", "=", "!=", ">", ">=", "<", "<="
+    , ":cardinality", ":optional", ":default"
+    , "Integer", "Float", "Double", "String", "Boolean"
+    ]
+
+-- | Validate candidate identifier name for rename operations.
+isValidSymbolName :: String -> Bool
+isValidSymbolName [] = False
+isValidSymbolName (c:cs) =
+    not (isDigit c) &&
+    not (c `elem` (":-" :: String)) &&
+    all isIdentChar (c:cs) &&
+    not (isKeyword (c:cs))
+
+-- | Determine if a symbol in a document is a declared entity eligible for rename.
+isRenameableSymbol :: Registry -> String -> String -> Bool
+isRenameableSymbol reg content sym =
+    sym `elem` map fst (concepts reg) ||
+    sym `elem` map propName (properties reg) ||
+    sym `elem` map relName (relations reg) ||
+    any (definesWord sym) (lines content)
+
+-- | Character range (startChar, endChar) of the word under cursor.
+getWordCharRange :: String -> Int -> Int -> String -> (Int, Int)
+getWordCharRange content lineIdx charIdx word =
+    let allLines = lines content
+    in if lineIdx < 0 || lineIdx >= length allLines
+       then (charIdx, charIdx + length word)
+       else let lineStr = allLines !! lineIdx
+                (before, _) = splitAt charIdx lineStr
+                wBeforeLen = length (takeWhile isIdentChar (reverse before))
+                startChar = max 0 (charIdx - wBeforeLen)
+            in (startChar, startChar + length word)
+
+-- | Find all occurrences of a symbol as a whole token across a document.
+findSymbolOccurrences :: String -> String -> [(Int, Int, Int)]
+findSymbolOccurrences content sym =
+    [ (lIdx, c, length sym)
+    | (lIdx, lineStr) <- zip [0..] (lines content)
+    , c <- tokenOccurrencesInLine sym lineStr
+    ]
+
+-- | Find column positions of whole-token occurrences on a single line, ignoring comments and strings.
+tokenOccurrencesInLine :: String -> String -> [Int]
+tokenOccurrencesInLine sym lineStr = go 0 False lineStr
+  where
+    symLen = length sym
+    go _ _ [] = []
+    go _ False (';':_) = []
+    go col inStr ('\\':_:cs) = go (col + 2) inStr cs
+    go col inStr ('\\':[])   = go (col + 1) inStr []
+    go col inStr ('"':cs)    = go (col + 1) (not inStr) cs
+    go col True (_:cs)       = go (col + 1) True cs
+    go col False rest
+        | sym `isPrefixOf` rest && boundaryBefore col && boundaryAfter (drop symLen rest) =
+            col : go (col + symLen) False (drop symLen rest)
+        | otherwise =
+            go (col + 1) False (tail rest)
+
+    boundaryBefore 0 = True
+    boundaryBefore c = not (isIdentChar (lineStr !! (c - 1)))
+
+    boundaryAfter [] = True
+    boundaryAfter (c:_) = not (isIdentChar c)
+
+-- | Compute LSP TextEdit JSON objects to rename all occurrences of a symbol.
+computeRenameEdits :: String -> String -> String -> String -> [String]
+computeRenameEdits _uri content oldName newName =
+    let occurrences = findSymbolOccurrences content oldName
+    in map formatEdit occurrences
+  where
+    formatEdit (l, c, len) =
+        "{\"range\":{\"start\":{\"line\":" ++ show l ++ ",\"character\":" ++ show c ++
+        "},\"end\":{\"line\":" ++ show l ++ ",\"character\":" ++ show (c + len) ++
+        "}},\"newText\":\"" ++ escapeJson newName ++ "\"}"
+
+-- | Extract tab size formatting option with fallback to 2.
+extractTabSize :: String -> Int
+extractTabSize json =
+    case afterKey "options" json of
+        Just opts ->
+            let ts = extractJsonInt "tabSize" opts
+            in if ts <= 0 then 2 else ts
+        Nothing ->
+            let ts = extractJsonInt "tabSize" json
+            in if ts <= 0 then 2 else ts
+
+-- | JSON serialization of LSP Semantic Tokens Legend.
+semanticLegendJson :: String
+semanticLegendJson =
+    "{\"tokenTypes\":[\"keyword\",\"type\",\"class\",\"property\",\"function\",\"variable\",\"string\",\"number\",\"comment\",\"operator\"],\"tokenModifiers\":[]}"
+
+-- | Compute full delta-encoded semantic tokens array for a document.
+computeSemanticTokens :: String -> Registry -> [Int]
+computeSemanticTokens content reg =
+    let rawTokens = concat [ tokenizeLine lIdx l reg | (lIdx, l) <- zip [0..] (lines content) ]
+    in encodeSemanticTokens rawTokens
+
+-- | Encode sorted (line, col, len, typeIdx, modMask) tokens into relative delta integers.
+encodeSemanticTokens :: [(Int, Int, Int, Int, Int)] -> [Int]
+encodeSemanticTokens tokens = go 0 0 tokens
+  where
+    go _ _ [] = []
+    go prevLine prevChar ((l, c, len, tType, tMod) : rest) =
+        let deltaLine = l - prevLine
+            deltaChar = if deltaLine == 0 then c - prevChar else c
+        in deltaLine : deltaChar : len : tType : tMod : go l c rest
+
+-- | Tokenize a single line of OntoLogic source code for semantic highlighting.
+tokenizeLine :: Int -> String -> Registry -> [(Int, Int, Int, Int, Int)]
+tokenizeLine lIdx lineStr reg = scan "" (zip [0..] lineStr)
+  where
+    knownConcepts = map fst (concepts reg)
+    knownProps = map propName (properties reg)
+    knownRels = map relName (relations reg)
+
+    scan _ [] = []
+    scan prevW chars@((cIdx, c):cs)
+        | isSpace c = scan prevW cs
+        | c == ';' =
+            [(lIdx, cIdx, length chars, 8, 0)]
+        | c == '"' =
+            let (litChars, rest) = spanStringLit cs
+                strLen = 1 + length litChars
+            in (lIdx, cIdx, strLen, 6, 0) : scan prevW rest
+        | c == '(' || c == ')' =
+            scan prevW cs
+        | isDigit c || (c == '-' && case cs of { ((_, d):_) -> isDigit d; [] -> False }) =
+            let (numChars, rest) = spanNum chars
+                numLen = length numChars
+            in (lIdx, cIdx, numLen, 7, 0) : scan prevW rest
+        | isIdentChar c =
+            let (identChars, rest) = spanIdent chars
+                w = map snd identChars
+                wLen = length w
+                tType = classifyToken w prevW
+            in (lIdx, cIdx, wLen, tType, 0) : scan w rest
+        | otherwise =
+            scan prevW cs
+
+    spanStringLit [] = ([], [])
+    spanStringLit (ch1@(_, '\\') : ch2 : rest) =
+        let (lit, remChars) = spanStringLit rest
+        in (ch1 : ch2 : lit, remChars)
+    spanStringLit (ch1@(_, '\\') : []) =
+        ([ch1], [])
+    spanStringLit (ch@(_, '"') : rest) =
+        ([ch], rest)
+    spanStringLit (ch : rest) =
+        let (lit, remChars) = spanStringLit rest
+        in (ch : lit, remChars)
+
+    spanNum [] = ([], [])
+    spanNum (ch@(_, x) : rest)
+        | isDigit x || x `elem` (".-" :: String) =
+            let (num, remChars) = spanNum rest
+            in (ch : num, remChars)
+        | otherwise = ([], ch : rest)
+
+    spanIdent [] = ([], [])
+    spanIdent (ch@(_, x) : rest)
+        | isIdentChar x =
+            let (ident, remChars) = spanIdent rest
+            in (ch : ident, remChars)
+        | otherwise = ([], ch : rest)
+
+    classifyToken w prevW
+        | w `elem` dslKeywords = 0  -- keyword
+        | w `elem` dslTypes = 1     -- type
+        | w `elem` dslOperators = 9 -- operator
+        | w `elem` knownConcepts = 2 -- class
+        | w `elem` knownProps = 3    -- property
+        | w `elem` knownRels = 4     -- function
+        | prevW == "def-concept" = 2 -- class
+        | prevW == "def-property" = 3 -- property
+        | prevW == "def-relation" = 4 -- function
+        | prevW `elem` ["forall", "exists"] = 5 -- variable
+        | not (null w) && isUpper (head w) = 2  -- class
+        | otherwise = 5              -- variable
+
+    dslKeywords =
+        [ "def-concept", "def-property", "def-relation", "def-axiom"
+        , "forall", "exists", "implies", "iff", "and", "or", "not"
+        , "import", "namespace", "true", "false", "top", "bottom"
+        , ":cardinality", ":optional", ":default"
+        ]
+    dslTypes = ["Integer", "Float", "Double", "String", "Boolean"]
+    dslOperators = ["eq", "ne", "gt", "gte", "lt", "lte", "=", "!=", ">", ">=", "<", "<="]
+
+-- | Code formatting for OntoLogic s-expressions with consistent indentation.
+formatLogicDocument :: String -> Int -> String
+formatLogicDocument content tabSize =
+    let rawLines = lines content
+        processed = formatLines tabSize 0 rawLines
+        compressed = compressBlankLines processed
+    in unlines compressed
+
+compressBlankLines :: [String] -> [String]
+compressBlankLines [] = []
+compressBlankLines (l:ls)
+    | null (dropWhile isSpace l) =
+        "" : compressBlankLines (dropWhile (null . dropWhile isSpace) ls)
+    | otherwise = l : compressBlankLines ls
+
+formatLines :: Int -> Int -> [String] -> [String]
+formatLines _ _ [] = []
+formatLines tabSize depth (l:ls) =
+    let trimmed = dropWhile isSpace l
+    in if null trimmed
+       then "" : formatLines tabSize depth ls
+       else if isCommentLine trimmed
+       then let commentIndent = if isHeaderComment trimmed then 0 else depth * tabSize
+                formattedComment = replicate commentIndent ' ' ++ trimmed
+            in formattedComment : formatLines tabSize depth ls
+       else
+           let (codePart, commentPart) = splitLineComment trimmed
+               leadingClose = countLeadingClosingParens (dropWhile isSpace codePart)
+               lineDepth = max 0 (depth - leadingClose)
+               lineIndent = lineDepth * tabSize
+               codeNorm = normalizeCodeTokens (trimRight codePart)
+               lineContent = if null commentPart
+                             then codeNorm
+                             else if null codeNorm
+                             then commentPart
+                             else codeNorm ++ " " ++ commentPart
+               fullLine = replicate lineIndent ' ' ++ lineContent
+               netParens = countNetParens codePart
+               newDepth = max 0 (depth + netParens)
+           in fullLine : formatLines tabSize newDepth ls
+
+isCommentLine :: String -> Bool
+isCommentLine s = ";" `isPrefixOf` s
+
+isHeaderComment :: String -> Bool
+isHeaderComment s =
+    ";;" `isPrefixOf` s ||
+    ";-" `isPrefixOf` s ||
+    "; =" `isPrefixOf` s
+
+countLeadingClosingParens :: String -> Int
+countLeadingClosingParens s = length (takeWhile (== ')') s)
+
+countNetParens :: String -> Int
+countNetParens str = go 0 False str
+  where
+    go acc _ [] = acc
+    go acc inStr ('\\':_:cs) = go acc inStr cs
+    go acc _ ('\\':[])       = acc
+    go acc inStr ('"':cs)    = go acc (not inStr) cs
+    go acc True (_:cs)       = go acc True cs
+    go acc False (';':_)     = acc
+    go acc False ('(':cs)    = go (acc + 1) False cs
+    go acc False (')':cs)    = go (acc - 1) False cs
+    go acc False (_:cs)      = go acc False cs
+
+splitLineComment :: String -> (String, String)
+splitLineComment str = go 0 False str
+  where
+    go _ _ [] = (str, "")
+    go idx inStr ('\\':_:cs) = go (idx + 2) inStr cs
+    go _ _ ('\\':[])         = (str, "")
+    go idx inStr ('"':cs)    = go (idx + 1) (not inStr) cs
+    go idx True (_:cs)       = go (idx + 1) True cs
+    go idx False (';':_)     = (take idx str, drop idx str)
+    go idx False (_:cs)      = go (idx + 1) False cs
+
+trimRight :: String -> String
+trimRight = reverse . dropWhile isSpace . reverse
+
+normalizeCodeTokens :: String -> String
+normalizeCodeTokens str =
+    let toks = lexCodeTokens str
+    in assembleTokens toks
+
+lexCodeTokens :: String -> [String]
+lexCodeTokens [] = []
+lexCodeTokens (c:cs)
+    | isSpace c = lexCodeTokens cs
+    | c == '('  = "(" : lexCodeTokens cs
+    | c == ')'  = ")" : lexCodeTokens cs
+    | c == '"'  =
+        let (lit, rest) = lexStringLit cs
+        in ('"' : lit) : lexCodeTokens rest
+    | otherwise =
+        let (w, rest) = break (\x -> isSpace x || x == '(' || x == ')') (c:cs)
+        in w : lexCodeTokens rest
+
+lexStringLit :: String -> (String, String)
+lexStringLit [] = ([], [])
+lexStringLit ('\\':c:cs) =
+    let (restLit, remaining) = lexStringLit cs
+    in ('\\' : c : restLit, remaining)
+lexStringLit ('\\':[]) = ("\\", [])
+lexStringLit ('"':cs) = ("\"", cs)
+lexStringLit (c:cs) =
+    let (restLit, remaining) = lexStringLit cs
+    in (c : restLit, remaining)
+
+assembleTokens :: [String] -> String
+assembleTokens [] = ""
+assembleTokens (t:ts) = go t ts
+  where
+    go cur [] = cur
+    go cur (next:rest)
+        | next == ")" = go (cur ++ ")") rest
+        | cur == "(" || (not (null cur) && last cur == '(') = go (cur ++ next) rest
+        | otherwise = go (cur ++ " " ++ next) rest

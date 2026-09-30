@@ -2,6 +2,9 @@ module LSPSpec (spec) where
 
 import Test.Hspec
 import LSP
+import OntoLogic (emptyRegistry)
+import Parser (parseRegistry)
+import Text.Megaparsec (parse)
 import System.Timeout (timeout)
 import Control.Exception (evaluate)
 import Data.Maybe (isJust)
@@ -26,6 +29,9 @@ spec = describe "Language Server Protocol (LSP) Engine" $ do
                 resp `shouldContain` "\"completionProvider\""
                 resp `shouldContain` "\"hoverProvider\":true"
                 resp `shouldContain` "\"definitionProvider\":true"
+                resp `shouldContain` "\"semanticTokensProvider\""
+                resp `shouldContain` "\"renameProvider\""
+                resp `shouldContain` "\"documentFormattingProvider\":true"
 
     it "publishes empty diagnostics for valid .logic documents" $ do
         let openReq = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"uri\":\"file:///test.logic\",\"text\":\"(def-concept Server)\\n(def-property hostname Server String)\\n\"}}"
@@ -126,7 +132,7 @@ spec = describe "Language Server Protocol (LSP) Engine" $ do
         fmap (\r -> "\"id\":7" `isInfixOf` r) respOpt `shouldBe` Just True
 
       it "answers an unknown request with a method-not-found error" $ do
-        let req = "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"textDocument/formatting\",\"params\":{}}"
+        let req = "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"textDocument/unknownTestRequest\",\"params\":{}}"
             (_, respOpt, _) = handleLSPRequest initialLSPState req
         fmap (\r -> "-32601" `isInfixOf` r) respOpt `shouldBe` Just True
 
@@ -258,6 +264,143 @@ spec = describe "Language Server Protocol (LSP) Engine" $ do
             let original = "abc"
                 result = applyRangeChange 0 1 0 1 "XY" original
             result `shouldBe` "aXYbc"
+
+    describe "Semantic Tokens (textDocument/semanticTokens/full)" $ do
+        it "emits delta-encoded semantic tokens for keywords, types, concepts, properties, and comments" $ do
+            let doc = "; Model\n(def-concept Server)\n(def-property ip Server String)\n"
+                openReq = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"uri\":\"file:///tokens.logic\",\"text\":\"" ++ escapeForJson doc ++ "\"}}"
+                (s1, _, _) = handleLSPRequest initialLSPState openReq
+                tokReq = "{\"jsonrpc\":\"2.0\",\"id\":21,\"method\":\"textDocument/semanticTokens/full\",\"params\":{\"textDocument\":{\"uri\":\"file:///tokens.logic\"}}}"
+                (_, respOpt, _) = handleLSPRequest s1 tokReq
+            case respOpt of
+                Nothing -> expectationFailure "Expected semantic tokens response"
+                Just resp -> do
+                    resp `shouldContain` "\"data\":["
+                    resp `shouldNotContain` "\"data\":[]"
+
+        it "tokenizes axioms with quantifiers, operators, and literals" $ do
+            let doc = "(forall (x) (implies (eq is_valid True) (Mitigation x)))"
+                toks = computeSemanticTokens doc emptyRegistry
+            length toks `shouldSatisfy` (> 0)
+            (length toks `mod` 5) `shouldBe` 0
+
+    describe "Enhanced Hover Documentation" $ do
+        it "provides keyword hover for DSL keywords" $ do
+            let openReq = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"uri\":\"file:///h.logic\",\"text\":\"(def-concept Asset)\\n\"}}"
+                (s1, _, _) = handleLSPRequest initialLSPState openReq
+                hoverReq = "{\"jsonrpc\":\"2.0\",\"id\":31,\"method\":\"textDocument/hover\",\"params\":{\"uri\":\"file:///h.logic\",\"line\":0,\"character\":4}}"
+                (_, respOpt, _) = handleLSPRequest s1 hoverReq
+            case respOpt of
+                Nothing -> expectationFailure "Expected keyword hover"
+                Just resp -> do
+                    resp `shouldContain` "Keyword `def-concept`"
+                    resp `shouldContain` "Syntax:"
+
+        it "provides primitive type hover" $ do
+            let openReq = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"uri\":\"file:///htype.logic\",\"text\":\"(def-property count Node Integer)\\n\"}}"
+                (s1, _, _) = handleLSPRequest initialLSPState openReq
+                hoverReq = "{\"jsonrpc\":\"2.0\",\"id\":32,\"method\":\"textDocument/hover\",\"params\":{\"uri\":\"file:///htype.logic\",\"line\":0,\"character\":26}}"
+                (_, respOpt, _) = handleLSPRequest s1 hoverReq
+            case respOpt of
+                Nothing -> expectationFailure "Expected type hover"
+                Just resp -> resp `shouldContain` "Type `Integer`"
+
+        it "extracts preceding doc-comments in concept hover" $ do
+            let doc = ";; Primary Server Entity\n;; Represents compute workload host\n(def-concept Server)\n"
+                openReq = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"uri\":\"file:///hdoc.logic\",\"text\":\"" ++ escapeForJson doc ++ "\"}}"
+                (s1, _, _) = handleLSPRequest initialLSPState openReq
+                hoverReq = "{\"jsonrpc\":\"2.0\",\"id\":33,\"method\":\"textDocument/hover\",\"params\":{\"uri\":\"file:///hdoc.logic\",\"line\":2,\"character\":14}}"
+                (_, respOpt, _) = handleLSPRequest s1 hoverReq
+            case respOpt of
+                Nothing -> expectationFailure "Expected concept hover with docstrings"
+                Just resp -> do
+                    resp `shouldContain` "Concept `Server`"
+                    resp `shouldContain` "Primary Server Entity"
+                    resp `shouldContain` "Represents compute workload host"
+
+    describe "Rename Refactoring (textDocument/rename & prepareRename)" $ do
+        it "prepares rename on a declared concept" $ do
+            let doc = "(def-concept Asset)\n(def-concept Server Asset)\n"
+                openReq = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"uri\":\"file:///rn.logic\",\"text\":\"" ++ escapeForJson doc ++ "\"}}"
+                (s1, _, _) = handleLSPRequest initialLSPState openReq
+                prepReq = "{\"jsonrpc\":\"2.0\",\"id\":41,\"method\":\"textDocument/prepareRename\",\"params\":{\"textDocument\":{\"uri\":\"file:///rn.logic\"},\"position\":{\"line\":0,\"character\":14}}}"
+                (_, respOpt, _) = handleLSPRequest s1 prepReq
+            case respOpt of
+                Nothing -> expectationFailure "Expected prepareRename response"
+                Just resp -> do
+                    resp `shouldContain` "\"placeholder\":\"Asset\""
+                    resp `shouldContain` "\"start\":{\"line\":0,\"character\":13}"
+                    resp `shouldContain` "\"end\":{\"line\":0,\"character\":18}"
+
+        it "returns null on prepareRename when cursor is on keyword" $ do
+            let doc = "(def-concept Asset)\n"
+                openReq = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"uri\":\"file:///rn_kw.logic\",\"text\":\"" ++ escapeForJson doc ++ "\"}}"
+                (s1, _, _) = handleLSPRequest initialLSPState openReq
+                prepReq = "{\"jsonrpc\":\"2.0\",\"id\":42,\"method\":\"textDocument/prepareRename\",\"params\":{\"textDocument\":{\"uri\":\"file:///rn_kw.logic\"},\"position\":{\"line\":0,\"character\":4}}}"
+                (_, respOpt, _) = handleLSPRequest s1 prepReq
+            case respOpt of
+                Nothing -> expectationFailure "Expected prepareRename response"
+                Just resp -> resp `shouldContain` "\"result\":null"
+
+        it "renames concept across declarations, inheritance, and axioms" $ do
+            let doc = "(def-concept Asset)\n(def-concept Server Asset)\n(forall (x) (implies (Server x) (Asset x)))\n"
+                openReq = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"uri\":\"file:///rename.logic\",\"text\":\"" ++ escapeForJson doc ++ "\"}}"
+                (s1, _, _) = handleLSPRequest initialLSPState openReq
+                renameReq = "{\"jsonrpc\":\"2.0\",\"id\":43,\"method\":\"textDocument/rename\",\"params\":{\"textDocument\":{\"uri\":\"file:///rename.logic\"},\"position\":{\"line\":0,\"character\":14},\"newName\":\"Resource\"}}"
+                (_, respOpt, _) = handleLSPRequest s1 renameReq
+            case respOpt of
+                Nothing -> expectationFailure "Expected rename response"
+                Just resp -> do
+                    resp `shouldContain` "\"changes\""
+                    resp `shouldContain` "Resource"
+                    let occs = findSymbolOccurrences doc "Asset"
+                    length occs `shouldBe` 3
+
+        it "rejects renaming to invalid identifier name" $ do
+            let doc = "(def-concept Asset)\n"
+                openReq = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"uri\":\"file:///rn_bad.logic\",\"text\":\"" ++ escapeForJson doc ++ "\"}}"
+                (s1, _, _) = handleLSPRequest initialLSPState openReq
+                renameReq = "{\"jsonrpc\":\"2.0\",\"id\":44,\"method\":\"textDocument/rename\",\"params\":{\"textDocument\":{\"uri\":\"file:///rn_bad.logic\"},\"position\":{\"line\":0,\"character\":14},\"newName\":\"123BadName\"}}"
+                (_, respOpt, _) = handleLSPRequest s1 renameReq
+            case respOpt of
+                Nothing -> expectationFailure "Expected error response"
+                Just resp -> do
+                    resp `shouldContain` "-32602"
+                    resp `shouldContain` "Invalid new symbol name"
+
+    describe "Code Formatting Provider (textDocument/formatting)" $ do
+        it "formats irregular whitespace and standardizes s-expression indentation" $ do
+            let unformatted = "(def-concept   Server    Asset)\n\n\n(def-property    cpu   Server   Integer)\n"
+                openReq = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"uri\":\"file:///fmt.logic\",\"text\":\"" ++ escapeForJson unformatted ++ "\"}}"
+                (s1, _, _) = handleLSPRequest initialLSPState openReq
+                fmtReq = "{\"jsonrpc\":\"2.0\",\"id\":51,\"method\":\"textDocument/formatting\",\"params\":{\"textDocument\":{\"uri\":\"file:///fmt.logic\"},\"options\":{\"tabSize\":2}}}"
+                (_, respOpt, _) = handleLSPRequest s1 fmtReq
+            case respOpt of
+                Nothing -> expectationFailure "Expected formatting response"
+                Just resp -> do
+                    resp `shouldContain` "(def-concept Server Asset)"
+                    resp `shouldContain` "(def-property cpu Server Integer)"
+
+        it "formats multi-line nested axioms with 2-space indentation" $ do
+            let unformatted = "(forall (x)\n(implies (Server x)\n(Asset x)))\n"
+                formatted = formatLogicDocument unformatted 2
+            formatted `shouldBe` "(forall (x)\n  (implies (Server x)\n    (Asset x)))\n"
+
+        it "preserves comments and string literals during formatting" $ do
+            let original = ";; Core Module\n(def-concept Asset) ; Base entity\n(def-axiom \"Rule: check spaces\" (Asset x))\n"
+                formatted = formatLogicDocument original 2
+            formatted `shouldContain` ";; Core Module"
+            formatted `shouldContain` "; Base entity"
+            formatted `shouldContain` "\"Rule: check spaces\""
+
+        it "preserves AST equivalence after formatting" $ do
+            let input = "(def-concept Server Asset)\n(def-property ip Server String :cardinality 1..1)\n(forall (x) (implies (Server x) (Asset x)))\n"
+                formatted = formatLogicDocument input 2
+                p1 = parse parseRegistry "orig" (T.pack input)
+                p2 = parse parseRegistry "fmt" (T.pack formatted)
+            case (p1, p2) of
+                (Right r1, Right r2) -> r1 `shouldBe` r2
+                _ -> expectationFailure "Failed to parse formatted logic"
 
   where
     escapeForJson = concatMap (\c -> if c == '\n' then "\\n" else [c])
