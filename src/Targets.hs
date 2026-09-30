@@ -29,6 +29,7 @@ import Emitters.D2 (emitD2)
 import Emitters.Protobuf (emitProtobuf)
 import Emitters.Cpp (emitCpp)
 import Emitters.Sql (emitSql)
+import Emitters.TPTP (emitTPTP)
 
 -- | Options that emitters may consult.
 data EmitOptions = EmitOptions
@@ -97,11 +98,13 @@ targets =
     , Target "protobuf" ["proto", "proto3"] "Protocol Buffers schema" Nothing (withWarning slashes (single "schema.proto" emitProtobuf))
     , Target "cpp" ["c++"] "C++20 models" (Just "C++") (withWarning slashes (single "models.hpp" emitCpp))
     , Target "sql" ["postgres", "postgresql", "ddl"] "PostgreSQL DDL schema" (Just "SQL") (withWarning dashes (single "schema.sql" emitSql))
+    , Target "tptp" ["p", "fof"] "TPTP First-Order Form" (Just "TPTP") (withWarning percent (single "theory.p" emitTPTP))
     ]
   where
     hash = LineComment "#"
     slashes = LineComment "//"
     dashes = LineComment "--"
+    percent = LineComment "%"
 
 lookupTarget :: String -> Maybe Target
 lookupTarget t =

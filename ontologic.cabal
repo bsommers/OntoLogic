@@ -56,6 +56,7 @@ library
       Emitters.Shacl
       Emitters.SMT
       Emitters.Sql
+      Emitters.TPTP
       Emitters.TypeScript
       FOLTheory
       IR
@@ -106,6 +107,7 @@ executable ontologic-exe
       Emitters.Shacl
       Emitters.SMT
       Emitters.Sql
+      Emitters.TPTP
       Emitters.TypeScript
       FOLTheory
       IR
@@ -206,6 +208,7 @@ test-suite ontologic-test
       TargetsSpec
       TelemetryMonitoringSpec
       ThreatModelingSpec
+      TPTPSpec
       TypeScriptSpec
       Paths_ontologic
   hs-source-dirs:

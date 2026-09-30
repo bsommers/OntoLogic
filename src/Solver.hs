@@ -12,6 +12,7 @@ module Solver
     , runZ3
     , runCVC5
     , runVampire
+    , runVampireTPTP
     , checkConsistency
     , checkConsistencyWith
     , proveSubsumption
@@ -31,6 +32,7 @@ module Solver
 import OntoLogic
 import IR
 import Emitters.SMT (emitSMTDeclarations)
+import Emitters.TPTP (emitTPTP, emitTPTPSubsumption, emitTPTPCoherence)
 import FOLTheory (buildTheory, buildNamedTheory, theoryText, theorySkipped, conceptPred)
 import System.Process (readProcessWithExitCode)
 import System.Exit (ExitCode(..))
@@ -94,6 +96,8 @@ trimStart = dropWhile (`elem` (" \t\r\n" :: String))
 classifyOutput :: String -> ExitCode -> String -> String -> Either RunFailure String
 classifyOutput label code out err
     | any (`isPrefixOf` trimmed) ["sat", "unsat", "unknown"] = Right out
+    | any (`isInfixOf` out) ["SZS status", "SZS output"] = Right out
+    | any (`elem` ["sat", "unsat", "unknown"]) (map trimStart (lines out)) = Right out
     | code == ExitSuccess && not ("(error" `isInfixOf` out) = Right out
     | otherwise = Left (SolverFailed (label ++ " failed (" ++ show code ++ "):\n" ++ trimStart (out ++ err)))
   where
@@ -115,7 +119,12 @@ runProverRaw Z3 = runBinary "Z3" "z3" ["-in"]
 -- --finite-model-find: the FOL theory is quantified, and cvc5 answers "unknown"
 -- on satisfiable quantified input without finite model finding.
 runProverRaw CVC5 = runBinary "CVC5" "cvc5" ["--lang=smt2", "--produce-models", "--produce-unsat-cores", "--incremental", "--finite-model-find", "-"]
-runProverRaw Vampire = runBinary "Vampire" "vampire" ["--input_syntax", "smtlib2", "--mode", "smtcomp", "-"]
+runProverRaw Vampire = \input ->
+    let isSmt = any (`isPrefixOf` trimStart input) [";", "(", "set-logic"]
+        args = if isSmt
+               then ["--input_syntax", "smtlib2", "--mode", "smtcomp", "/dev/stdin"]
+               else ["--mode", "casc", "-t", "10", "/dev/stdin"]
+    in runBinary "Vampire" "vampire" args input
 runProverRaw AutoProver = \smtInput -> tryEach smtInput [Z3, CVC5, Vampire]
   where
     -- Fall through only when a solver is not installed; a real failure is reported.
@@ -166,20 +175,34 @@ runCVC5 = runProver CVC5
 runVampire :: String -> IO (Either String String)
 runVampire = runProver Vampire
 
+-- | Run raw TPTP FOF problem through the Vampire prover
+runVampireTPTP :: String -> IO (Either String String)
+runVampireTPTP = runProver Vampire
+
 -- | Check consistency and satisfiability of the entire ontology registry with specified prover
 checkConsistencyWith :: Prover -> Registry -> IO SolverResult
+checkConsistencyWith Vampire reg = do
+    let tptp = emitTPTP reg
+    res <- runProver Vampire tptp
+    return $ case res of
+        Left err -> SolverError err
+        Right out
+            | any (`isInfixOf` out) ["SZS status Satisfiable", "SZS status CounterSatisfiable"] || any (== "sat") (map trimStart (lines out)) -> Sat out
+            | "SZS status Unsatisfiable" `isInfixOf` out || any (== "unsat") (map trimStart (lines out)) -> Unsat
+            | "SZS status Timeout" `isInfixOf` out || any (== "unknown") (map trimStart (lines out)) -> Unknown out
+            | otherwise -> SolverError out
 checkConsistencyWith p reg = do
     let smtCode = emitSMTForConsistency reg
     res <- runProver p smtCode
-    case res of
-        Left err -> return (SolverError err)
+    return $ case res of
+        Left err -> SolverError err
         Right out ->
             let trimmed = trimStart out
-            in if "sat" `isPrefixOf` trimmed
-               then return (Sat out)
-               else if "unsat" `isPrefixOf` trimmed
-               then return Unsat
-               else return (Unknown out)
+            in if "sat" `isPrefixOf` trimmed || any (== "sat") (map trimStart (lines out))
+               then Sat out
+               else if "unsat" `isPrefixOf` trimmed || any (== "unsat") (map trimStart (lines out))
+               then Unsat
+               else Unknown out
 
 -- | Check consistency and satisfiability using automatic prover selection
 checkConsistency :: Registry -> IO SolverResult
@@ -189,6 +212,16 @@ checkConsistency = checkConsistencyWith AutoProver
 proveSubsumptionWith :: Prover -> Registry -> String -> String -> IO SubsumptionResult
 proveSubsumptionWith p reg child parent
     | not (null unknown) = return (ProofError ("Unknown concept(s): " ++ unwords unknown))
+    | p == Vampire = do
+        let tptp = emitTPTPSubsumption reg child parent
+        res <- runProver Vampire tptp
+        return $ case res of
+            Left err -> ProofError err
+            Right out
+                | "SZS status Theorem" `isInfixOf` out -> Subsumed
+                | any (`isInfixOf` out) ["SZS status CounterSatisfiable", "SZS status Satisfiable"] -> NotSubsumed out
+                | "SZS status Timeout" `isInfixOf` out -> ProofError "Vampire proof timed out"
+                | otherwise -> ProofError out
     | otherwise = do
         let smt = "(set-logic ALL)\n(declare-sort Entity 0)\n" ++ theoryText (buildTheory reg) ++
                   "; Negated goal: some " ++ child ++ " is not a " ++ parent ++ "\n" ++
@@ -198,8 +231,8 @@ proveSubsumptionWith p reg child parent
         return $ case res of
             Left err -> ProofError err
             Right out
-                | "unsat" `isPrefixOf` trimStart out -> Subsumed
-                | "sat" `isPrefixOf` trimStart out   -> NotSubsumed out
+                | "unsat" `isPrefixOf` trimStart out || any (== "unsat") (map trimStart (lines out)) -> Subsumed
+                | "sat" `isPrefixOf` trimStart out || any (== "sat") (map trimStart (lines out))     -> NotSubsumed out
                 | otherwise                          -> ProofError out
   where
     unknown = filter (`notElem` map fst (concepts reg)) [child, parent]
@@ -210,6 +243,21 @@ proveSubsumption = proveSubsumptionWith AutoProver
 
 -- | Find all unsatisfiable concepts in one solver run; Left if the solver could not decide.
 findUnsatConceptsWith :: Prover -> Registry -> IO (Either String [String])
+findUnsatConceptsWith Vampire reg = do
+    let names = map compClassName (irClasses (compileRegistry reg))
+        checkConcept c = do
+            let tptp = emitTPTPCoherence reg c
+            res <- runProver Vampire tptp
+            return $ case res of
+                Left err -> Left err
+                Right out
+                    | "SZS status Unsatisfiable" `isInfixOf` out -> Right (Just c)
+                    | any (`isInfixOf` out) ["SZS status Satisfiable", "SZS status CounterSatisfiable"] -> Right Nothing
+                    | otherwise -> Left ("Vampire check inconclusive for concept " ++ c ++ ":\n" ++ out)
+    results <- mapM checkConcept names
+    return $ case sequence results of
+        Left err -> Left err
+        Right matches -> Right [ c | Just c <- matches ]
 findUnsatConceptsWith p reg = do
     let names = map compClassName (irClasses (compileRegistry reg))
         check c = "(push 1)\n(assert (exists ((x Entity)) (" ++ conceptPred c ++ " x)))\n(check-sat)\n(pop 1)\n"
@@ -247,9 +295,16 @@ emitSMTBase reg =
 extractModel :: SolverResult -> Maybe String
 extractModel (Sat out) =
     let lns = lines out
-    in case dropWhile (/= "sat") (map trimStart lns) of
-        ("sat":rest) -> Just (unlines rest)
-        _            -> Just out
+    in if "SZS output start Definitions and Model Updates." `isInfixOf` out
+       then
+           let modelLines = takeWhile (/= "% SZS output end Definitions and Model Updates.")
+                          . drop 1
+                          . dropWhile (/= "% SZS output start Definitions and Model Updates.")
+                          $ lns
+           in Just (unlines modelLines)
+       else case dropWhile (/= "sat") (map trimStart lns) of
+           ("sat":rest) -> Just (unlines rest)
+           _            -> Just out
 extractModel _ = Nothing
 
 -- | Result of an unsatisfiable core explanation
