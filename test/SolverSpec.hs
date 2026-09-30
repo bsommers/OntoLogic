@@ -135,6 +135,76 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
             unsatList <- findUnsatConceptsWith CVC5 reg
             unsatList `shouldBe` Right ["ContradictoryNode"]
 
+    describe "Vampire ATP Prover Backend" $ do
+        it "proves a valid ontology is Satisfiable (SAT) via Vampire TPTP" $ do
+            let reg = Registry
+                    { concepts = [("Device", Nothing)]
+                    , properties = []
+                    , axioms = [ForAll "d" (Implies (Predicate "Device" [Var "d"])
+                                                   (Predicate "Device" [Var "d"]))]
+                    , relations = []
+                    , namespaces = []
+                    , imports = []
+                    }
+            res <- checkConsistencyWith Vampire reg
+            case res of
+                Sat out -> out `shouldContain` "SZS status Satisfiable"
+                _       -> expectationFailure $ "Expected Sat but got: " ++ show res
+
+        it "detects Unsatisfiability (UNSAT) when contradictory axioms are asserted via Vampire" $ do
+            let reg = Registry
+                    { concepts = [("Sensor", Nothing)]
+                    , properties = []
+                    , axioms = [ ForAll "s" (Predicate "Sensor" [Var "s"])
+                               , ForAll "s" (Not (Predicate "Sensor" [Var "s"]))
+                               ]
+                    , relations = []
+                    , namespaces = []
+                    , imports = []
+                    }
+            res <- checkConsistencyWith Vampire reg
+            res `shouldBe` Unsat
+
+        it "proves taxonomic subsumption theorem (Drone ⊑ Aircraft) via Vampire TPTP" $ do
+            let reg = Registry
+                    { concepts = [("Aircraft", Nothing), ("Drone", Just "Aircraft")]
+                    , properties = []
+                    , axioms = []
+                    , relations = []
+                    , namespaces = []
+                    , imports = []
+                    }
+            res <- proveSubsumptionWith Vampire reg "Drone" "Aircraft"
+            res `shouldBe` Subsumed
+
+        it "disproves subsumption and returns a counterexample when concepts are unrelated via Vampire" $ do
+            let reg = Registry
+                    { concepts = [("Car", Nothing), ("Airplane", Nothing)]
+                    , properties = []
+                    , axioms = []
+                    , relations = []
+                    , namespaces = []
+                    , imports = []
+                    }
+            res <- proveSubsumptionWith Vampire reg "Car" "Airplane"
+            case res of
+                NotSubsumed model -> model `shouldContain` "is_Car"
+                _                 -> expectationFailure $ "Expected NotSubsumed but got: " ++ show res
+
+        it "identifies unsatisfiable / empty concepts via Vampire TPTP" $ do
+            let reg = Registry
+                    { concepts = [("ValidNode", Nothing), ("BrokenNode", Nothing)]
+                    , properties = []
+                    , axioms = [ ForAll "b" (Implies (Predicate "BrokenNode" [Var "b"])
+                                                     (Not (Predicate "BrokenNode" [Var "b"])))
+                               ]
+                    , relations = []
+                    , namespaces = []
+                    , imports = []
+                    }
+            unsatList <- findUnsatConceptsWith Vampire reg
+            unsatList `shouldBe` Right ["BrokenNode"]
+
     describe "AutoProver Fallback & Subsumption General" $ do
         it "disproves subsumption and returns a counterexample when concepts are unrelated" $ do
             let reg = Registry
