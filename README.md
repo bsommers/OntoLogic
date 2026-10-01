@@ -19,6 +19,9 @@ $$    $$/ $$ |  $$ |$$ |$$    $$/ $$ |$$    $$/ $$    $$ |$$ |$$       |
 
 OntoLogic is a formal First-Order Logic (FOL) domain-specific language (DSL), multi-target compiler, theorem prover bridge, and interactive REPL implemented in Haskell. It compiles high-integrity formal ontological specifications into production software artifacts, API contracts, graph database schemas, knowledge graphs, SMT-LIB2 theorem prover specifications, and visual architecture diagrams.
 
+> 💡 **Why OntoLogic?** Read the architectural and strategic manifesto: [**Why OntoLogic? Strategic & Architectural Rationale**](docs/WHY_ONTOLOGIC.md)
+> *How Logic-as-Code and automated theorem proving eliminate distributed logic drift, the property graph sloppiness tax, and LLM hallucinations across polyglot enterprise stacks.*
+
 ---
 
 ## 🚀 Key Features
@@ -26,16 +29,18 @@ OntoLogic is a formal First-Order Logic (FOL) domain-specific language (DSL), mu
 * **Formal FOL DSL & Rich Type System**: First-order logic predicates, quantifiers (`forall`, `exists`), implications (`implies`), boolean operators (`and`, `or`, `not`), typed property constraints (`Integer`, `Float`, `Double`, `String`, `Boolean`, custom object concepts), and binary relations (`def-relation`).
 * **Modular Multi-File Namespaces**: Support for `(import "path/file.logic")` and `(namespace "prefix")` with cycle detection, diamond import deduplication, and automatic standard library lookup.
 * **Semantic Static Linter**: Compile-time symbol table resolution, circular inheritance detection, duplicate definitions, intra-axiom propositional contradictions ($P \land \neg P$), and cross-axiom numeric interval contradiction analysis.
-* **Multi-Prover SMT Solver & Theorem Prover**: Live automated consistency checking, taxonomic subsumption proofs ($A \sqsubseteq B$), empty/unsatisfiable concept detection, and counterexample generation with pluggable SMT backend support (**Z3**, **CVC5**, **Vampire**, or auto-discovery).
-* **Language Server Protocol (LSP) Engine (`ontologic-lsp`)**: Built-in JSON-RPC stdio LSP server with real-time squiggly diagnostics, intelligent autocompletion, hover documentation tooltips, and jump-to-definition.
+* **Multi-Prover SMT Solver & Theorem Prover**: Live automated consistency checking, taxonomic subsumption proofs ($A \sqsubseteq B$), empty/unsatisfiable concept detection, and counterexample generation with pluggable SMT/ATP backend support (**Z3**, **CVC5**, **Vampire**, or auto-discovery).
+* **Language Server Protocol (LSP) Engine (`ontologic-lsp`)**: Built-in JSON-RPC stdio LSP server with real-time squiggly diagnostics, intelligent autocompletion, hover documentation tooltips, jump-to-definition, and rename refactoring.
 * **VS Code Extension (`editors/vscode`)**: Packaged `.vsix` extension providing TextMate syntax highlighting, code snippets, LSP client, and SMT solver commands.
 * **Intermediate Representation (IR)**: Decoupled compilation pipeline (`ModelIR`) separating frontend logic ASTs from backend target renderers.
 * **Interactive Ontology REPL**: Dynamic command-line REPL (`ontologic --repl` or `-t repl`) supporting incremental DSL evaluation, `:load`, `:show`, `:lint`, `:prover <name>`, `:solve`, `:prove`, `:unsat`, `:ir`, `:emit <target>`, and `:clear`.
-* **14 Multi-Target Code & Contract Emitters**:
+* **16 Multi-Target Code & Contract Emitters**:
   * **TypeScript / Zod**: TypeScript type definitions and composable Zod validation schemas (`z.infer`, `.extend()`, `.gte()`, `.lte()`).
   * **OpenAPI 3.1**: OpenAPI YAML component schemas with `allOf` inheritance composition and JSON Schema validation bounds.
   * **GraphQL SDL**: GraphQL types, scalar mappings, and query roots (`type Query`).
+  * **PostgreSQL / ANSI SQL DDL**: Strongly typed relational tables, foreign key constraints, column-level `CHECK` constraints, and index generation.
   * **SMT-LIB2 / Z3**: Automated consistency verification and satisfiability checking (`check-sat`, `get-model`) for Z3 / CVC5 theorem provers.
+  * **TPTP FOF / Vampire ATP**: First-Order Form problem generation for automated theorem provers (Vampire, E, Prover9).
   * **Java POJOs**: Jakarta Bean Validation (`@NotNull`, `@Min`, `@Max`, `@DecimalMin`, `@DecimalMax`), typed association fields, and customizable packages (`--java-package`).
   * **Python Pydantic v2**: Pydantic `BaseModel` classes, `Field(ge=..., le=...)` constraints, topological sort for clean runtime resolution, and typed association fields.
   * **Rust Structs**: Idiomatic Rust structs with derives (`Debug, Clone, PartialEq`), field composition, and `validate(&self) -> Result<(), Vec<String>>` methods.
@@ -185,13 +190,23 @@ Goodbye!
 
 ---
 
+## 📖 Documentation & Architecture
+
+* **[Why OntoLogic? Strategic & Technical Rationale](docs/WHY_ONTOLOGIC.md)** — Foundational manifesto on distributed logic drift, BFO realism, automated theorem proving, and AI hallucination guardrails.
+* **[Documentation Index](docs/README.md)** — Master table of contents for compiler manuals, architecture docs, and design guides.
+* **[User Guide & CLI Reference](docs/using.md)** — Complete command-line manual, flags, syntax rules, and examples.
+* **[Compiler Pipeline & Architecture](docs/architecture.md)** — Haskell AST, intermediate representations, linter checks, and emitter design.
+* **[Standard Library Catalog](ontologic-lib/README.md)** — 3-Tier foundation (BFO/CCO/UCO), cyber threat intelligence (STIX/ATT&CK/D3FEND), AI safety (ATLAS/NIST AI RMF/EU AI Act), and GRC baselines (NIST CSF/800-53/OSCAL).
+
+---
+
 ## 🛠️ Building & Testing
 
 ```bash
 # Compile with all warnings as errors
 stack build --ghc-options="-Wall -Werror"
 
-# Run full Hspec test suite (211 test cases)
+# Run full Hspec test suite (472 examples)
 stack test
 
 # Package standalone distribution release
