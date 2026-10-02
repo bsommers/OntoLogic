@@ -2,7 +2,7 @@
 
 - **Current Release**: v1.6.0 (v1.7.0 in progress)
 - **Status**: Stable / All Gates Green
-- **Last Verified Commit**: `f2fa086` on `main`
+- **Last Verified Commit**: `1e46d34` on `main`
 - **Test Suite Status**: 484 examples, 0 failures (All Green)
 - **Completed v1.7.0 Features**:
   1. Canonical Clausal Normal Form (CNF) IR & 7-Stage Clausification Pipeline (`src/IR/CNF.hs`, `src/IR/Clausify.hs`, PR #73)
