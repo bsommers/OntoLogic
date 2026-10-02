@@ -71,3 +71,11 @@
 - **Analytic Semantic Tableau (`src/Prover/Tableau.hs`)**: Free-variable semantic tableaux for finite model finding and human-readable counterexample generation.
 - **Zero-Dependency Fallback Engine**: Register `--prover native` in `Solver.hs` as the ultimate zero-setup fallback when neither Z3, CVC5, nor Vampire are installed.
 - **Plan**: Detailed specification in [`docs/superpowers/plans/2026-10-01-canonical-cnf-and-native-prover.md`](../docs/superpowers/plans/2026-10-01-canonical-cnf-and-native-prover.md).
+
+### v1.8.0 — CLIF Interop: Port `feature/upstream-extensions` onto `main`
+- **Sequencing**: Starts after v1.7.0 merges. Does not change `FOL`/`Term` constructors or touch `src/IR/` or `src/Prover/`.
+- **Parser Sugar (`src/Parser.hs`)**: n-ary `and`/`or` desugared to right-nested binary (`(and)` → `Top`, `(or)` → `Bottom`), `if` as an alias of `implies`, zero-arity function terms `(f)`.
+- **Declared Individuals & Free Constants (`src/FOLTheory.hs`)**: `(def-individual <name> [<concept>])` declared as SMT/TPTP constants, so axioms that mention them are no longer skipped as `"unbound variable"`. 0-ary predicates declared as `Bool` constants. Undeclared free names keep their current diagnostic.
+- **Optional Lexical Extensions**: `//`, `/* */`, `#| |#` comments and a wider identifier charset (deferred unless needed).
+- **CLIF Interop Conformance Suite**: hand-written Apache-2.0 fixtures in `test/fixtures/clif-interop/` covering clif2OntoLogic's `ontologic-next` output. Downstream clif2OntoLogic re-pins to the `v1.8.0` tag.
+- **Plan**: Detailed specification in [`docs/superpowers/plans/2026-10-01-clif-interop-fol-port.md`](../docs/superpowers/plans/2026-10-01-clif-interop-fol-port.md).

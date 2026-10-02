@@ -60,6 +60,8 @@ library
       Emitters.TypeScript
       FOLTheory
       IR
+      IR.Clausify
+      IR.CNF
       Linter
       Linter.SAT
       Loader
@@ -111,6 +113,8 @@ executable ontologic-exe
       Emitters.TypeScript
       FOLTheory
       IR
+      IR.Clausify
+      IR.CNF
       Linter
       Linter.SAT
       Loader
@@ -168,6 +172,7 @@ test-suite ontologic-test
       AIGovernanceSpec
       AutonomousAISpec
       CardinalitySpec
+      CNFSpec
       CompileSpec
       ComplianceGRCSpec
       CppSpec
