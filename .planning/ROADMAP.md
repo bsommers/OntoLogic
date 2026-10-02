@@ -55,11 +55,19 @@
 - Shorthand property equality and comparison variable shadow guards (`prop notElem bound`)
 - CRLF line comment normalization in `IR.hs`
 
+### v1.6.0 — Automated Theorem Prover (ATP) Expansion, Relational DDL & LSP Modernization
+- **Vampire Prover Bridge & TPTP Emitter**: Full First-Order Form (FOF) translation, problem generation, and automated refutation theorem proving via Vampire ATP alongside Z3 and CVC5.
+- **PostgreSQL / ANSI SQL DDL Target**: Strongly typed relational schema generator with tables, primary keys, foreign key inheritance, column check constraints, and junction tables.
+- **LSP Language Features**: Comprehensive Language Server Protocol capabilities including semantic tokens, hover docstrings, symbol rename refactoring, and code formatting.
+
 ---
 
 ## Planned Milestones
 
-### v1.6.0 — Automated Theorem Prover (ATP) Expansion & Relational DDL
-- **Vampire Prover Bridge**: Native integration with Vampire theorem prover using TPTP format emission alongside Z3 and CVC5
-- **SQL / Relational Schema Target**: PostgreSQL / ANSI SQL DDL emitter with tables, foreign keys, and check constraints
-- **LSP Language Features**: Semantic tokens, hover documentation, rename symbol refactoring, and code formatting provider
+### v1.7.0 — Canonical Clausal Normal Form (CNF) & Native First-Order Prover Engine
+- **Canonical Clausal Normal Form (CNF) IR (`src/IR/CNF.hs`)**: Fourth intermediate representation level for automated first-order deduction.
+- **7-Stage FOL Normalization Pipeline (`src/IR/Clausify.hs`)**: Desugaring $\to$ NNF $\to$ Variable Standardization $\to$ PNF $\to$ Outer Skolemization $\to$ Universal Dropping $\to$ Clausal Distribution.
+- **Native Saturation Engine (`src/Prover/Resolution.hs`)**: Ordered resolution with positive factoring, superposition for equality, and Given-Clause (DISCOUNT) saturation loop.
+- **Analytic Semantic Tableau (`src/Prover/Tableau.hs`)**: Free-variable semantic tableaux for finite model finding and human-readable counterexample generation.
+- **Zero-Dependency Fallback Engine**: Register `--prover native` in `Solver.hs` as the ultimate zero-setup fallback when neither Z3, CVC5, nor Vampire are installed.
+- **Plan**: Detailed specification in [`docs/superpowers/plans/2026-10-01-canonical-cnf-and-native-prover.md`](../docs/superpowers/plans/2026-10-01-canonical-cnf-and-native-prover.md).

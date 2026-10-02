@@ -7,6 +7,30 @@ All notable changes to OntoLogic are recorded here. The format follows
 Entries before 1.5.1 were back-filled from git history. v1.4.0 and v1.5.0 were
 tagged after the fact, on their version-bump commits.
 
+## [1.6.0] - 2026-10-01
+
+Automated Theorem Prover (ATP) expansion via Vampire & TPTP FOF, PostgreSQL / ANSI SQL DDL schema emitter, Language Server Protocol (LSP) features, and architectural manifesto.
+
+### Added
+- **PostgreSQL / ANSI SQL DDL Target (`src/Emitters/Sql.hs`):**
+  - Strongly typed relational schema generator emitting `CREATE TABLE IF NOT EXISTS` with primary keys, foreign key inheritance chains, column nullability, and default values.
+  - Column-level numeric `CHECK` constraints for property bounds and conditional axioms.
+  - Automatic junction table generation for binary relationships (`def-relation`) with composite primary keys and foreign keys.
+  - Target registered under `"sql"`, `"postgres"`, `"postgresql"`, and `"ddl"` in CLI and REPL.
+- **Vampire ATP Prover Bridge & TPTP FOF Emitter (`src/Emitters/TPTP.hs`, `src/Solver.hs`):**
+  - Standards-compliant TPTP First-Order Form (FOF) problem formulation (`fof(name, axiom, ...)`).
+  - External prover bridge integrating Vampire automated theorem prover alongside Z3 and CVC5.
+  - Subsumption conjecture proving ($A \sqsubseteq B$) and counterexample refutation via Vampire.
+  - Target registered under `"tptp"` in CLI and REPL.
+- **Language Server Protocol (LSP) Engine Modernization (`src/LSP.hs`):**
+  - Full semantic tokens provider (`textDocument/semanticTokens/full`) for high-fidelity syntax highlighting.
+  - Hover documentation tooltips (`textDocument/hover`) showing concept parentage, attached properties, and comments.
+  - Symbol rename refactoring (`textDocument/rename` and `prepareRename`) with workspace-wide text edits.
+  - On-demand code formatting provider (`textDocument/formatting`).
+- **Architectural Rationale Manifesto (`docs/WHY_ONTOLOGIC.md`):**
+  - Comprehensive manifesto detailing the 5 fatal anti-patterns in modern systems (Distributed Logic Drift, Sloppiness Tax, LLM Hallucinations, Academic OWL Trap, Data vs. Logic Contracts).
+  - Root `README.md` and `docs/README.md` links updated.
+
 ## [1.5.2] - 2026-09-28
 
 Post-v1.5.1 review remediations: FOL sort safety, multi-variable SAT abstraction, Go string escaping, and CRLF comment normalization.

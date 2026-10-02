@@ -5,7 +5,6 @@ import Test.Hspec
 import Parser (parseRegistry)
 import Text.Megaparsec (parse, errorBundlePretty)
 import qualified Data.Text as T
-import Data.List (isInfixOf)
 import System.Directory (findExecutable)
 import System.Process (readProcessWithExitCode)
 import System.Exit (ExitCode(..))
