@@ -1,6 +1,46 @@
 # OntoLogic Milestone Roadmap
 
-## Milestone History
+## Milestone v1.7.0: Canonical Clausal Normal Form (CNF) & Native First-Order Prover Engine 🚧
+
+### Phases
+
+- [x] Phase 1: Canonical CNF Intermediate Representation
+- [x] Phase 2: First-Order Unification Engine
+- [ ] Phase 3: Native Ordered Resolution Prover Engine
+- [ ] Phase 4: Analytic Semantic Tableaux & Countermodel Generation
+- [ ] Phase 5: Zero-Dependency Solver Fallback & CLI Integration
+- [ ] Phase 6: Verification & Benchmarking
+
+### Phase Details
+
+#### Phase 1: Canonical CNF Intermediate Representation
+**Goal:** Canonical CNF IR (`src/IR/CNF.hs`) and 7-stage FOL normalization pipeline (`src/IR/Clausify.hs`).
+**Depends on:** none
+
+#### Phase 2: First-Order Unification Engine
+**Goal:** Robinson MGU algorithm, occurs-check, substitution algebra, and clause subsumption in `src/Prover/Unification.hs`.
+**Depends on:** Phase 1
+
+#### Phase 3: Native Ordered Resolution Prover Engine
+**Goal:** Saturation engine with Given-Clause loop, binary resolution, positive factoring, and refutation proofs in `src/Prover/Resolution.hs`.
+**Depends on:** Phase 2
+
+#### Phase 4: Analytic Semantic Tableaux & Countermodel Generation
+**Goal:** Free-variable semantic tableaux for model finding and counterexample generation in `src/Prover/Tableau.hs`.
+**Depends on:** Phase 1, Phase 2
+
+#### Phase 5: Zero-Dependency Solver Fallback & CLI Integration
+**Goal:** Register Native prover fallback in `src/Solver.hs` and REPL `:cnf` command.
+**Depends on:** Phase 3, Phase 4
+
+#### Phase 6: Verification & Benchmarking
+**Goal:** Comprehensive test suite and TPTP benchmarks for native prover.
+**Depends on:** Phase 5
+
+---
+
+<details>
+<summary>Milestone History</summary>
 
 ### v1.0.0 — Foundations & Multi-Target Transpiler
 - AST, Parser, and Linter foundations
@@ -60,17 +100,11 @@
 - **PostgreSQL / ANSI SQL DDL Target**: Strongly typed relational schema generator with tables, primary keys, foreign key inheritance, column check constraints, and junction tables.
 - **LSP Language Features**: Comprehensive Language Server Protocol capabilities including semantic tokens, hover docstrings, symbol rename refactoring, and code formatting.
 
+</details>
+
 ---
 
 ## Planned Milestones
-
-### v1.7.0 — Canonical Clausal Normal Form (CNF) & Native First-Order Prover Engine
-- **Canonical Clausal Normal Form (CNF) IR (`src/IR/CNF.hs`)**: Fourth intermediate representation level for automated first-order deduction.
-- **7-Stage FOL Normalization Pipeline (`src/IR/Clausify.hs`)**: Desugaring $\to$ NNF $\to$ Variable Standardization $\to$ PNF $\to$ Outer Skolemization $\to$ Universal Dropping $\to$ Clausal Distribution.
-- **Native Saturation Engine (`src/Prover/Resolution.hs`)**: Ordered resolution with positive factoring, superposition for equality, and Given-Clause (DISCOUNT) saturation loop.
-- **Analytic Semantic Tableau (`src/Prover/Tableau.hs`)**: Free-variable semantic tableaux for finite model finding and human-readable counterexample generation.
-- **Zero-Dependency Fallback Engine**: Register `--prover native` in `Solver.hs` as the ultimate zero-setup fallback when neither Z3, CVC5, nor Vampire are installed.
-- **Plan**: Detailed specification in [`docs/superpowers/plans/2026-10-01-canonical-cnf-and-native-prover.md`](../docs/superpowers/plans/2026-10-01-canonical-cnf-and-native-prover.md).
 
 ### v1.8.0 — CLIF Interop: Port `feature/upstream-extensions` onto `main`
 - **Sequencing**: Starts after v1.7.0 merges. Does not change `FOL`/`Term` constructors or touch `src/IR/` or `src/Prover/`.

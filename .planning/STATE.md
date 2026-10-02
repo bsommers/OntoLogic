@@ -1,3 +1,6 @@
+milestone: v1.7.0
+milestone_name: Canonical Clausal Normal Form (CNF) & Native First-Order Prover Engine
+
 # Project State
 
 - **Current Release**: v1.6.0 (v1.7.0 in progress)
