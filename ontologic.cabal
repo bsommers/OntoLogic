@@ -69,6 +69,7 @@ library
       Main
       OntoLogic
       Parser
+      Prover.Unification
       REPL
       Solver
       Targets
@@ -121,6 +122,7 @@ executable ontologic-exe
       LSP
       OntoLogic
       Parser
+      Prover.Unification
       REPL
       Solver
       Targets
@@ -215,6 +217,7 @@ test-suite ontologic-test
       ThreatModelingSpec
       TPTPSpec
       TypeScriptSpec
+      UnificationSpec
       Paths_ontologic
   hs-source-dirs:
       test
