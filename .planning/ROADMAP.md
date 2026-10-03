@@ -6,7 +6,7 @@
 
 - [x] Phase 1: Canonical CNF Intermediate Representation
 - [x] Phase 2: First-Order Unification Engine
-- [ ] Phase 3: Native Ordered Resolution Prover Engine
+- [x] Phase 3: Native Ordered Resolution Prover Engine
 - [ ] Phase 4: Analytic Semantic Tableaux & Countermodel Generation
 - [ ] Phase 5: Zero-Dependency Solver Fallback & CLI Integration
 - [ ] Phase 6: Verification & Benchmarking

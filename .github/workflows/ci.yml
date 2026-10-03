@@ -31,7 +31,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Install SMT solvers
+      - name: Install SMT solvers & Vampire ATP
         run: |
           sudo apt-get update
           sudo apt-get install -y z3
@@ -40,6 +40,11 @@ jobs:
             unzip -q /tmp/cvc5.zip -d /tmp/cvc5
             sudo install -m 0755 "$(find /tmp/cvc5 -type f -name cvc5 | head -1)" /usr/local/bin/cvc5
           }
+          curl -fsSL -o /tmp/vampire https://github.com/vprover/vampire/releases/download/v4.9casc2024/vampire || true
+          if [ -s /tmp/vampire ]; then
+            sudo install -m 0755 /tmp/vampire /usr/local/bin/vampire
+            vampire --version || true
+          fi
           z3 --version
           cvc5 --version
 

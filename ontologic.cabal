@@ -69,6 +69,7 @@ library
       Main
       OntoLogic
       Parser
+      Prover.Resolution
       Prover.Unification
       REPL
       Solver
@@ -122,6 +123,7 @@ executable ontologic-exe
       LSP
       OntoLogic
       Parser
+      Prover.Resolution
       Prover.Unification
       REPL
       Solver
@@ -205,6 +207,7 @@ test-suite ontologic-test
       RegistrySpec
       RelationSpec
       REPLSpec
+      ResolutionSpec
       RustSpec
       ShaclSpec
       SMTSpec
