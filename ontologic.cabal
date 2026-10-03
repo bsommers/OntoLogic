@@ -70,6 +70,7 @@ library
       OntoLogic
       Parser
       Prover.Resolution
+      Prover.Tableau
       Prover.Unification
       REPL
       Solver
@@ -124,6 +125,7 @@ executable ontologic-exe
       OntoLogic
       Parser
       Prover.Resolution
+      Prover.Tableau
       Prover.Unification
       REPL
       Solver
@@ -215,6 +217,7 @@ test-suite ontologic-test
       SolverSpec
       SqlSpec
       StandardLibrarySpec
+      TableauSpec
       TargetsSpec
       TelemetryMonitoringSpec
       ThreatModelingSpec

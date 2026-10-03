@@ -38,7 +38,7 @@ import OntoLogic
 import Parser (parseRegistry, parseRegistryWithSource)
 import Linter (lintRegistryFindings, lintRegistryFindingsWithSource, LintFinding(..))
 import IR (compileRegistry, irClasses, compClassName, compParentClass, compProperties, compPropName, compPropType, compConstraints, CompiledProperty, compCardinality, compDefaultValue)
-import Solver (checkConsistencyWith, explainUnsatWith, extractModel, Prover(AutoProver), SolverResult(..), UnsatExplanation(..))
+import Solver (checkConsistencyWith, explainUnsatWith, extractModel, Prover(AutoProver), UnsatExplanation(..))
 
 data LSPState = LSPState
     { lspDocs :: Map.Map String String            -- URI -> Content

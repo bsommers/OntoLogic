@@ -4,7 +4,7 @@ import Test.Hspec
 import Data.List (isInfixOf, isPrefixOf)
 import OntoLogic
 import Loader (loadRegistryWithImports)
-import Solver (checkConsistencyWith, Prover(AutoProver), SolverResult(Sat))
+import Solver (checkConsistencyWith, Prover(AutoProver))
 
 -- `Right reg <-` in a do block trips -Wincomplete-uni-patterns under -Werror.
 loadEcosystem :: IO Registry

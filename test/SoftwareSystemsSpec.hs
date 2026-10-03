@@ -6,7 +6,7 @@ import OntoLogic
 import Loader (loadRegistryWithImports)
 import Linter (lintRegistry)
 import IR (compileRegistry, irClasses)
-import Solver (checkConsistencyWith, findUnsatConceptsWith, resolveProver, SolverResult(..))
+import Solver (checkConsistencyWith, findUnsatConceptsWith, resolveProver)
 import Emitters.Python (emitPython)
 import Emitters.TypeScript (emitTypeScript)
 import Emitters.Rust (emitRust)

@@ -12,7 +12,7 @@ import IR (compileRegistry, irUnmappedAxioms)
 import Loader (loadRegistryWithLibPathsAndSource)
 import Linter (lintRegistryDiagnosticsWithSource)
 import REPL (runREPL)
-import Solver (checkConsistencyWith, findUnsatConceptsWith, untranslatedAxioms, resolveProver, solverExitCode, worst, SolverResult(..), extractModel, explainUnsatWith, UnsatExplanation(..))
+import Solver (checkConsistencyWith, findUnsatConceptsWith, untranslatedAxioms, resolveProver, solverExitCode, worst, extractModel, explainUnsatWith, UnsatExplanation(..))
 import Targets (lookupTarget, targetHelp, targetEmit, targetLabel, targetName, targetWarnAs, defaultEmitOptions, EmitOptions(..), Neo4jEdition(..), parseNeo4jEdition)
 import LSP (runLSPServer)
 import qualified Data.Map as Map

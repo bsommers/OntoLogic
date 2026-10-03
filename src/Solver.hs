@@ -66,19 +66,6 @@ proverName CVC5       = "CVC5"
 proverName Vampire    = "Vampire"
 proverName AutoProver = "Auto (Z3/CVC5/Vampire)"
 
-data SolverResult
-    = Sat String
-    | Unsat
-    | Unknown String
-    | SolverError String
-    deriving (Show, Eq)
-
-data SubsumptionResult
-    = Subsumed
-    | NotSubsumed String
-    | ProofError String
-    deriving (Show, Eq)
-
 data RunFailure
     = NotInstalled String   -- ^ executable not found; AutoProver may try the next one
     | SolverFailed String   -- ^ solver ran and failed; report as-is

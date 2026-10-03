@@ -159,6 +159,25 @@ data Cardinality
 
 instance Hashable Cardinality
 
+-- | Outcome of solver consistency / satisfiability checks
+data SolverResult
+    = Sat String
+    | Unsat
+    | Unknown String
+    | SolverError String
+    deriving (Show, Eq, Generic)
+
+instance Hashable SolverResult
+
+-- | Outcome of concept subsumption theorem proving
+data SubsumptionResult
+    = Subsumed
+    | NotSubsumed String
+    | ProofError String
+    deriving (Show, Eq, Generic)
+
+instance Hashable SubsumptionResult
+
 parseCardinality :: String -> Maybe Cardinality
 parseCardinality "1..1"     = Just CardExactlyOne
 parseCardinality "1"        = Just CardExactlyOne

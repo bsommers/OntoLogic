@@ -20,8 +20,6 @@ import Solver
     , Prover(..)
     , parseProver
     , proverName
-    , SolverResult(..)
-    , SubsumptionResult(..)
     , extractModel
     , explainUnsatWith
     , UnsatExplanation(..)
