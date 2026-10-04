@@ -7,6 +7,40 @@ All notable changes to OntoLogic are recorded here. The format follows
 Entries before 1.5.1 were back-filled from git history. v1.4.0 and v1.5.0 were
 tagged after the fact, on their version-bump commits.
 
+## [1.7.0] - 2026-10-04
+
+Canonical Clausal Normal Form (CNF) IR, Robinson First-Order Unification, Native Ordered Resolution saturation engine, Analytic Free-Variable Semantic Tableaux, and Zero-Dependency Solver Fallback.
+
+### Added
+- **Canonical Clausal Normal Form (CNF) Intermediate Representation (`src/IR/CNF.hs`):**
+  - Dedicated Fourth IR level modeling First-Order Logic in canonical clausal normal form (`Term`, `Literal`, `Clause`, `CNFTheory`).
+  - Supports variable identifiers (`VarId`), Skolem functions/constants (`SkolemId`), predicates with arbitrary arity, and built-in equality/disequality literals (`EqT`, `NeqT`).
+- **Deterministic 7-Stage Normalization & Clausification Pipeline (`src/IR/Clausify.hs`):**
+  - Desugaring (eliminates `Iff`, `Implies`) -> Negation Normal Form (NNF with De Morgan laws & quantifier duality) -> Variable Standardization Apart -> Outer Skolemization -> Universal Quantifier Stripping -> Clausal Distribution ($\lor$ over $\land$) -> Tautology Elimination and Set Simplification.
+  - Converts arbitrary First-Order Logic formulas and full ontology registries into canonical `CNFTheory`.
+- **First-Order Unification Engine (`src/Prover/Unification.hs`):**
+  - Robinson's Most General Unifier (MGU) algorithm with occurs-check preventing cyclic infinite terms.
+  - Substitution algebra with substitution application (`applySubstLit`, `applySubstTerm`) and associative composition ($\sigma_1 \circ \sigma_2$).
+  - Dual clause subsumption checking ($C \subseteq_\sigma D$) for forward and backward redundancy pruning.
+- **Native Ordered Resolution Prover Engine (`src/Prover/Resolution.hs`):**
+  - Given-Clause saturation loop (Otter/DISCOUNT model) for refutation theorem proving directly in Haskell.
+  - Binary resolution, positive factoring, and equality resolution inference rules.
+  - Directed Acyclic Graph (DAG) refutation proof reconstruction (`formatProofTrace`) from empty clause $\Box$ back to input axioms.
+- **Analytic Free-Variable Semantic Tableaux (`src/Prover/Tableau.hs`):**
+  - Analytic Smullyan-style semantic tableaux ($\alpha, \beta, \gamma, \delta$ rules) with branch closure unification.
+  - Finite Herbrand countermodel generation and extraction for non-theorems and satisfiable theories (`formatCounterModel`).
+- **Zero-Dependency Solver Fallback (`src/Solver.hs`):**
+  - Registered `NativeProver` in solver framework.
+  - `AutoProver` seamlessly falls back to `NativeProver` when external binaries (`z3`, `cvc5`, `vampire`) are absent from `$PATH`, guaranteeing zero-setup ontology reasoning out-of-the-box.
+- **CLI & REPL Integration (`src/Main.hs`, `src/REPL.hs`):**
+  - Added `--cnf` CLI flag to dump canonical CNF clauses to stdout.
+  - Supported `--solve -p native` for command-line native reasoning.
+  - Added `:cnf` command to REPL to inspect active ontology clausal representations.
+  - Added `:prover native` to REPL.
+- **Comprehensive Benchmarks & Verification (`test/NativeProverSpec.hs`, `test/IndustrialBenchmarkSpec.hs`, `docs/benchmarks/`):**
+  - Classical FOL benchmarks: Aristotelian Syllogisms (Barbara, Celarent, Darii, Ferio), Russell's Barber paradox, Drinker's paradox, Pelletier Problem 18, equational reasoning.
+  - Industrial ontology stress testing across BFO Manufacturing, HiveMQ Unified IoT, Security Trust, and Autonomous AI.
+
 ## [1.6.0] - 2026-10-01
 
 Automated Theorem Prover (ATP) expansion via Vampire & TPTP FOF, PostgreSQL / ANSI SQL DDL schema emitter, Language Server Protocol (LSP) features, and architectural manifesto.
@@ -229,6 +263,8 @@ First tagged release.
 ### Changed
 - License changed to Apache 2.0.
 
+[1.7.0]: https://github.com/bsommers/OntoLogic/compare/v1.6.0...v1.7.0
+[1.6.0]: https://github.com/bsommers/OntoLogic/compare/v1.5.2...v1.6.0
 [1.5.2]: https://github.com/bsommers/OntoLogic/compare/v1.5.1...v1.5.2
 [1.5.1]: https://github.com/bsommers/OntoLogic/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/bsommers/OntoLogic/compare/v1.4.0...v1.5.0
