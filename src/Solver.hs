@@ -34,7 +34,7 @@ import IR
 import qualified Data.Set as Set
 import IR.CNF (CNFTerm(..), Literal(..), Clause(..), CNFTheory(..), formatClause, getClauses)
 import IR.Clausify (clausifyTheory)
-import Prover.Tableau (proveTableauClauses, checkConsistencyTableau, proveSubsumptionTableau, defaultTableauConfig, TableauResult(..), TableauStatus(..))
+import Prover.Tableau (proveTableauClauses, defaultTableauConfig, TableauConfig(..), TableauResult(..), formatCounterModel)
 import Prover.Resolution (proveResolution, defaultConfig, ProverResult(..), ProverStatus(..), DerivationNode(..), Derivation(..), ClauseId(..))
 import Emitters.SMT (emitSMTDeclarations)
 import Emitters.TPTP (emitTPTP, emitTPTPSubsumption, emitTPTPCoherence)
@@ -178,7 +178,15 @@ runVampireTPTP = runProver Vampire
 
 -- | Check consistency and satisfiability of the entire ontology registry with specified prover
 checkConsistencyWith :: Prover -> Registry -> IO SolverResult
-checkConsistencyWith NativeProver reg = checkConsistencyTableau defaultTableauConfig reg
+checkConsistencyWith NativeProver reg = do
+    let cnf = clausifyTheory reg
+    res <- proveResolution defaultConfig cnf
+    return $ case prStatus res of
+        Proved    -> Unsat
+        Saturated -> Sat "Satisfiable (clausal theory saturated without refutation)"
+        Timeout     -> Unknown "Native resolution prover timed out"
+        StepLimit   -> Unknown "Native resolution prover step limit exceeded"
+        ClauseLimit -> Unknown "Native resolution prover clause limit exceeded"
 checkConsistencyWith AutoProver reg = do
     let smtCode = emitSMTForConsistency reg
     res <- runProverRaw AutoProver smtCode
@@ -222,7 +230,25 @@ checkConsistency = checkConsistencyWith AutoProver
 proveSubsumptionWith :: Prover -> Registry -> String -> String -> IO SubsumptionResult
 proveSubsumptionWith p reg child parent
     | not (null unknown) = return (ProofError ("Unknown concept(s): " ++ unwords unknown))
-    | p == NativeProver = proveSubsumptionTableau defaultTableauConfig reg child parent
+    | p == NativeProver = do
+        let cnf = clausifyTheory reg
+            skConst = TConst ("c_subsumption_test_" ++ child)
+            negGoalClauses =
+                [ Clause (Set.singleton (Pos child [skConst]))
+                , Clause (Set.singleton (Neg parent [skConst]))
+                ]
+            queryCnf = CNFTheory (Set.union (Set.fromList negGoalClauses) (getClauses cnf))
+        res <- proveResolution defaultConfig queryCnf
+        case prStatus res of
+            Proved -> return Subsumed
+            Saturated -> do
+                tabRes <- proveTableauClauses (defaultTableauConfig { tcMaxDepth = 10, tcMaxSteps = 200 }) negGoalClauses
+                return $ case trCounterModel tabRes of
+                    Just m  -> NotSubsumed (formatCounterModel m)
+                    Nothing -> NotSubsumed ("Countermodel (saturated): " ++ child ++ " does not imply " ++ parent)
+            Timeout     -> return (ProofError "Native resolution prover timed out")
+            StepLimit   -> return (ProofError "Native resolution prover step limit exceeded")
+            ClauseLimit -> return (ProofError "Native resolution prover clause limit exceeded")
     | p == Vampire = do
         let tptp = emitTPTPSubsumption reg child parent
         res <- runProver Vampire tptp
@@ -272,17 +298,18 @@ findUnsatConceptsWith :: Prover -> Registry -> IO (Either String [String])
 findUnsatConceptsWith NativeProver reg = do
     let names = map compClassName (irClasses (compileRegistry reg))
         cnf = clausifyTheory reg
-        baseClauses = Set.toList (getClauses cnf)
+        baseClauses = getClauses cnf
         checkConcept c = do
             let skConst = TConst ("c_coherence_test_" ++ c)
                 conceptClause = Clause (Set.singleton (Pos c [skConst]))
-            res <- proveTableauClauses defaultTableauConfig (conceptClause : baseClauses)
-            return $ case trStatus res of
-                ClosedTableau -> Right (Just c)
-                OpenTableau   -> Right Nothing
-                StepLimitExceeded  -> Left ("Native prover step limit exceeded for concept " ++ c)
-                DepthLimitExceeded -> Left ("Native prover depth limit exceeded for concept " ++ c)
-                TimeoutExceeded    -> Left ("Native prover timeout exceeded for concept " ++ c)
+                queryCnf = CNFTheory (Set.insert conceptClause baseClauses)
+            res <- proveResolution defaultConfig queryCnf
+            return $ case prStatus res of
+                Proved    -> Right (Just c)
+                Saturated -> Right Nothing
+                Timeout     -> Left ("Native prover timeout for concept " ++ c)
+                StepLimit   -> Left ("Native prover step limit exceeded for concept " ++ c)
+                ClauseLimit -> Left ("Native prover clause limit exceeded for concept " ++ c)
     results <- mapM checkConcept names
     return $ case sequence results of
         Left err -> Left err

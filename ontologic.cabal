@@ -190,6 +190,7 @@ test-suite ontologic-test
       GoSpec
       GraphQLSpec
       ImportSpec
+      IndustrialBenchmarkSpec
       InheritedBoundsSpec
       IriSpec
       IRSpec
@@ -200,6 +201,7 @@ test-suite ontologic-test
       MainSpec
       MermaidSpec
       NativeFallbackSpec
+      NativeProverSpec
       Neo4jSpec
       OpenApiSpec
       OwlSpec
