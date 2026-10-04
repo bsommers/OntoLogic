@@ -40,18 +40,27 @@ spec = do
 
   describe "Relational Linter Validations" $ do
     it "detects undeclared domain concept in relations" $ do
-      let reg = Registry [("Gateway", Nothing)] [] [] [Relation "connected_to" "UnknownSensor" "Gateway"] [] []
+      let reg = emptyRegistry
+                  { concepts = [("Gateway", Nothing)]
+                  , relations = [Relation "connected_to" "UnknownSensor" "Gateway"]
+                  }
       lintRegistry reg `shouldContain` ["Undeclared domain concept: UnknownSensor in relation connected_to"]
 
     it "detects undeclared range concept in relations" $ do
-      let reg = Registry [("Sensor", Nothing)] [] [] [Relation "connected_to" "Sensor" "UnknownGateway"] [] []
+      let reg = emptyRegistry
+                  { concepts = [("Sensor", Nothing)]
+                  , relations = [Relation "connected_to" "Sensor" "UnknownGateway"]
+                  }
       lintRegistry reg `shouldContain` ["Undeclared range concept: UnknownGateway in relation connected_to"]
 
     it "detects duplicate relation definitions" $ do
-      let reg = Registry [("Sensor", Nothing), ("Gateway", Nothing)] [] []
-                         [ Relation "connected_to" "Sensor" "Gateway"
-                         , Relation "connected_to" "Sensor" "Gateway"
-                         ] [] []
+      let reg = emptyRegistry
+                  { concepts = [("Sensor", Nothing), ("Gateway", Nothing)]
+                  , relations =
+                      [ Relation "connected_to" "Sensor" "Gateway"
+                      , Relation "connected_to" "Sensor" "Gateway"
+                      ]
+                  }
       lintRegistry reg `shouldContain` ["Duplicate relation definition: connected_to from Sensor to Gateway"]
 
   describe "Model IR Relational Compilation" $ do

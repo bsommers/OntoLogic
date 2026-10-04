@@ -432,4 +432,4 @@ withPath p act = do
     bracket_ (setEnv "PATH" p) (maybe (unsetEnv "PATH") (setEnv "PATH") old) act
 
 emptyReg :: Registry
-emptyReg = Registry [] [] [] [] [] []
+emptyReg = emptyRegistry
