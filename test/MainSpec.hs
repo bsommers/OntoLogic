@@ -207,3 +207,15 @@ spec = do
       writeFile tmp "(def-concept A)\n(definedIn \"a\" \"b\")\n"
       (_, stdout, _) <- readProcessWithExitCode "stack" ["exec", "ontologic-exe", "--", "-i", tmp, "--solve", "-p", "z3"] ""
       stdout `shouldContain` "not sent to the solver"
+
+    it "emits canonical clausal normal form with --cnf flag" $ do
+      (exitCode, stdout, _) <- readProcessWithExitCode "stack" ["exec", "ontologic-exe", "--", "-i", "logic/fleet.logic", "--cnf"] ""
+      exitCode `shouldBe` ExitSuccess
+      stdout `shouldContain` "Device(X1)"
+      stdout `shouldContain` "Asset(X1)"
+
+    it "runs consistency and satisfiability check using native prover (--solve -p native)" $ do
+      (exitCode, stdout, _) <- readProcessWithExitCode "stack" ["exec", "ontologic-exe", "--", "-i", "logic/fleet.logic", "--solve", "-p", "native"] ""
+      exitCode `shouldBe` ExitSuccess
+      stdout `shouldContain` "Satisfiable (SAT)"
+      stdout `shouldContain` "All concepts are satisfiable"

@@ -199,6 +199,7 @@ test-suite ontologic-test
       LSPSpec
       MainSpec
       MermaidSpec
+      NativeFallbackSpec
       Neo4jSpec
       OpenApiSpec
       OwlSpec

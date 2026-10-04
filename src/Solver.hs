@@ -31,6 +31,11 @@ module Solver
 
 import OntoLogic
 import IR
+import qualified Data.Set as Set
+import IR.CNF (CNFTerm(..), Literal(..), Clause(..), CNFTheory(..), formatClause, getClauses)
+import IR.Clausify (clausifyTheory)
+import Prover.Tableau (proveTableauClauses, checkConsistencyTableau, proveSubsumptionTableau, defaultTableauConfig, TableauResult(..), TableauStatus(..))
+import Prover.Resolution (proveResolution, defaultConfig, ProverResult(..), ProverStatus(..), DerivationNode(..), Derivation(..), ClauseId(..))
 import Emitters.SMT (emitSMTDeclarations)
 import Emitters.TPTP (emitTPTP, emitTPTPSubsumption, emitTPTPCoherence)
 import FOLTheory (buildTheory, buildNamedTheory, theoryText, theorySkipped, conceptPred)
@@ -47,24 +52,27 @@ data Prover
     = Z3
     | CVC5
     | Vampire
+    | NativeProver
     | AutoProver
     deriving (Show, Eq, Read)
 
 -- | Parse prover string name into a Prover type
 parseProver :: String -> Maybe Prover
 parseProver s = case map toLower s of
-    "z3"      -> Just Z3
-    "cvc5"    -> Just CVC5
-    "vampire" -> Just Vampire
-    "auto"    -> Just AutoProver
-    _         -> Nothing
+    "z3"        -> Just Z3
+    "cvc5"      -> Just CVC5
+    "vampire"   -> Just Vampire
+    "native"    -> Just NativeProver
+    "auto"      -> Just AutoProver
+    _           -> Nothing
 
 -- | Human-readable name for the prover
 proverName :: Prover -> String
-proverName Z3         = "Z3"
-proverName CVC5       = "CVC5"
-proverName Vampire    = "Vampire"
-proverName AutoProver = "Auto (Z3/CVC5/Vampire)"
+proverName Z3           = "Z3"
+proverName CVC5         = "CVC5"
+proverName Vampire      = "Vampire"
+proverName NativeProver = "Native"
+proverName AutoProver   = "Auto (Z3/CVC5/Vampire/Native)"
 
 data RunFailure
     = NotInstalled String   -- ^ executable not found; AutoProver may try the next one
@@ -112,6 +120,8 @@ runProverRaw Vampire = \input ->
                then ["--input_syntax", "smtlib2", "--mode", "smtcomp", "/dev/stdin"]
                else ["--mode", "casc", "-t", "10", "/dev/stdin"]
     in runBinary "Vampire" "vampire" args input
+runProverRaw NativeProver = \_ ->
+    return (Left (SolverFailed "NativeProver operates on in-memory AST/CNF. Use checkConsistency, proveSubsumption, or findUnsatConcepts."))
 runProverRaw AutoProver = \smtInput -> tryEach smtInput [Z3, CVC5, Vampire]
   where
     -- Fall through only when a solver is not installed; a real failure is reported.
@@ -130,7 +140,7 @@ runProver p smtInput = either (Left . failureMessage) Right <$> runProverRaw p s
 resolveProver :: Maybe String -> Either String Prover
 resolveProver Nothing = Right AutoProver
 resolveProver (Just s) =
-    maybe (Left ("Unknown prover '" ++ s ++ "'. Valid options: z3, cvc5, vampire, auto")) Right (parseProver s)
+    maybe (Left ("Unknown prover '" ++ s ++ "'. Valid options: z3, cvc5, vampire, native, auto")) Right (parseProver s)
 
 -- | CLI exit code for a consistency result: 0 = SAT, 1 = UNSAT or error, 2 = unknown.
 solverExitCode :: SolverResult -> ExitCode
@@ -168,6 +178,16 @@ runVampireTPTP = runProver Vampire
 
 -- | Check consistency and satisfiability of the entire ontology registry with specified prover
 checkConsistencyWith :: Prover -> Registry -> IO SolverResult
+checkConsistencyWith NativeProver reg = checkConsistencyTableau defaultTableauConfig reg
+checkConsistencyWith AutoProver reg = do
+    let smtCode = emitSMTForConsistency reg
+    res <- runProverRaw AutoProver smtCode
+    case res of
+        Right out -> return $ classifyConsistencyOutput out
+        Left (NotInstalled _) ->
+            -- Zero-dependency fallback to NativeProver!
+            checkConsistencyWith NativeProver reg
+        Left (SolverFailed err) -> return (SolverError err)
 checkConsistencyWith Vampire reg = do
     let tptp = emitTPTP reg
     res <- runProver Vampire tptp
@@ -183,13 +203,16 @@ checkConsistencyWith p reg = do
     res <- runProver p smtCode
     return $ case res of
         Left err -> SolverError err
-        Right out ->
-            let trimmed = trimStart out
-            in if "sat" `isPrefixOf` trimmed || any (== "sat") (map trimStart (lines out))
-               then Sat out
-               else if "unsat" `isPrefixOf` trimmed || any (== "unsat") (map trimStart (lines out))
-               then Unsat
-               else Unknown out
+        Right out -> classifyConsistencyOutput out
+
+classifyConsistencyOutput :: String -> SolverResult
+classifyConsistencyOutput out =
+    let trimmed = trimStart out
+    in if "sat" `isPrefixOf` trimmed || any (== "sat") (map trimStart (lines out))
+       then Sat out
+       else if "unsat" `isPrefixOf` trimmed || any (== "unsat") (map trimStart (lines out))
+       then Unsat
+       else Unknown out
 
 -- | Check consistency and satisfiability using automatic prover selection
 checkConsistency :: Registry -> IO SolverResult
@@ -199,6 +222,7 @@ checkConsistency = checkConsistencyWith AutoProver
 proveSubsumptionWith :: Prover -> Registry -> String -> String -> IO SubsumptionResult
 proveSubsumptionWith p reg child parent
     | not (null unknown) = return (ProofError ("Unknown concept(s): " ++ unwords unknown))
+    | p == NativeProver = proveSubsumptionTableau defaultTableauConfig reg child parent
     | p == Vampire = do
         let tptp = emitTPTPSubsumption reg child parent
         res <- runProver Vampire tptp
@@ -209,6 +233,21 @@ proveSubsumptionWith p reg child parent
                 | any (`isInfixOf` out) ["SZS status CounterSatisfiable", "SZS status Satisfiable"] -> NotSubsumed out
                 | "SZS status Timeout" `isInfixOf` out -> ProofError "Vampire proof timed out"
                 | otherwise -> ProofError out
+    | p == AutoProver = do
+        let smt = "(set-logic ALL)\n(declare-sort Entity 0)\n" ++ theoryText (buildTheory reg) ++
+                  "; Negated goal: some " ++ child ++ " is not a " ++ parent ++ "\n" ++
+                  "(assert (exists ((x Entity)) (and (" ++ conceptPred child ++ " x) (not (" ++ conceptPred parent ++ " x)))))\n" ++
+                  "(check-sat)\n(get-model)\n"
+        res <- runProverRaw AutoProver smt
+        case res of
+            Right out
+                | "unsat" `isPrefixOf` trimStart out || any (== "unsat") (map trimStart (lines out)) -> return Subsumed
+                | "sat" `isPrefixOf` trimStart out || any (== "sat") (map trimStart (lines out))     -> return (NotSubsumed out)
+                | otherwise                                                                          -> return (ProofError out)
+            Left (NotInstalled _) ->
+                -- Zero-dependency fallback to NativeProver!
+                proveSubsumptionWith NativeProver reg child parent
+            Left (SolverFailed err) -> return (ProofError err)
     | otherwise = do
         let smt = "(set-logic ALL)\n(declare-sort Entity 0)\n" ++ theoryText (buildTheory reg) ++
                   "; Negated goal: some " ++ child ++ " is not a " ++ parent ++ "\n" ++
@@ -230,6 +269,35 @@ proveSubsumption = proveSubsumptionWith AutoProver
 
 -- | Find all unsatisfiable concepts in one solver run; Left if the solver could not decide.
 findUnsatConceptsWith :: Prover -> Registry -> IO (Either String [String])
+findUnsatConceptsWith NativeProver reg = do
+    let names = map compClassName (irClasses (compileRegistry reg))
+        cnf = clausifyTheory reg
+        baseClauses = Set.toList (getClauses cnf)
+        checkConcept c = do
+            let skConst = TConst ("c_coherence_test_" ++ c)
+                conceptClause = Clause (Set.singleton (Pos c [skConst]))
+            res <- proveTableauClauses defaultTableauConfig (conceptClause : baseClauses)
+            return $ case trStatus res of
+                ClosedTableau -> Right (Just c)
+                OpenTableau   -> Right Nothing
+                StepLimitExceeded  -> Left ("Native prover step limit exceeded for concept " ++ c)
+                DepthLimitExceeded -> Left ("Native prover depth limit exceeded for concept " ++ c)
+                TimeoutExceeded    -> Left ("Native prover timeout exceeded for concept " ++ c)
+    results <- mapM checkConcept names
+    return $ case sequence results of
+        Left err -> Left err
+        Right matches -> Right [ c | Just c <- matches ]
+findUnsatConceptsWith AutoProver reg = do
+    let names = map compClassName (irClasses (compileRegistry reg))
+        check c = "(push 1)\n(assert (exists ((x Entity)) (" ++ conceptPred c ++ " x)))\n(check-sat)\n(pop 1)\n"
+        smt = "(set-logic ALL)\n(declare-sort Entity 0)\n" ++ theoryText (buildTheory reg) ++ concatMap check names
+    res <- runProverRaw AutoProver smt
+    case res of
+        Right out -> return $ parseUnsatConceptVerdicts names out
+        Left (NotInstalled _) ->
+            -- Zero-dependency fallback to NativeProver!
+            findUnsatConceptsWith NativeProver reg
+        Left (SolverFailed err) -> return (Left err)
 findUnsatConceptsWith Vampire reg = do
     let names = map compClassName (irClasses (compileRegistry reg))
         checkConcept c = do
@@ -250,14 +318,18 @@ findUnsatConceptsWith p reg = do
         check c = "(push 1)\n(assert (exists ((x Entity)) (" ++ conceptPred c ++ " x)))\n(check-sat)\n(pop 1)\n"
         smt = "(set-logic ALL)\n(declare-sort Entity 0)\n" ++ theoryText (buildTheory reg) ++ concatMap check names
     res <- runProver p smt
-    return $ do
-        out <- res
-        let verdicts = filter (`elem` ["sat", "unsat", "unknown"]) (map (filter (`notElem` (" \t\r" :: String))) (lines out))
-        if length verdicts /= length names
-            then Left ("Expected " ++ show (length names) ++ " solver answers, got " ++ show (length verdicts) ++ ":\n" ++ out)
-            else case [ n | (n, "unknown") <- zip names verdicts ] of
-                []       -> Right [ n | (n, "unsat") <- zip names verdicts ]
-                unknowns -> Left ("Solver answered unknown for: " ++ unwords unknowns)
+    return $ case res of
+        Left err -> Left err
+        Right out -> parseUnsatConceptVerdicts names out
+
+parseUnsatConceptVerdicts :: [String] -> String -> Either String [String]
+parseUnsatConceptVerdicts names out =
+    let verdicts = filter (`elem` ["sat", "unsat", "unknown"]) (map (filter (`notElem` (" \t\r" :: String))) (lines out))
+    in if length verdicts /= length names
+       then Left ("Expected " ++ show (length names) ++ " solver answers, got " ++ show (length verdicts) ++ ":\n" ++ out)
+       else case [ n | (n, "unknown") <- zip names verdicts ] of
+           []       -> Right [ n | (n, "unsat") <- zip names verdicts ]
+           unknowns -> Left ("Solver answered unknown for: " ++ unwords unknowns)
 
 -- | Find all unsatisfiable (logically empty/contradictory) concepts using AutoProver
 findUnsatConcepts :: Registry -> IO (Either String [String])
@@ -319,23 +391,49 @@ extractCoreNames out =
 
 -- | Run SMT with :produce-unsat-cores to identify conflicting axioms with specified prover
 explainUnsatWith :: Prover -> Registry -> IO (Either String UnsatExplanation)
+explainUnsatWith NativeProver reg = do
+    let cnf = clausifyTheory reg
+    res <- proveResolution defaultConfig cnf
+    return $ case prStatus res of
+        Proved ->
+            case prProofTrace res of
+                Just trace ->
+                    let inputNodes = [ node | node <- trace, dnRule node == InputAxiom ]
+                        names = [ "axiom_" ++ show n | DerivationNode (ClauseId n) _ _ <- inputNodes ]
+                        details = [ formatClause (dnClause node) | node <- inputNodes ]
+                    in Right (UnsatExplanation names details)
+                Nothing -> Right (UnsatExplanation [] [])
+        Saturated -> Right (UnsatExplanation [] [])
+        status    -> Left ("Native prover explanation inconclusive: " ++ show status)
+explainUnsatWith AutoProver reg = do
+    let (smtCode, nameMap) = emitSMTForUnsatCore reg
+    res <- runProverRaw AutoProver smtCode
+    case res of
+        Right out -> parseUnsatCoreOutput out nameMap
+        Left (NotInstalled _) ->
+            -- Zero-dependency fallback to NativeProver!
+            explainUnsatWith NativeProver reg
+        Left (SolverFailed err) -> return (Left err)
 explainUnsatWith p reg = do
     let (smtCode, nameMap) = emitSMTForUnsatCore reg
     res <- runProver p smtCode
     case res of
         Left err -> return (Left err)
-        Right out ->
-            let trimmed = trimStart out
-            in if "sat" `isPrefixOf` trimmed
-               then return (Right (UnsatExplanation [] []))
-               else
-                   let names = extractCoreNames out
-                       details = [ Map.findWithDefault n n nameMap | n <- names ]
-                   in if null names && "unsat" `isPrefixOf` trimmed
-                      then return (Right (UnsatExplanation [] []))
-                      else if null names
-                      then return (Left ("Could not extract unsat core from solver output:\n" ++ out))
-                      else return (Right (UnsatExplanation names details))
+        Right out -> parseUnsatCoreOutput out nameMap
+
+parseUnsatCoreOutput :: String -> Map.Map String String -> IO (Either String UnsatExplanation)
+parseUnsatCoreOutput out nameMap =
+    let trimmed = trimStart out
+    in if "sat" `isPrefixOf` trimmed
+       then return (Right (UnsatExplanation [] []))
+       else
+           let names = extractCoreNames out
+               details = [ Map.findWithDefault n n nameMap | n <- names ]
+           in if null names && "unsat" `isPrefixOf` trimmed
+              then return (Right (UnsatExplanation [] []))
+              else if null names
+              then return (Left ("Could not extract unsat core from solver output:\n" ++ out))
+              else return (Right (UnsatExplanation names details))
 
 -- | Emit SMT-LIB2 with :produce-unsat-cores and named assertions for tracking contradictions
 emitSMTForUnsatCore :: Registry -> (String, Map.Map String String)

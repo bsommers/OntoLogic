@@ -11,6 +11,8 @@ import Parser (parseRegistry)
 import Linter (lintRegistry)
 import Loader (loadRegistryWithImports)
 import IR (compileRegistry)
+import IR.CNF (formatCNFTheory)
+import IR.Clausify (clausifyTheory)
 import Targets (lookupTarget, targets, targetName, targetEmit, defaultEmitOptions, EmitOptions(..))
 import Solver
     ( checkConsistencyWith
@@ -71,12 +73,13 @@ evalREPLCommand state input
             , "  :load <file.logic>    Load a .logic file and all its imports"
             , "  :show                 Display active registry concepts, properties, relations"
             , "  :lint                 Run semantic linter checks"
-            , "  :prover [name]        Show or set active SMT prover (z3, cvc5, vampire, auto)"
-            , "  :solve / :check       Run SMT solver to check consistency & satisfiability"
+            , "  :prover [name]        Show or set active theorem prover (z3, cvc5, vampire, native, auto)"
+            , "  :cnf                  Display active registry in Clausal Normal Form (CNF)"
+            , "  :solve / :check       Run theorem prover to check consistency & satisfiability"
             , "  :explain              Extract minimal unsat core explaining contradictions"
             , "  :model                Extract satisfying valuation model assignments"
             , "  :prove <A> <B>        Prove whether concept A is subsumed by concept B (A ⊑ B)"
-            , "  :unsat                Detect empty/contradictory concepts using SMT solver"
+            , "  :unsat                Detect empty/contradictory concepts using prover"
             , "  :ir                   Display compiled ModelIR representation"
             , "  :emit <target>        Emit code (" ++ intercalate ", " (map targetName targets) ++ ")"
             , "  :set <opt> <value>    Set an emit option (java-package, base-iri)"
@@ -92,7 +95,11 @@ evalREPLCommand state input
         let pStr = trim (drop 8 input)
         in case parseProver pStr of
             Just p  -> return (state { replProver = p }, "✅ SMT Prover switched to: " ++ proverName p)
-            Nothing -> return (state, "❌ Unknown prover backend '" ++ pStr ++ "'. Valid options: z3, cvc5, vampire, auto")
+            Nothing -> return (state, "❌ Unknown prover backend '" ++ pStr ++ "'. Valid options: z3, cvc5, vampire, native, auto")
+
+    | input == ":cnf" =
+        let cnf = clausifyTheory (replRegistry state)
+        in return (state, "Clausal Normal Form (CNF) Theory:\n" ++ formatCNFTheory cnf)
 
     | input == ":show" =
         let reg = replRegistry state

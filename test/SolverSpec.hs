@@ -24,6 +24,7 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
             parseProver "cvc5" `shouldBe` Just CVC5
             parseProver "CVC5" `shouldBe` Just CVC5
             parseProver "vampire" `shouldBe` Just Vampire
+            parseProver "native" `shouldBe` Just NativeProver
             parseProver "auto" `shouldBe` Just AutoProver
             parseProver "invalid-prover" `shouldBe` Nothing
 
@@ -31,7 +32,8 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
             proverName Z3 `shouldBe` "Z3"
             proverName CVC5 `shouldBe` "CVC5"
             proverName Vampire `shouldBe` "Vampire"
-            proverName AutoProver `shouldBe` "Auto (Z3/CVC5/Vampire)"
+            proverName NativeProver `shouldBe` "Native"
+            proverName AutoProver `shouldBe` "Auto (Z3/CVC5/Vampire/Native)"
 
     describe "Z3 Solver Backend" $ do
         it "proves a valid ontology is SMT Satisfiable (SAT) and produces a model" $ do
@@ -254,14 +256,20 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
             classifyOutput "Z3" (ExitFailure 1) "unsat\n(error \"model is not available\")\n" ""
                 `shouldBe` Right "unsat\n(error \"model is not available\")\n"
 
-        it "reports an error from findUnsatConcepts when no solver is installed" $ do
+        it "reports an error from findUnsatConcepts when explicit external solver is not installed (#16)" $ do
             let reg = emptyReg { concepts = [("A", Nothing)] }
-            res <- withPath "/nonexistent" (findUnsatConceptsWith AutoProver reg)
+            res <- withPath "/nonexistent" (findUnsatConceptsWith Z3 reg)
             res `shouldSatisfy` isLeft
 
-        it "rejects unknown prover names" $ do
+        it "falls back seamlessly to native prover when AutoProver is used without external solvers" $ do
+            let reg = emptyReg { concepts = [("A", Nothing)] }
+            res <- withPath "/nonexistent" (findUnsatConceptsWith AutoProver reg)
+            res `shouldBe` Right []
+
+        it "rejects unknown prover names and resolves native prover" $ do
             resolveProver (Just "z4") `shouldSatisfy` isLeft
             resolveProver Nothing `shouldBe` Right AutoProver
+            resolveProver (Just "native") `shouldBe` Right NativeProver
 
     describe "Exit codes (#31)" $
         it "maps every solver result to a documented exit code" $ do
@@ -365,6 +373,58 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
             untranslatedAxioms reg `shouldBe` []
             consistency <- checkConsistencyWith Z3 reg
             consistency `shouldSatisfy` (\r -> case r of Sat _ -> True; _ -> False)
+
+    describe "NativeProver Reasoning Engine" $ do
+        let load src = either (error . errorBundlePretty) id (parse parseRegistry "t" (pack src))
+        it "proves an ontology is Satisfiable (SAT) natively via semantic tableaux" $ do
+            let reg = load $ unlines
+                  [ "(def-concept Animal)"
+                  , "(def-concept Dog Animal)"
+                  ]
+            res <- checkConsistencyWith NativeProver reg
+            case res of
+                Sat _ -> return ()
+                _     -> expectationFailure $ "Expected Sat but got: " ++ show res
+
+        it "proves taxonomic subsumption theorem natively via semantic tableaux" $ do
+            let reg = load $ unlines
+                  [ "(def-concept Vehicle)"
+                  , "(def-concept Car Vehicle)"
+                  ]
+            res <- proveSubsumptionWith NativeProver reg "Car" "Vehicle"
+            res `shouldBe` Subsumed
+
+        it "disproves subsumption and produces a countermodel natively" $ do
+            let reg = load $ unlines
+                  [ "(def-concept Car)"
+                  , "(def-concept Airplane)"
+                  ]
+            res <- proveSubsumptionWith NativeProver reg "Car" "Airplane"
+            case res of
+                NotSubsumed model -> model `shouldContain` "Countermodel"
+                _                 -> expectationFailure $ "Expected NotSubsumed with countermodel but got: " ++ show res
+
+        it "identifies unsatisfiable / empty concepts natively" $ do
+            let reg = load $ unlines
+                  [ "(def-concept ValidNode)"
+                  , "(def-concept BrokenNode)"
+                  , "(forall (b) (implies (BrokenNode b) (not (BrokenNode b))))"
+                  ]
+            unsatList <- findUnsatConceptsWith NativeProver reg
+            unsatList `shouldBe` Right ["BrokenNode"]
+
+        it "explains UNSAT contradiction via resolution refutation core extraction" $ do
+            let reg = load $ unlines
+                  [ "(def-concept BrokenNode)"
+                  , "(exists (b) (BrokenNode b))"
+                  , "(forall (b) (implies (BrokenNode b) (not (BrokenNode b))))"
+                  ]
+            explRes <- explainUnsatWith NativeProver reg
+            case explRes of
+                Left err -> expectationFailure err
+                Right expl -> do
+                    unsatCoreNames expl `shouldSatisfy` (\names -> length names >= 2)
+                    unlines (unsatCoreDetails expl) `shouldContain` "BrokenNode"
 
 withPath :: String -> IO a -> IO a
 withPath p act = do

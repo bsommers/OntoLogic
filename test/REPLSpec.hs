@@ -97,7 +97,7 @@ spec = describe "Interactive REPL Engine" $ do
 
     it "inspects and switches SMT prover backends with :prover" $ do
         (_, pOut1) <- evalREPLCommand initialREPLState ":prover"
-        pOut1 `shouldContain` "Active SMT Prover: Auto (Z3/CVC5/Vampire)"
+        pOut1 `shouldContain` "Active SMT Prover: Auto (Z3/CVC5/Vampire/Native)"
 
         (s2, pOut2) <- evalREPLCommand initialREPLState ":prover cvc5"
         pOut2 `shouldContain` "SMT Prover switched to: CVC5"
@@ -107,14 +107,31 @@ spec = describe "Interactive REPL Engine" $ do
         pOut3 `shouldContain` "SMT Prover switched to: Z3"
         replProver s3 `shouldBe` Z3
 
-        (_, pOutErr) <- evalREPLCommand s3 ":prover not-a-prover"
+        (s4, pOut4) <- evalREPLCommand s3 ":prover native"
+        pOut4 `shouldContain` "SMT Prover switched to: Native"
+        replProver s4 `shouldBe` NativeProver
+
+        (_, pOutErr) <- evalREPLCommand s4 ":prover not-a-prover"
         pOutErr `shouldContain` "Unknown prover backend 'not-a-prover'"
 
-    it ":unsat reports an error, not success, when no solver is installed (#16)" $ do
-        (s1, _) <- evalREPLCommand initialREPLState "(def-concept Robot)"
+    it "displays Clausal Normal Form with :cnf" $ do
+        (s1, _) <- evalREPLCommand initialREPLState "(def-concept Animal) (def-concept Dog Animal)"
+        (_, cnfOut) <- evalREPLCommand s1 ":cnf"
+        cnfOut `shouldContain` "Clausal Normal Form (CNF) Theory:"
+        cnfOut `shouldContain` "Dog"
+        cnfOut `shouldContain` "Animal"
+
+    it ":unsat reports an error, not success, when explicit solver is not installed (#16)" $ do
+        (s0, _) <- evalREPLCommand initialREPLState ":prover z3"
+        (s1, _) <- evalREPLCommand s0 "(def-concept Robot)"
         (_, out) <- withPath "/nonexistent" (evalREPLCommand s1 ":unsat")
         out `shouldContain` "SMT Solver Error"
         out `shouldNotContain` "All concepts are satisfiable"
+
+    it ":unsat seamlessly falls back to native prover when AutoProver has no external solvers" $ do
+        (s1, _) <- evalREPLCommand initialREPLState "(def-concept Robot)"
+        (_, out) <- withPath "/nonexistent" (evalREPLCommand s1 ":unsat")
+        out `shouldContain` "All concepts are satisfiable"
 
     it ":emit responds for a registry with an inheritance cycle (#21)" $ do
         (s1, _) <- evalREPLCommand initialREPLState "(def-concept A B) (def-concept B A) (def-concept C) (def-property w C Integer)"

@@ -9,6 +9,8 @@ import Control.Exception (try, IOException)
 
 import OntoLogic
 import IR (compileRegistry, irUnmappedAxioms)
+import IR.CNF (formatCNFTheory)
+import IR.Clausify (clausifyTheory)
 import Loader (loadRegistryWithLibPathsAndSource)
 import Linter (lintRegistryDiagnosticsWithSource)
 import REPL (runREPL)
@@ -27,6 +29,7 @@ data Args = Args
   , neo4jEdition  :: Maybe String
   , render        :: Bool
   , replMode      :: Bool
+  , cnfMode       :: Bool
   , lspMode       :: Bool
   , solveMode     :: Bool
   , warnUnmapped  :: Bool
@@ -44,10 +47,11 @@ argsParser = info (helper <*> opts) fullDesc
       <*> optional (strOption (long "output" <> short 'o' <> help "Output directory or file"))
       <*> optional (strOption (long "java-package" <> help "Java package for generated models (default: ontologic.generated)"))
       <*> optional (strOption (long "base-iri" <> metavar "IRI" <> help "Base IRI for OWL/SHACL output (default: the ontology's first namespace)"))
-      <*> optional (strOption (long "prover" <> short 'p' <> help "SMT Prover backend: z3, cvc5, vampire, auto (default: auto)"))
+      <*> optional (strOption (long "prover" <> short 'p' <> help "Theorem prover backend: z3, cvc5, vampire, native, auto (default: auto)"))
       <*> optional (strOption (long "neo4j-edition" <> metavar "EDITION" <> help "Neo4j Edition for constraints: community, enterprise (default: enterprise)"))
       <*> switch (long "render" <> help "Render output to image (requires mmdc or d2 CLI installed)")
       <*> switch (long "repl" <> help "Start interactive ontology REPL session")
+      <*> switch (long "cnf" <> help "Emit ontology clausal normal form (CNF) theory to stdout")
       <*> switch (long "lsp" <> help "Start Language Server Protocol (LSP) stdio server")
       <*> switch (long "solve" <> help "Run SMT solver consistency and satisfiability check")
       <*> switch (long "warn-unmapped" <> help "Warn about unmapped complex/relational axioms during lint or compilation")
@@ -74,7 +78,9 @@ main = do
                         let errors = lintRegistryDiagnosticsWithSource sourceTable registry
                         if not (null errors)
                             then mapM_ putStrLn errors >> exitFailure
-                            else if solveMode args || target args == Just "solve"
+                            else if cnfMode args
+                                then putStrLn (formatCNFTheory (clausifyTheory registry))
+                                else if solveMode args || target args == Just "solve"
                                 then runSolverCheck (explainUnsat args) (inspectModel args) (proverBackend args) registry
                                 else case (maybe "lint" id (target args), output args) of
                                     ("lint", _) -> processTarget (warnUnmapped args) sourceTable "lint" "." (javaPackage args) (baseIri args) (neo4jEdition args) (render args) registry
