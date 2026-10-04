@@ -195,3 +195,41 @@ spec = do
           lookupSourceTable tbl "ip" `shouldBe` Just (SourcePos "test.logic" 3 15)
           lookupSourceTable tbl "links" `shouldBe` Just (SourcePos "test.logic" 4 15)
           lookupSourceTable tbl "test" `shouldBe` Just (SourcePos "test.logic" 1 12)
+
+  describe "CLIF Interop Parser Sugar (v1.8.0 Phase 1)" $ do
+    it "desugars n-ary conjunction to right-nested binary And" $ do
+      parse parseFOL "" "and (A x) (B y) (C z)" `shouldBe`
+        Right (And (Predicate "A" [Var "x"]) (And (Predicate "B" [Var "y"]) (Predicate "C" [Var "z"])))
+
+    it "desugars unary conjunction to its inner formula" $ do
+      parse parseFOL "" "and (A x)" `shouldBe`
+        Right (Predicate "A" [Var "x"])
+
+    it "desugars empty conjunction to Top" $ do
+      parse parseFOL "" "and" `shouldBe` Right Top
+
+    it "desugars n-ary disjunction to right-nested binary Or" $ do
+      parse parseFOL "" "or (A x) (B y) (C z)" `shouldBe`
+        Right (Or (Predicate "A" [Var "x"]) (Or (Predicate "B" [Var "y"]) (Predicate "C" [Var "z"])))
+
+    it "desugars unary disjunction to its inner formula" $ do
+      parse parseFOL "" "or (A x)" `shouldBe`
+        Right (Predicate "A" [Var "x"])
+
+    it "desugars empty disjunction to Bottom" $ do
+      parse parseFOL "" "or" `shouldBe` Right Bottom
+
+    it "parses if as an alias for implies" $ do
+      parse parseFOL "" "if (P x) (Q x)" `shouldBe`
+        Right (Implies (Predicate "P" [Var "x"]) (Predicate "Q" [Var "x"]))
+
+    it "rejects if as a predicate name" $ do
+      parse parseFOL "" "(if x)" `shouldSatisfy` either (const True) (const False)
+
+    it "parses zero-arity function application terms (f)" $ do
+      parse parseFOL "" "(= (origin) x)" `shouldBe`
+        Right (Eq (Apply "origin" []) (Var "x"))
+
+    it "still parses negated parenthesized atom (not (p))" $ do
+      parse parseFOL "" "(not (P x))" `shouldBe`
+        Right (Not (Predicate "P" [Var "x"]))

@@ -249,7 +249,7 @@ parseExists = do
 
 parseImplies :: Parser FOL
 parseImplies = do
-    _ <- keyword "implies"
+    _ <- keyword "implies" <|> keyword "if"
     p <- subFOL
     q <- subFOL
     return $ Implies p q
@@ -264,16 +264,20 @@ parseIff = do
 parseAnd :: Parser FOL
 parseAnd = do
     _ <- keyword "and"
-    p <- subFOL
-    q <- subFOL
-    return $ And p q
+    fs <- many subFOL
+    return $ case fs of
+        []     -> Top
+        [p]    -> p
+        (p:ps) -> foldr1 And (p:ps)
 
 parseOr :: Parser FOL
 parseOr = do
     _ <- keyword "or"
-    p <- subFOL
-    q <- subFOL
-    return $ Or p q
+    fs <- many subFOL
+    return $ case fs of
+        []     -> Bottom
+        [p]    -> p
+        (p:ps) -> foldr1 Or (p:ps)
 
 parseNot :: Parser FOL
 parseNot = do
@@ -282,7 +286,7 @@ parseNot = do
     return $ Not p
 
 reservedWords :: [String]
-reservedWords = ["forall", "exists", "implies", "iff", "and", "or", "not", "import", "namespace"]
+reservedWords = ["forall", "exists", "implies", "if", "iff", "and", "or", "not", "import", "namespace"]
 
 parsePredicate :: Parser FOL
 parsePredicate = do
@@ -307,8 +311,12 @@ parseTerm = (Constant <$> try stringLiteral)
 
 parseApplyTerm :: Parser Term
 parseApplyTerm = parens $ do
+    o <- getOffset
     fn <- funcName
-    args <- some parseTerm
+    when (fn `elem` reservedWords) $ do
+        setOffset o
+        fail ("reserved word '" ++ fn ++ "' cannot be used as function name")
+    args <- many parseTerm
     return $ Apply fn args
   where
     funcName = lexeme ((:) <$> (letterChar <|> char '_' <|> char '+' <|> char '-' <|> char '*' <|> char '/') <*> many (identChar <|> char '+' <|> char '-' <|> char '*' <|> char '/'))
