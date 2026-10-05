@@ -13,7 +13,7 @@ load src = either (error . errorBundlePretty) id (parse parseRegistry "t" (pack 
 spec :: Spec
 spec = describe "OpenAPI 3.1 Emitter" $ do
     it "generates OpenAPI 3.1 document structure with info and components/schemas" $ do
-        let reg = Registry
+        let reg = emptyRegistry
                 { concepts = [("Vehicle", Nothing)]
                 , properties = [Property "speed" "Vehicle" PTInteger]
                 , axioms = [ForAll "v" (Implies (Predicate "Vehicle" [Var "v"])
@@ -38,7 +38,7 @@ spec = describe "OpenAPI 3.1 Emitter" $ do
         yamlDoc `shouldContain` "          maximum: 120"
 
     it "handles inheritance using allOf and $ref" $ do
-        let reg = Registry
+        let reg = emptyRegistry
                 { concepts = [("Vehicle", Nothing), ("Car", Just "Vehicle")]
                 , properties = [ Property "speed" "Vehicle" PTInteger
                                , Property "doors" "Car" PTInteger
@@ -58,7 +58,7 @@ spec = describe "OpenAPI 3.1 Emitter" $ do
         yamlDoc `shouldContain` "          minimum: 2"
 
     it "maps numeric bounds (gt, lt, eq) and float types" $ do
-        let reg = Registry
+        let reg = emptyRegistry
                 { concepts = [("Sensor", Nothing)]
                 , properties = [Property "voltage" "Sensor" PTDouble]
                 , axioms = [ForAll "s" (Implies (Predicate "Sensor" [Var "s"])
@@ -85,7 +85,7 @@ spec = describe "OpenAPI 3.1 Emitter" $ do
       emitOpenApi reg `shouldContain` "          properties: {}"
 
     it "emits array items, minItems, and required properties array" $ do
-        let reg = Registry
+        let reg = emptyRegistry
                 { concepts = [("Cluster", Nothing)]
                 , properties = [ PropertyDef "nodes" "Cluster" PTString CardZeroOrMore Nothing
                                , Property "primary" "Cluster" PTString

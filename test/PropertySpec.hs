@@ -45,7 +45,7 @@ spec = do
 
     it "guarantees base classes precede subclasses in compiled ModelIR" $ do
       -- Test linear chain of 5 inherited concepts
-      let reg = Registry
+      let reg = emptyRegistry
                   { concepts = [("E", Just "D"), ("D", Just "C"), ("C", Just "B"), ("B", Just "A"), ("A", Nothing)]
                   , axioms = []
                   , properties = []

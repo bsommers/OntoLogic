@@ -61,12 +61,14 @@ data Item = IConcept SourcePos Name (Maybe Name)
           | IImport SourcePos ImportDecl
           | INamespace SourcePos NamespaceDecl
           | IAxiom SourcePos FOL
+          | IIndividual SourcePos Name (Maybe Name)
 
 parseItem :: Parser Item
 parseItem = parens (
         parseDefConcept <|>
         parseDefProperty <|>
         parseDefRelation <|>
+        parseDefIndividual <|>
         parseImport <|>
         parseNamespace <|>
         parseDefAxiom <|>
@@ -109,6 +111,14 @@ parseDefConcept = do
     name <- identifier
     parent <- optional identifier
     return $ IConcept pos name parent
+
+parseDefIndividual :: Parser Item
+parseDefIndividual = do
+    _ <- keyword "def-individual"
+    pos <- getPos
+    name <- identifier
+    concept <- optional identifier
+    return $ IIndividual pos name concept
 
 cardString :: Parser String
 cardString = lexeme (some (alphaNumChar <|> char '.' <|> char '*' <|> char '-'))
@@ -286,7 +296,7 @@ parseNot = do
     return $ Not p
 
 reservedWords :: [String]
-reservedWords = ["forall", "exists", "implies", "if", "iff", "and", "or", "not", "import", "namespace"]
+reservedWords = ["forall", "exists", "implies", "if", "iff", "and", "or", "not", "import", "namespace", "def-individual"]
 
 parsePredicate :: Parser FOL
 parsePredicate = do
@@ -328,12 +338,13 @@ stringLiteral :: Parser String
 stringLiteral = lexeme (char '"' >> manyTill L.charLiteral (char '"'))
 
 addItem :: Item -> Registry -> Registry
-addItem (IConcept _ n p) r   = r { concepts = (n, p) : concepts r }
-addItem (IProperty _ prop) r = r { properties = prop : properties r }
-addItem (IRelation _ rel) r  = r { relations = rel : relations r }
-addItem (IImport _ imp) r    = r { imports = imp : imports r }
-addItem (INamespace _ ns) r  = r { namespaces = ns : namespaces r }
-addItem (IAxiom _ a) r       = r { axioms = a : axioms r }
+addItem (IConcept _ n p) r     = r { concepts = (n, p) : concepts r }
+addItem (IProperty _ prop) r   = r { properties = prop : properties r }
+addItem (IRelation _ rel) r    = r { relations = rel : relations r }
+addItem (IImport _ imp) r      = r { imports = imp : imports r }
+addItem (INamespace _ ns) r    = r { namespaces = ns : namespaces r }
+addItem (IAxiom _ a) r         = r { axioms = a : axioms r }
+addItem (IIndividual _ n c) r  = r { individuals = (n, c) : individuals r }
 
 addItemSource :: Item -> SourceTable -> SourceTable
 addItemSource (IConcept pos n _) tbl =
@@ -352,3 +363,5 @@ addItemSource (INamespace pos ns) tbl =
     $ Map.insert (nsPrefix ns) pos tbl
 addItemSource (IAxiom pos a) tbl =
     Map.insert ("axiom:" ++ show a) pos tbl
+addItemSource (IIndividual pos n _) tbl =
+    Map.insert ("individual:" ++ n) pos $ Map.insert n pos tbl

@@ -16,7 +16,7 @@ spec = do
   -- writes `from __future__ import annotations` and a model_rebuild() call per class.
   describe "Python Emitter" $ do
     it "generates Pydantic classes with fields" $ do
-      let reg = Registry
+      let reg = emptyRegistry
                   { concepts = [("Asset", Nothing), ("Device", Just "Asset")]
                   , axioms = []
                   , properties = 
@@ -39,7 +39,7 @@ spec = do
         \Device.model_rebuild()\n"
 
     it "generates Pydantic Field range arguments based on axioms" $ do
-      let reg = Registry
+      let reg = emptyRegistry
                   { concepts = [("Refrigerator", Nothing)]
                   , axioms = 
                       [ ForAll "r" (Implies (Predicate "Refrigerator" [Var "r"]) (And (Predicate "gt" [Var "temperature", Constant "0"]) (Predicate "lt" [Var "temperature", Constant "5"])))
@@ -60,7 +60,7 @@ spec = do
         \Refrigerator.model_rebuild()\n"
 
     it "ignores range arguments for non-Integer properties and non-numeric bounds" $ do
-      let reg = Registry
+      let reg = emptyRegistry
                   { concepts = [("Robot", Nothing)]
                   , axioms = 
                       [ ForAll "r" (Implies (Predicate "Robot" [Var "r"])
@@ -86,7 +86,7 @@ spec = do
         \Robot.model_rebuild()\n"
 
     it "emits a warning comment if subclass adds constraints to inherited property in Python Emitter" $ do
-      let reg = Registry
+      let reg = emptyRegistry
                   { concepts = [("Asset", Nothing), ("Device", Just "Asset")]
                   , axioms = 
                       [ ForAll "d" (Implies (Predicate "Device" [Var "d"]) (Predicate "lt" [Var "serial_number", Constant "100"]))
@@ -114,7 +114,7 @@ spec = do
 
     it "emits classes in topological order so base classes precede subclasses" $ do
       -- Child "Sensor" appears before parent "Device", which appears before parent "Asset"
-      let reg = Registry
+      let reg = emptyRegistry
                   { concepts = [("Sensor", Just "Device"), ("Device", Just "Asset"), ("Asset", Nothing)]
                   , axioms = []
                   , properties = []
@@ -130,7 +130,7 @@ spec = do
       posDevice < posSensor `shouldBe` True
 
     it "generates range bounds for Float properties" $ do
-      let reg = Registry
+      let reg = emptyRegistry
                   { concepts = [("Freezer", Nothing)]
                   , axioms = [ForAll "f" (Implies (Predicate "Freezer" [Var "f"])
                                 (And (Predicate "gte" [Var "temperature", Constant "-20.5"])
@@ -144,7 +144,7 @@ spec = do
       code `shouldContain` "temperature: float = Field(ge=-20.5, lt=0.0)"
  
     it "generates range bounds for Double properties" $ do
-      let reg = Registry
+      let reg = emptyRegistry
                   { concepts = [("Freezer", Nothing)]
                   , axioms = [ForAll "f" (Implies (Predicate "Freezer" [Var "f"])
                                 (And (Predicate "gt" [Var "temperature", Constant "-20.5"])
@@ -158,7 +158,7 @@ spec = do
       code `shouldContain` "temperature: float = Field(gt=-20.5, le=0.0)"
 
     it "emitted Python code passes python3 ast.parse syntax check" $ do
-      let reg = Registry
+      let reg = emptyRegistry
                   { concepts = [("Sensor", Just "Device"), ("Device", Just "Asset"), ("Asset", Nothing)]
                   , axioms = [ForAll "s" (Implies (Predicate "Sensor" [Var "s"]) (Predicate "gt" [Var "temp", Constant "25.0"]))]
                   , properties = [Property "temp" "Sensor" PTFloat]
@@ -172,7 +172,7 @@ spec = do
       stderr `shouldBe` ""
 
     it "emitted Python model enforces range constraints at runtime via Pydantic" $ do
-      let reg = Registry
+      let reg = emptyRegistry
                   { concepts = [("Oven", Nothing)]
                   , axioms = [ForAll "o" (Implies (Predicate "Oven" [Var "o"]) 
                                 (And (Predicate "gt" [Var "temperature", Constant "100"])
@@ -207,7 +207,7 @@ spec = do
       stderr `shouldBe` ""
 
     it "emitted Python model enforces conditional constraints via @model_validator" $ do
-      let reg = Registry
+      let reg = emptyRegistry
                   { concepts = [("Controller", Nothing)]
                   , axioms = [ForAll "c" (Implies (And (Predicate "Controller" [Var "c"])
                                                        (Predicate "eq" [Var "safety_status", Constant "False"]))

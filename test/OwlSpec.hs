@@ -19,7 +19,7 @@ spec :: Spec
 spec = do
   describe "OWL Emitter" $ do
     it "emits well-formed XML with standard RDF/OWL namespaces" $ do
-      let reg = Registry
+      let reg = emptyRegistry
                   { concepts = [("Asset", Nothing), ("Device", Just "Asset")]
                   , axioms = []
                   , properties = [Property "serial_number" "Asset" PTString]
@@ -37,7 +37,7 @@ spec = do
       xml `shouldSatisfy` isInfixOf "</rdf:RDF>"
 
     it "emitted OWL passes python3 xml.etree well-formedness validation" $ do
-      let reg = Registry
+      let reg = emptyRegistry
                   { concepts = [("Machine", Nothing), ("Mixer", Just "Machine")]
                   , axioms = []
                   , properties = [Property "rpm" "Mixer" PTInteger]

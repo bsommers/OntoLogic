@@ -91,7 +91,7 @@ spec = describe "Canonical Clausal Normal Form (CNF) IR & Normalization" $ do
 
     describe "Whole Theory Clausification (clausifyTheory)" $ do
         it "clausifies concepts inheritance into Sub(x) -> Super(x) clauses" $ do
-            let reg = Registry
+            let reg = emptyRegistry
                         { concepts = [("Drone", Just "Aircraft"), ("Aircraft", Just "Vehicle")]
                         , axioms = []
                         , properties = []
@@ -107,7 +107,7 @@ spec = describe "Canonical Clausal Normal Form (CNF) IR & Normalization" $ do
             strClauses `shouldContain` ["~Drone(X1) | Aircraft(X1)"]
 
         it "clausifies binary relations into domain and range implication clauses" $ do
-            let reg = Registry
+            let reg = emptyRegistry
                         { concepts = [("Device", Nothing), ("Location", Nothing)]
                         , axioms = []
                         , properties = []

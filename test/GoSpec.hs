@@ -10,7 +10,7 @@ import System.Directory (removeFile, doesFileExist)
 spec :: Spec
 spec = describe "Go Emitter" $ do
     it "generates basic Go struct with exported fields and JSON tags" $ do
-        let reg = Registry
+        let reg = emptyRegistry
                 { concepts = [("Vehicle", Nothing)]
                 , properties = [Property "speed" "Vehicle" PTInteger]
                 , axioms = [ForAll "v" (Implies (Predicate "Vehicle" [Var "v"])
@@ -29,7 +29,7 @@ spec = describe "Go Emitter" $ do
         goCode `shouldContain` "m.Speed > 120"
 
     it "handles inheritance via struct embedding" $ do
-        let reg = Registry
+        let reg = emptyRegistry
                 { concepts = [("Vehicle", Nothing), ("Car", Just "Vehicle")]
                 , properties = [ Property "speed" "Vehicle" PTInteger
                                , Property "doors" "Car" PTInteger
@@ -48,7 +48,7 @@ spec = describe "Go Emitter" $ do
         goCode `shouldContain` "m.Vehicle.Validate()"
 
     it "emitted Go code passes go vet" $ do
-        let reg = Registry
+        let reg = emptyRegistry
                 { concepts = [("Sensor", Nothing), ("TemperatureSensor", Just "Sensor")]
                 , properties = [ Property "reading" "Sensor" PTDouble
                                , Property "calibrationId" "TemperatureSensor" PTString
@@ -72,7 +72,7 @@ spec = describe "Go Emitter" $ do
         if fExists then removeFile tempFile else return ()
 
     it "emits conditional constraint checks in Validate()" $ do
-        let reg = Registry
+        let reg = emptyRegistry
                 { concepts = [("Oven", Nothing)]
                 , properties = [ Property "temperature" "Oven" PTInteger
                                , Property "is_active" "Oven" PTBoolean
@@ -90,7 +90,7 @@ spec = describe "Go Emitter" $ do
         goCode `shouldContain` "allErrors = append(allErrors, \"Axiom violation:"
 
     it "emits nil checks for optional properties and loops for repeated properties in Validate()" $ do
-        let reg = Registry
+        let reg = emptyRegistry
                 { concepts = [("Server", Nothing)]
                 , properties = [ PropertyDef "port" "Server" PTInteger CardZeroOrOne Nothing
                                , PropertyDef "scores" "Server" PTInteger CardZeroOrMore Nothing

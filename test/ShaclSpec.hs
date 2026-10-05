@@ -13,7 +13,7 @@ load src = either (error . errorBundlePretty) id (parse parseRegistry "t" (pack 
 spec :: Spec
 spec = describe "SHACL Shapes Emitter" $ do
     it "emits standard prefixes and custom namespaces in Turtle format" $ do
-        let reg = Registry
+        let reg = emptyRegistry
                 { concepts = [("Device", Nothing)]
                 , properties = [Property "id" "Device" PTString]
                 , axioms = []
@@ -28,7 +28,7 @@ spec = describe "SHACL Shapes Emitter" $ do
         shacl `shouldContain` "@prefix nist: <http://csrc.nist.gov/ns#> ."
 
     it "generates sh:NodeShape with sh:targetClass and sh:datatype" $ do
-        let reg = Registry
+        let reg = emptyRegistry
                 { concepts = [("Server", Nothing)]
                 , properties = [ Property "port" "Server" PTInteger
                                , Property "name" "Server" PTString
@@ -52,7 +52,7 @@ spec = describe "SHACL Shapes Emitter" $ do
         shacl `shouldContain` "sh:datatype xsd:string"
 
     it "emits relational object properties as sh:class constraints" $ do
-        let reg = Registry
+        let reg = emptyRegistry
                 { concepts = [("SecurityFinding", Nothing), ("Asset", Nothing)]
                 , properties = [Property "severity" "SecurityFinding" PTFloat]
                 , axioms = [ForAll "f" (Implies (Predicate "SecurityFinding" [Var "f"])
@@ -75,7 +75,7 @@ spec = describe "SHACL Shapes Emitter" $ do
       emitShacl reg `shouldNotContain` "hivemq"
 
     it "emits sh:or / sh:not shapes for conditional constraints" $ do
-      let reg = Registry
+      let reg = emptyRegistry
               { concepts = [("Oven", Nothing)]
               , properties = [ Property "temperature" "Oven" PTInteger
                              , Property "is_active" "Oven" PTBoolean

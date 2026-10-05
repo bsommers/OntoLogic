@@ -18,7 +18,7 @@ spec :: Spec
 spec = do
   describe "Neo4j Emitter" $ do
     it "generates basic Cypher nodes and subclasses" $ do
-      let reg = Registry
+      let reg = emptyRegistry
                   { concepts = [("Asset", Nothing), ("Device", Just "Asset")]
                   , axioms = []
                   , properties = 
@@ -43,7 +43,7 @@ spec = do
         \CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Device`) REQUIRE n.`firmware_ver` IS NOT NULL;\n"
 
     it "generates Cypher audit checks based on axioms" $ do
-      let reg = Registry
+      let reg = emptyRegistry
                   { concepts = [("Refrigerator", Nothing), ("Controller", Nothing)]
                   , axioms = 
                       [ ForAll "r" (Implies (Predicate "Refrigerator" [Var "r"]) (Predicate "lt" [Var "temperature", Constant "5"]))
@@ -75,7 +75,7 @@ spec = do
       -- nodes would flag every inactive one as invalid, so it is reported unmapped instead (#19).
 
     it "generates OntologyClass taxonomy nodes and modern elementId audits" $ do
-      let reg = Registry
+      let reg = emptyRegistry
                   { concepts = [("Asset", Nothing), ("Device", Just "Asset")]
                   , axioms = [ForAll "d" (Implies (Predicate "Device" [Var "d"]) (Predicate "gt" [Var "connections", Constant "0"]))]
                   , properties = [Property "connections" "Device" PTInteger]
@@ -94,7 +94,7 @@ spec = do
       constraints `shouldContain` "CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Device`) REQUIRE n.`connections` IS NOT NULL;"
 
     it "escapes single quotes and backslashes in node names and string property values" $ do
-      let reg = Registry
+      let reg = emptyRegistry
                   { concepts = [("User's Device", Nothing)]
                   , axioms = [ForAll "u" (Implies (Predicate "User's Device" [Var "u"]) (Predicate "eq" [Var "mode", Constant "it's fast"]))]
                   , properties = [Property "mode" "User's Device" PTString]

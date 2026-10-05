@@ -7,7 +7,7 @@ import Emitters.TypeScript (emitTypeScript)
 spec :: Spec
 spec = describe "TypeScript / Zod Emitter" $ do
     it "generates basic Zod schemas and TypeScript type aliases" $ do
-        let reg = Registry
+        let reg = emptyRegistry
                 { concepts = [("Vehicle", Nothing)]
                 , properties = [Property "speed" "Vehicle" PTInteger]
                 , axioms = [ForAll "v" (Implies (Predicate "Vehicle" [Var "v"])
@@ -24,7 +24,7 @@ spec = describe "TypeScript / Zod Emitter" $ do
         tsCode `shouldContain` "export type Vehicle = z.infer<typeof VehicleSchema>;"
 
     it "handles inheritance via Zod .extend() chaining" $ do
-        let reg = Registry
+        let reg = emptyRegistry
                 { concepts = [("Vehicle", Nothing), ("Car", Just "Vehicle")]
                 , properties = [ Property "speed" "Vehicle" PTInteger
                                , Property "doors" "Car" PTInteger
@@ -42,7 +42,7 @@ spec = describe "TypeScript / Zod Emitter" $ do
         tsCode `shouldContain` "export type Car = z.infer<typeof CarSchema>;"
 
     it "keeps an inherited constrained property in the subclass schema (#25)" $ do
-        let reg = Registry
+        let reg = emptyRegistry
                 { concepts = [("Vessel", Nothing), ("Tank", Just "Vessel"), ("FuelTank", Just "Tank")]
                 , properties = [Property "capacity" "Vessel" PTInteger]
                 , axioms = [ForAll "x" (Implies (Predicate "FuelTank" [Var "x"])
@@ -58,7 +58,7 @@ spec = describe "TypeScript / Zod Emitter" $ do
         tsCode `shouldContain` "capacity: z.number().int().gt(100)"
 
     it "emits .refine() for conditional constraints" $ do
-        let reg = Registry
+        let reg = emptyRegistry
                 { concepts = [("Oven", Nothing)]
                 , properties = [ Property "temperature" "Oven" PTInteger
                                , Property "is_active" "Oven" PTBoolean

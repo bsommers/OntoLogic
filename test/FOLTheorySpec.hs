@@ -270,3 +270,49 @@ spec = describe "FOL theory translation (#18)" $ do
             theoryAxioms th `shouldBe`
                 ["(assert (forall ((v_d Entity)) (forall ((v_capacity Entity)) (=> (is_Device v_d) (= v_capacity v_d)))))\n"]
             solverAccepts "z3" reg
+
+        it "translates 0-ary user-defined predicates" $ do
+            let reg = load $ unlines
+                    [ "(def-concept State)"
+                    , "(is_ready)"
+                    , "(forall (s) (implies (State s) (is_ready)))"
+                    ]
+                th = buildTheory reg
+            theorySkipped th `shouldBe` []
+            theoryDecls th `shouldContain` "(declare-fun up_is_ready () Bool)\n"
+            theoryAxioms th `shouldContain` ["(assert up_is_ready)\n"]
+            theoryAxioms th `shouldContain` ["(assert (forall ((v_s Entity)) (=> (is_State v_s) up_is_ready)))\n"]
+            solverAccepts "z3" reg
+
+        it "translates declared individuals into Entity constants" $ do
+            let reg = load $ unlines
+                    [ "(def-concept Origin)"
+                    , "(def-individual origin Origin)"
+                    , "(forall (x) (implies (Origin x) (= x origin)))"
+                    ]
+                th = buildTheory reg
+            theorySkipped th `shouldBe` []
+            theoryDecls th `shouldContain` "(declare-const ind_origin Entity)\n"
+            theoryDecls th `shouldContain` "(assert (is_Origin ind_origin))\n"
+            theoryAxioms th `shouldBe`
+                ["(assert (forall ((v_x Entity)) (=> (is_Origin v_x) (= v_x ind_origin))))\n"]
+            solverAccepts "z3" reg
+
+        it "skips undeclared free variables as unbound" $ do
+            let reg = load $ unlines
+                    [ "(def-concept Number)"
+                    , "(forall (x) (not (= x undeclared_const)))"
+                    ]
+                th = buildTheory reg
+            map snd (theorySkipped th) `shouldBe` ["unbound variable undeclared_const"]
+
+        it "promotes free variables to individuals when optFreeConstants is enabled" $ do
+            let reg = load $ unlines
+                    [ "(def-concept Number)"
+                    , "(forall (x) (not (= x undeclared_const)))"
+                    ]
+                th = buildTheoryWithOptions (TheoryOptions { optFreeConstants = True }) reg
+            theorySkipped th `shouldBe` []
+            theoryDecls th `shouldContain` "(declare-const ind_undeclared_const Entity)\n"
+            theoryAxioms th `shouldBe`
+                ["(assert (forall ((v_x Entity)) (not (= v_x ind_undeclared_const))))\n"]

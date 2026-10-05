@@ -37,7 +37,7 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
 
     describe "Z3 Solver Backend" $ do
         it "proves a valid ontology is SMT Satisfiable (SAT) and produces a model" $ do
-            let reg = Registry
+            let reg = emptyRegistry
                     { concepts = [("Vehicle", Nothing)]
                     , properties = [Property "speed" "Vehicle" PTInteger]
                     , axioms = [ForAll "v" (Implies (Predicate "Vehicle" [Var "v"])
@@ -53,7 +53,7 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
                 _         -> expectationFailure $ "Expected Sat but got: " ++ show res
 
         it "detects SMT Unsatisfiability (UNSAT) when contradictory constraints are asserted" $ do
-            let reg = Registry
+            let reg = emptyRegistry
                     { concepts = [("Sensor", Nothing)]
                     , properties = [Property "temp" "Sensor" PTInteger]
                     , axioms = [ForAll "s" (Implies (Predicate "Sensor" [Var "s"])
@@ -67,7 +67,7 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
             res `shouldBe` Unsat
 
         it "proves taxonomic subsumption theorem (Car ⊑ Vehicle) via Z3" $ do
-            let reg = Registry
+            let reg = emptyRegistry
                     { concepts = [("Vehicle", Nothing), ("Car", Just "Vehicle")]
                     , properties = [Property "speed" "Vehicle" PTInteger]
                     , axioms = []
@@ -80,7 +80,7 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
 
     describe "CVC5 Solver Backend" $ do
         it "proves a valid ontology is SMT Satisfiable (SAT) via CVC5" $ do
-            let reg = Registry
+            let reg = emptyRegistry
                     { concepts = [("Device", Nothing)]
                     , properties = [Property "voltage" "Device" PTFloat]
                     , axioms = [ForAll "d" (Implies (Predicate "Device" [Var "d"])
@@ -95,7 +95,7 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
                 _         -> expectationFailure $ "Expected Sat but got: " ++ show res
 
         it "detects SMT Unsatisfiability (UNSAT) via CVC5" $ do
-            let reg = Registry
+            let reg = emptyRegistry
                     { concepts = [("Alarm", Nothing)]
                     , properties = [Property "level" "Alarm" PTInteger]
                     , axioms = [ForAll "a" (Implies (Predicate "Alarm" [Var "a"])
@@ -109,7 +109,7 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
             res `shouldBe` Unsat
 
         it "proves taxonomic subsumption theorem (Drone ⊑ Aircraft) via CVC5" $ do
-            let reg = Registry
+            let reg = emptyRegistry
                     { concepts = [("Aircraft", Nothing), ("Drone", Just "Aircraft")]
                     , properties = []
                     , axioms = []
@@ -121,7 +121,7 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
             res `shouldBe` Subsumed
 
         it "identifies unsatisfiable / empty concepts via CVC5" $ do
-            let reg = Registry
+            let reg = emptyRegistry
                     { concepts = [("ValidNode", Nothing), ("ContradictoryNode", Nothing)]
                     , properties = [ Property "val" "ValidNode" PTInteger
                                    , Property "val" "ContradictoryNode" PTInteger
@@ -146,7 +146,7 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
                     Just _  -> action
 
         it "proves a valid ontology is Satisfiable (SAT) via Vampire TPTP" $ withVampire $ do
-            let reg = Registry
+            let reg = emptyRegistry
                     { concepts = [("Device", Nothing)]
                     , properties = []
                     , axioms = [ForAll "d" (Implies (Predicate "Device" [Var "d"])
@@ -161,21 +161,26 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
                 _       -> expectationFailure $ "Expected Sat but got: " ++ show res
 
         it "detects Unsatisfiability (UNSAT) when contradictory axioms are asserted via Vampire" $ withVampire $ do
-            let reg = Registry
+            let reg = emptyRegistry
                     { concepts = [("Sensor", Nothing)]
-                    , properties = []
                     , axioms = [ ForAll "s" (Predicate "Sensor" [Var "s"])
-                                , ForAll "s" (Not (Predicate "Sensor" [Var "s"]))
-                                ]
-                    , relations = []
-                    , namespaces = []
-                    , imports = []
+                               , ForAll "s" (Not (Predicate "Sensor" [Var "s"]))
+                               ]
+                    }
+            res <- checkConsistencyWith Vampire reg
+            res `shouldBe` Unsat
+
+        it "detects Unsatisfiability (UNSAT) with declared individuals via Vampire" $ withVampire $ do
+            let reg = emptyRegistry
+                    { concepts = [("Number", Nothing)]
+                    , individuals = [("zero", Just "Number")]
+                    , axioms = [ ForAll "x" (Not (Eq (Var "x") (Var "zero"))) ]
                     }
             res <- checkConsistencyWith Vampire reg
             res `shouldBe` Unsat
 
         it "proves taxonomic subsumption theorem (Drone ⊑ Aircraft) via Vampire TPTP" $ withVampire $ do
-            let reg = Registry
+            let reg = emptyRegistry
                     { concepts = [("Aircraft", Nothing), ("Drone", Just "Aircraft")]
                     , properties = []
                     , axioms = []
@@ -187,7 +192,7 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
             res `shouldBe` Subsumed
 
         it "disproves subsumption and returns a counterexample when concepts are unrelated via Vampire" $ withVampire $ do
-            let reg = Registry
+            let reg = emptyRegistry
                     { concepts = [("Car", Nothing), ("Airplane", Nothing)]
                     , properties = []
                     , axioms = []
@@ -201,7 +206,7 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
                 _                 -> expectationFailure $ "Expected NotSubsumed but got: " ++ show res
 
         it "identifies unsatisfiable / empty concepts via Vampire TPTP" $ withVampire $ do
-            let reg = Registry
+            let reg = emptyRegistry
                     { concepts = [("ValidNode", Nothing), ("BrokenNode", Nothing)]
                     , properties = []
                     , axioms = [ ForAll "b" (Implies (Predicate "BrokenNode" [Var "b"])
@@ -216,7 +221,7 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
 
     describe "AutoProver Fallback & Subsumption General" $ do
         it "disproves subsumption and returns a counterexample when concepts are unrelated" $ do
-            let reg = Registry
+            let reg = emptyRegistry
                     { concepts = [("Car", Nothing), ("Airplane", Nothing)]
                     , properties = []
                     , axioms = []
@@ -230,7 +235,7 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
                 _                 -> expectationFailure $ "Expected NotSubsumed but got: " ++ show res
 
         it "identifies unsatisfiable / empty concepts using default AutoProver" $ do
-            let reg = Registry
+            let reg = emptyRegistry
                     { concepts = [("GoodConcept", Nothing), ("BrokenConcept", Nothing)]
                     , properties = [ Property "score" "GoodConcept" PTInteger
                                    , Property "score" "BrokenConcept" PTInteger
@@ -311,6 +316,26 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
             consistency <- checkConsistencyWith Z3 reg
             consistency `shouldSatisfy` (\r -> case r of Sat _ -> True; _ -> False)
             findUnsatConceptsWith Z3 reg `shouldReturn` Right []
+
+        it "detects contradiction through declared individual via Z3" $ do
+            let reg = load $ unlines
+                  [ "(def-concept Number)"
+                  , "(def-individual zero Number)"
+                  , "(forall (x) (not (= x zero)))"
+                  ]
+            untranslatedAxioms reg `shouldBe` []
+            consistency <- checkConsistencyWith Z3 reg
+            consistency `shouldBe` Unsat
+
+        it "detects contradiction through declared individual via CVC5" $ do
+            let reg = load $ unlines
+                  [ "(def-concept Number)"
+                  , "(def-individual zero Number)"
+                  , "(forall (x) (not (= x zero)))"
+                  ]
+            untranslatedAxioms reg `shouldBe` []
+            consistency <- checkConsistencyWith CVC5 reg
+            consistency `shouldBe` Unsat
 
         it "checks bfo_2020 concepts in one solver run within 60s" $ do
 

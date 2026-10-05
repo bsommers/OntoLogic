@@ -78,6 +78,18 @@ spec = do
       case parse parseRegistry "" input of
         Left err -> expectationFailure (errorBundlePretty err)
         Right reg -> concepts reg `shouldContain` [("Robot", Just "Machine")]
+
+    it "parses a declared individual without concept" $ do
+      let input = "(def-individual zero)"
+      case parse parseRegistry "" input of
+        Left err -> expectationFailure (errorBundlePretty err)
+        Right reg -> individuals reg `shouldContain` [("zero", Nothing)]
+
+    it "parses a declared individual with concept" $ do
+      let input = "(def-individual zero Number)"
+      case parse parseRegistry "" input of
+        Left err -> expectationFailure (errorBundlePretty err)
+        Right reg -> individuals reg `shouldContain` [("zero", Just "Number")]
     
     it "parses a property" $ do
       let input = "(def-property is_active Machine Boolean)"

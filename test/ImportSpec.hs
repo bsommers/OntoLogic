@@ -152,7 +152,7 @@ spec = do
 
   describe "Multi-Namespace OWL Emitter" $ do
     it "emits custom XML namespaces in RDF/OWL root tag" $ do
-      let reg = Registry
+      let reg = emptyRegistry
                   { concepts = [("cco:Agent", Nothing)]
                   , axioms = []
                   , properties = []

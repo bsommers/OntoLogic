@@ -65,7 +65,7 @@ spec = do
 
   describe "Model IR Relational Compilation" $ do
     it "compiles relations into irRelations and resolves class association fields" $ do
-      let reg = Registry
+      let reg = emptyRegistry
                   { concepts = [("Sensor", Nothing), ("Gateway", Nothing)]
                   , axioms = []
                   , properties = [Property "sensor_id" "Sensor" PTString]
@@ -83,7 +83,7 @@ spec = do
       map compPropName (compProperties sensorClass) `shouldBe` ["sensor_id", "gateway"]
 
   describe "Multi-Target Relational Emitters" $ do
-    let sampleReg = Registry
+    let sampleReg = emptyRegistry
                       { concepts = [("Sensor", Nothing), ("Gateway", Nothing)]
                       , axioms = []
                       , properties = []
