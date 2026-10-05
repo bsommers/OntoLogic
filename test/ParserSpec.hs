@@ -58,6 +58,26 @@ spec = do
       parse parseFOL "" "(= (parentOf x) y)" `shouldBe`
         Right (Eq (Apply "parentOf" [Var "x"]) (Var "y"))
 
+    it "parses nested function application equality" $ do
+      parse parseFOL "" "(= (f (g x)) y)" `shouldBe`
+        Right (Eq (Apply "f" [Apply "g" [Var "x"]]) (Var "y"))
+
+    it "ignores C-style and Lisp-style block comments and line comments" $ do
+      let input = "/* C block */ // C line\n; Lisp line\n#| Scheme block |# (def-concept Robot)"
+      case parse parseRegistry "" input of
+        Left err -> expectationFailure (errorBundlePretty err)
+        Right reg -> concepts reg `shouldContain` [("Robot", Nothing)]
+
+    it "parses identifiers with arithmetic and punctuation symbols" $ do
+      parse parseTerm "" "+" `shouldBe` Right (Var "+")
+      parse parseTerm "" "a.b/c*d" `shouldBe` Right (Var "a.b/c*d")
+      parse parseFOL "" "(+ x 1)" `shouldBe` Right (Predicate "+" [Var "x", Constant "1"])
+
+    it "prevents keyword prefix matching on extended identifiers" $ do
+      parse parseFOL "" "(android x)" `shouldBe` Right (Predicate "android" [Var "x"])
+      parse parseFOL "" "(if-then x)" `shouldBe` Right (Predicate "if-then" [Var "x"])
+      parse parseFOL "" "(forall-devices x)" `shouldBe` Right (Predicate "forall-devices" [Var "x"])
+
   describe "Registry Parser" $ do
     it "parses a multi-arity relation (n >= 3)" $ do
       let input = "(def-relation occupies Agent Region Time)"

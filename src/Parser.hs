@@ -14,7 +14,9 @@ import OntoLogic
 type Parser = Parsec Void Text
 
 sc :: Parser ()
-sc = L.space space1 (L.skipLineComment ";") empty
+sc = L.space space1 
+             (L.skipLineComment ";" <|> L.skipLineComment "//") 
+             (L.skipBlockComment "/*" "*/" <|> L.skipBlockComment "#|" "|#")
 
 lexeme :: Parser a -> Parser a
 lexeme = L.lexeme sc
@@ -23,11 +25,11 @@ symbol :: Text -> Parser Text
 symbol = L.symbol sc
 
 identChar :: Parser Char
-identChar = alphaNumChar <|> char '_' <|> char ':' <|> char '-'
+identChar = alphaNumChar <|> oneOf ("_:-./+*'" :: String)
 
 -- | A reserved word that is not the prefix of a longer identifier.
 keyword :: Text -> Parser Text
-keyword w = lexeme (try (string w <* notFollowedBy identChar))
+keyword w = lexeme (try (string w <* notFollowedBy (identChar <|> char '=')))
 
 parens :: Parser a -> Parser a
 parens = between (symbol "(") (symbol ")")
@@ -296,7 +298,7 @@ parseNot = do
     return $ Not p
 
 reservedWords :: [String]
-reservedWords = ["forall", "exists", "implies", "if", "iff", "and", "or", "not", "import", "namespace", "def-individual"]
+reservedWords = ["forall", "exists", "implies", "if", "iff", "and", "or", "not", "import", "namespace", "def-individual", "=", "!="]
 
 parsePredicate :: Parser FOL
 parsePredicate = do
@@ -322,17 +324,18 @@ parseTerm = (Constant <$> try stringLiteral)
 parseApplyTerm :: Parser Term
 parseApplyTerm = parens $ do
     o <- getOffset
-    fn <- funcName
+    fn <- identifier
     when (fn `elem` reservedWords) $ do
         setOffset o
         fail ("reserved word '" ++ fn ++ "' cannot be used as function name")
     args <- many parseTerm
     return $ Apply fn args
-  where
-    funcName = lexeme ((:) <$> (letterChar <|> char '_' <|> char '+' <|> char '-' <|> char '*' <|> char '/') <*> many (identChar <|> char '+' <|> char '-' <|> char '*' <|> char '/'))
 
 identifier :: Parser String
-identifier = lexeme ((:) <$> (letterChar <|> char '_') <*> many identChar)
+identifier = lexeme (try specialSymbol <|> standardIdent)
+  where
+    standardIdent = (:) <$> (letterChar <|> char '_') <*> many identChar
+    specialSymbol = some (oneOf ("+*/<>=!&|'~" :: String))
 
 stringLiteral :: Parser String
 stringLiteral = lexeme (char '"' >> manyTill L.charLiteral (char '"'))
