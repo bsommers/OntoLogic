@@ -1,13 +1,13 @@
 # OntoLogic Milestone Roadmap
 
-## Milestone v1.8.0: CLIF Interop: Port `feature/upstream-extensions` onto `main` 🚧
+## Milestone v1.8.0: CLIF Interop: Port `feature/upstream-extensions` onto `main` [COMPLETED]
 
 ### Phases
 
 - [x] Phase 1: Parser Sugar (n-ary `and`/`or`, `if`, zero-arity terms `(f)`)
-- [ ] Phase 2: Registry Migration & Declared Individuals / Free Constants (`def-individual`, `makeEnv`, SMT/TPTP constants, 0-ary predicates)
-- [ ] Phase 3: Lexical Extensions & Identifier Charset
-- [ ] Phase 4: CLIF Interop Conformance Suite & Verification
+- [x] Phase 2: Registry Migration & Declared Individuals / Free Constants (`def-individual`, `makeEnv`, SMT/TPTP constants, 0-ary predicates)
+- [x] Phase 3: Lexical Extensions & Identifier Charset
+- [x] Phase 4: CLIF Interop Conformance Suite & Verification
 
 ### Phase Details
 

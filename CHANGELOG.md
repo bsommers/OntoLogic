@@ -7,6 +7,30 @@ All notable changes to OntoLogic are recorded here. The format follows
 Entries before 1.5.1 were back-filled from git history. v1.4.0 and v1.5.0 were
 tagged after the fact, on their version-bump commits.
 
+## [1.8.0] - 2026-10-05
+
+Common Logic / CLIF interop and upstream extensions port: parser sugar, declared individuals, free constants, 0-ary predicates, lexical extensions, and CLIF conformance suite.
+
+### Added
+- **Parser Sugar & Desugaring (`src/Parser.hs`):**
+  - Desugars arbitrary arity n-ary `(and ...)` and `(or ...)` into binary right-nested `And`/`Or` AST nodes while preserving unary unwrapping and nullary `Top`/`Bottom`.
+  - Added `if` as a first-class synonym for `implies` without altering `FOL` constructors.
+  - Supported zero-arity function application terms `(f)` in term positions without syntactic ambiguity.
+- **Declared Individuals & Free Constants (`src/OntoLogic.hs`, `src/Parser.hs`, `src/FOLTheory.hs`, `src/Emitters/TPTP.hs`):**
+  - Added `individuals :: [(Name, Maybe Name)]` field to `Registry` with `emptyRegistry`, `mergeRegistries`, and `deduplicateRegistry` support.
+  - Added `(def-individual <name> [<concept>])` syntax in parser and source coordinate tracking in `SourceTable`.
+  - SMT and TPTP translation for declared individuals (`ind_<name>`, `is_<concept>(ind_<name>)`).
+  - Added opt-in `--free-constants` CLI flag and `promoteFreeConstants` in `FOLTheory.hs` to promote undeclared free variables to individuals.
+  - Allowed 0-ary user predicates `(declare-fun up_<p> () Bool)` in SMT and FOL theories.
+- **Lexical Extensions & Identifier Charset (`src/Parser.hs`):**
+  - Supported multi-line C-style block comments (`/* ... */`) and Common Logic / Scheme block comments (`#| ... |#`).
+  - Supported C-style line comments (`//`) alongside existing Lisp comments (`;`).
+  - Extended identifier character set to support punctuation, arithmetic symbols, and namespaced identifiers (`_:-./+*'`, `+*/<>=!&|'~`).
+  - Added boundary protection on keyword recognition to prevent prefix matching on extended identifiers (`android`, `if-then`, `forall-devices`).
+- **CLIF Interop Conformance Suite (`test/fixtures/clif-interop/`, `test/ClifInteropSpec.hs`):**
+  - 10 hand-crafted Apache-2.0 `.logic` conformance test fixtures covering equality, n-ary connectives, conditional implications, function terms, comments, extended identifiers, syllogisms, zero-arity predicates, quantified coherence, and individual contradiction detection.
+  - End-to-end integration tests asserting clean parsing, 100% translation coverage with zero skipped axioms, and SAT/UNSAT reasoning across Z3, CVC5, and native provers.
+
 ## [1.7.0] - 2026-10-04
 
 Canonical Clausal Normal Form (CNF) IR, Robinson First-Order Unification, Native Ordered Resolution saturation engine, Analytic Free-Variable Semantic Tableaux, and Zero-Dependency Solver Fallback.

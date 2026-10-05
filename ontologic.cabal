@@ -5,7 +5,7 @@ cabal-version: 1.12
 -- see: https://github.com/sol/hpack
 
 name:           ontologic
-version:        1.7.0
+version:        1.8.0
 homepage:       https://github.com/bsommers/OntoLogic#readme
 bug-reports:    https://github.com/bsommers/OntoLogic/issues
 author:         OntoLogic Team
@@ -178,6 +178,7 @@ test-suite ontologic-test
       AIGovernanceSpec
       AutonomousAISpec
       CardinalitySpec
+      ClifInteropSpec
       CNFSpec
       CompileSpec
       ComplianceGRCSpec
