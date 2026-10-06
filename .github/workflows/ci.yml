@@ -6,7 +6,9 @@ concurrency:
 
 on:
   push:
-    branches: [ main, 'feature/**' ]
+    # Feature branches are covered by their pull_request run; also pushing them
+    # here ran CI twice per change (the two refs never share a concurrency group).
+    branches: [ main ]
     paths-ignore:
       - 'docs/**'
       - '**.md'
@@ -26,6 +28,7 @@ jobs:
   haskell-test:
     name: Haskell Build & Test
     runs-on: ubuntu-latest
+    timeout-minutes: 25
 
     steps:
       - name: Check out repository
@@ -103,10 +106,12 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-stack-
 
+      # Every stack call in this workflow (both jobs) passes the same
+      # --ghc-options: stack recompiles the package whenever they change, and
+      # the two jobs share one .stack-work cache.
       - name: Install Stack dependencies & Build
         run: |
           stack build --test --no-run-tests --ghc-options="-Wall -Werror"
-          stack build
 
       - name: Warm Gradle dependencies for Java validation smoke test
         run: |
@@ -127,6 +132,7 @@ jobs:
   java-gradle-test:
     name: Java & Gradle Verification
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Check out repository
@@ -160,7 +166,7 @@ jobs:
 
       - name: Build OntoLogic CLI
         run: |
-          stack build
+          stack build --ghc-options="-Wall -Werror"
 
       - name: Run Gradle Build & Verification
         run: |
