@@ -11,7 +11,7 @@ spec :: Spec
 spec = do
   describe "Model Intermediate Representation (IR)" $ do
     it "topologically sorts classes so base classes precede derived classes" $ do
-      let reg = Registry
+      let reg = emptyRegistry
                   { concepts = [("Sensor", Just "Device"), ("Device", Just "Asset"), ("Asset", Nothing)]
                   , axioms = []
                   , properties = []
@@ -24,7 +24,7 @@ spec = do
       classNames `shouldBe` ["Asset", "Device", "Sensor"]
 
     it "resolves direct and constrained inherited properties on classes" $ do
-      let reg = Registry
+      let reg = emptyRegistry
                   { concepts = [("Asset", Nothing), ("Device", Just "Asset")]
                   , axioms = 
                       [ ForAll "d" (Implies (Predicate "Device" [Var "d"]) 
@@ -58,7 +58,7 @@ spec = do
           simpleAxiom =
             ForAll "s" (Implies (Predicate "Sensor" [Var "s"])
                                 (Predicate "lt" [Var "temperature", Constant "100"]))
-          reg = Registry
+          reg = emptyRegistry
                   { concepts = [("Sensor", Nothing)]
                   , axioms = [conditionalAxiom, simpleAxiom]
                   , properties = [Property "temperature" "Sensor" PTInteger]
@@ -71,7 +71,10 @@ spec = do
 
   describe "cyclic inheritance (#21)" $ do
     -- Registry fields: concepts, axioms, properties, relations, imports, namespaces
-    let cyclic = Registry [("A", Just "B"), ("B", Just "A"), ("C", Nothing)] [] [Property "w" "C" PTInteger] [] [] []
+    let cyclic = emptyRegistry
+          { concepts = [("A", Just "B"), ("B", Just "A"), ("C", Nothing)]
+          , properties = [Property "w" "C" PTInteger]
+          }
     it "getAncestors terminates on a cycle" $
       getAncestors "A" (concepts cyclic) `shouldBe` ["B"]
     it "compileRegistry terminates on a cycle" $ do

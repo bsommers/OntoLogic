@@ -8,11 +8,12 @@ import Data.List (isPrefixOf, isInfixOf)
 import Data.Text (pack)
 import Text.Megaparsec (parse, errorBundlePretty)
 import Parser (parseRegistry)
+import Solver (emitSMTForConsistency)
 
 spec :: Spec
 spec = describe "SMT-LIB2 Emitter" $ do
     it "generates sort declarations, concept constants, property functions, and assertions" $ do
-        let reg = Registry
+        let reg = emptyRegistry
                 { concepts = [("Vehicle", Nothing)]
                 , properties = [Property "speed" "Vehicle" PTInteger]
                 , axioms = [ForAll "v" (Implies (Predicate "Vehicle" [Var "v"])
@@ -33,7 +34,7 @@ spec = describe "SMT-LIB2 Emitter" $ do
         smt `shouldContain` "(get-model)"
 
     it "declares subclass hierarchy assertions and relations" $ do
-        let reg = Registry
+        let reg = emptyRegistry
                 { concepts = [("Vehicle", Nothing), ("Car", Just "Vehicle")]
                 , properties = [ Property "speed" "Vehicle" PTInteger
                                , Property "doors" "Car" PTInteger
@@ -51,7 +52,7 @@ spec = describe "SMT-LIB2 Emitter" $ do
         smt `shouldContain` "(assert (contains Car Vehicle))"
 
     it "formats floating point real bounds properly" $ do
-        let reg = Registry
+        let reg = emptyRegistry
                 { concepts = [("Metric", Nothing)]
                 , properties = [Property "loss" "Metric" PTFloat]
                 , axioms = [ForAll "m" (Implies (Predicate "Metric" [Var "m"])
@@ -83,3 +84,18 @@ spec = describe "SMT-LIB2 Emitter" $ do
         length (filter ("(declare-fun partOf" `isPrefixOf`) (lines (emitSMT shared))) `shouldBe` 1
       it "is accepted by z3" $ mapM_ (accepts "z3" ["-in"] . emitSMT) [small, shared, negative]
       it "is accepted by cvc5" $ mapM_ (accepts "cvc5" ["--lang=smt2", "-"] . emitSMT) [small, shared, negative]
+
+      it "emits declared individuals and 0-ary predicates accepted by z3 and cvc5" $ do
+        let indReg = load $ unlines
+                [ "(def-concept Origin)"
+                , "(def-individual origin Origin)"
+                , "(is_ready)"
+                , "(forall (x) (implies (Origin x) (= x origin)))"
+                ]
+            smt = emitSMTForConsistency indReg
+        smt `shouldContain` "(declare-const ind_origin Entity)"
+        smt `shouldContain` "(assert (is_Origin ind_origin))"
+        smt `shouldContain` "(declare-fun up_is_ready () Bool)"
+        smt `shouldContain` "(assert up_is_ready)"
+        accepts "z3" ["-in"] smt
+        accepts "cvc5" ["--lang=smt2", "--produce-models", "--finite-model-find", "-"] smt

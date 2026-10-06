@@ -58,6 +58,26 @@ spec = do
       parse parseFOL "" "(= (parentOf x) y)" `shouldBe`
         Right (Eq (Apply "parentOf" [Var "x"]) (Var "y"))
 
+    it "parses nested function application equality" $ do
+      parse parseFOL "" "(= (f (g x)) y)" `shouldBe`
+        Right (Eq (Apply "f" [Apply "g" [Var "x"]]) (Var "y"))
+
+    it "ignores C-style and Lisp-style block comments and line comments" $ do
+      let input = "/* C block */ // C line\n; Lisp line\n#| Scheme block |# (def-concept Robot)"
+      case parse parseRegistry "" input of
+        Left err -> expectationFailure (errorBundlePretty err)
+        Right reg -> concepts reg `shouldContain` [("Robot", Nothing)]
+
+    it "parses identifiers with arithmetic and punctuation symbols" $ do
+      parse parseTerm "" "+" `shouldBe` Right (Var "+")
+      parse parseTerm "" "a.b/c*d" `shouldBe` Right (Var "a.b/c*d")
+      parse parseFOL "" "(+ x 1)" `shouldBe` Right (Predicate "+" [Var "x", Constant "1"])
+
+    it "prevents keyword prefix matching on extended identifiers" $ do
+      parse parseFOL "" "(android x)" `shouldBe` Right (Predicate "android" [Var "x"])
+      parse parseFOL "" "(if-then x)" `shouldBe` Right (Predicate "if-then" [Var "x"])
+      parse parseFOL "" "(forall-devices x)" `shouldBe` Right (Predicate "forall-devices" [Var "x"])
+
   describe "Registry Parser" $ do
     it "parses a multi-arity relation (n >= 3)" $ do
       let input = "(def-relation occupies Agent Region Time)"
@@ -78,6 +98,18 @@ spec = do
       case parse parseRegistry "" input of
         Left err -> expectationFailure (errorBundlePretty err)
         Right reg -> concepts reg `shouldContain` [("Robot", Just "Machine")]
+
+    it "parses a declared individual without concept" $ do
+      let input = "(def-individual zero)"
+      case parse parseRegistry "" input of
+        Left err -> expectationFailure (errorBundlePretty err)
+        Right reg -> individuals reg `shouldContain` [("zero", Nothing)]
+
+    it "parses a declared individual with concept" $ do
+      let input = "(def-individual zero Number)"
+      case parse parseRegistry "" input of
+        Left err -> expectationFailure (errorBundlePretty err)
+        Right reg -> individuals reg `shouldContain` [("zero", Just "Number")]
     
     it "parses a property" $ do
       let input = "(def-property is_active Machine Boolean)"
@@ -90,7 +122,7 @@ spec = do
             rangeType prop `shouldBe` PTBoolean
 
     it "detects circular inheritance cycles" $ do
-      let cyclicReg = Registry [("A", Just "B"), ("B", Just "A")] [] [] [] [] []
+      let cyclicReg = emptyRegistry { concepts = [("A", Just "B"), ("B", Just "A")] }
       lintRegistry cyclicReg `shouldContain` ["Circular inheritance: [\"A\",\"B\",\"A\"]"]
 
     it "extracts local constraints for a concept" $ do
@@ -104,31 +136,37 @@ spec = do
   describe "Linter validations" $ do
     it "detects propositional contradictions (P and Not P)" $ do
       let p = Predicate "IsActive" [Var "x"]
-          contradictoryReg = Registry [] [And p (Not p)] [] [] [] []
+          contradictoryReg = emptyRegistry { axioms = [And p (Not p)] }
       lintRegistry contradictoryReg `shouldContain` ["Axiom contradiction: Predicate \"IsActive\" [Var \"x\"] and its negation both exist."]
 
     it "detects range contradictions (gt x 50 and lt x 0)" $ do
       let axiom = And (Predicate "gt" [Var "temp", Constant "50"]) (Predicate "lt" [Var "temp", Constant "0"])
-          contradictoryReg = Registry [] [axiom] [] [] [] []
+          contradictoryReg = emptyRegistry { axioms = [axiom] }
       lintRegistry contradictoryReg `shouldContain` ["Property contradiction on temp: gt 50 and lt 0"]
 
     it "detects undeclared parent concepts" $ do
-      let reg = Registry [("Sensor", Just "NonExistentParent")] [] [] [] [] []
+      let reg = emptyRegistry { concepts = [("Sensor", Just "NonExistentParent")] }
       lintRegistry reg `shouldContain` ["Undeclared parent concept: NonExistentParent referenced by Sensor"]
 
     it "detects undeclared property domain concepts" $ do
-      let reg = Registry [("Sensor", Nothing)] [] [Property "temp" "UnknownConcept" PTInteger] [] [] []
+      let reg = emptyRegistry
+                  { concepts = [("Sensor", Nothing)]
+                  , properties = [Property "temp" "UnknownConcept" PTInteger]
+                  }
       lintRegistry reg `shouldContain` ["Undeclared domain concept: UnknownConcept in property temp"]
 
     it "detects duplicate concept definitions" $ do
-      let reg = Registry [("Asset", Nothing), ("Asset", Nothing)] [] [] [] [] []
+      let reg = emptyRegistry { concepts = [("Asset", Nothing), ("Asset", Nothing)] }
       lintRegistry reg `shouldContain` ["Duplicate concept definition: Asset"]
 
     it "detects duplicate property definitions on the same concept" $ do
-      let reg = Registry [("Asset", Nothing)] [] 
-                  [ Property "serial" "Asset" PTString
-                  , Property "serial" "Asset" PTInteger
-                  ] [] [] []
+      let reg = emptyRegistry
+                  { concepts = [("Asset", Nothing)]
+                  , properties =
+                      [ Property "serial" "Asset" PTString
+                      , Property "serial" "Asset" PTInteger
+                      ]
+                  }
       lintRegistry reg `shouldContain` ["Duplicate property definition: serial on concept Asset"]
 
     it "detects contradictions across multiple separate axioms on the same concept" $ do
@@ -136,7 +174,11 @@ spec = do
             [ ForAll "s" (Implies (Predicate "Sensor" [Var "s"]) (Predicate "gt" [Var "temp", Constant "100"]))
             , ForAll "s" (Implies (Predicate "Sensor" [Var "s"]) (Predicate "lt" [Var "temp", Constant "50"]))
             ]
-          reg = Registry [("Sensor", Nothing)] axiomsList [Property "temp" "Sensor" PTInteger] [] [] []
+          reg = emptyRegistry
+                  { concepts = [("Sensor", Nothing)]
+                  , axioms = axiomsList
+                  , properties = [Property "temp" "Sensor" PTInteger]
+                  }
       lintRegistry reg `shouldContain` ["Cross-axiom contradiction on Sensor.temp: gt 100 and lt 50"]
 
     it "allows non-contradictory separate axioms on the same concept" $ do
@@ -144,7 +186,11 @@ spec = do
             [ ForAll "s" (Implies (Predicate "Sensor" [Var "s"]) (Predicate "gt" [Var "temp", Constant "0"]))
             , ForAll "s" (Implies (Predicate "Sensor" [Var "s"]) (Predicate "lt" [Var "temp", Constant "100"]))
             ]
-          reg = Registry [("Sensor", Nothing)] axiomsList [Property "temp" "Sensor" PTInteger] [] [] []
+          reg = emptyRegistry
+                  { concepts = [("Sensor", Nothing)]
+                  , axioms = axiomsList
+                  , properties = [Property "temp" "Sensor" PTInteger]
+                  }
       lintRegistry reg `shouldBe` []
 
     it "does not falsely report cross-axiom contradictions across different concepts" $ do
@@ -152,10 +198,14 @@ spec = do
             [ ForAll "s" (Implies (Predicate "Sensor" [Var "s"]) (Predicate "gt" [Var "temp", Constant "100"]))
             , ForAll "a" (Implies (Predicate "Actuator" [Var "a"]) (Predicate "lt" [Var "temp", Constant "50"]))
             ]
-          reg = Registry [("Sensor", Nothing), ("Actuator", Nothing)] axiomsList 
-                         [ Property "temp" "Sensor" PTInteger
-                         , Property "temp" "Actuator" PTInteger
-                         ] [] [] []
+          reg = emptyRegistry
+                  { concepts = [("Sensor", Nothing), ("Actuator", Nothing)]
+                  , axioms = axiomsList
+                  , properties =
+                      [ Property "temp" "Sensor" PTInteger
+                      , Property "temp" "Actuator" PTInteger
+                      ]
+                  }
       lintRegistry reg `shouldBe` []
 
   describe "keyword boundaries (#20)" $
@@ -195,3 +245,41 @@ spec = do
           lookupSourceTable tbl "ip" `shouldBe` Just (SourcePos "test.logic" 3 15)
           lookupSourceTable tbl "links" `shouldBe` Just (SourcePos "test.logic" 4 15)
           lookupSourceTable tbl "test" `shouldBe` Just (SourcePos "test.logic" 1 12)
+
+  describe "CLIF Interop Parser Sugar (v1.8.0 Phase 1)" $ do
+    it "desugars n-ary conjunction to right-nested binary And" $ do
+      parse parseFOL "" "and (A x) (B y) (C z)" `shouldBe`
+        Right (And (Predicate "A" [Var "x"]) (And (Predicate "B" [Var "y"]) (Predicate "C" [Var "z"])))
+
+    it "desugars unary conjunction to its inner formula" $ do
+      parse parseFOL "" "and (A x)" `shouldBe`
+        Right (Predicate "A" [Var "x"])
+
+    it "desugars empty conjunction to Top" $ do
+      parse parseFOL "" "and" `shouldBe` Right Top
+
+    it "desugars n-ary disjunction to right-nested binary Or" $ do
+      parse parseFOL "" "or (A x) (B y) (C z)" `shouldBe`
+        Right (Or (Predicate "A" [Var "x"]) (Or (Predicate "B" [Var "y"]) (Predicate "C" [Var "z"])))
+
+    it "desugars unary disjunction to its inner formula" $ do
+      parse parseFOL "" "or (A x)" `shouldBe`
+        Right (Predicate "A" [Var "x"])
+
+    it "desugars empty disjunction to Bottom" $ do
+      parse parseFOL "" "or" `shouldBe` Right Bottom
+
+    it "parses if as an alias for implies" $ do
+      parse parseFOL "" "if (P x) (Q x)" `shouldBe`
+        Right (Implies (Predicate "P" [Var "x"]) (Predicate "Q" [Var "x"]))
+
+    it "rejects if as a predicate name" $ do
+      parse parseFOL "" "(if x)" `shouldSatisfy` either (const True) (const False)
+
+    it "parses zero-arity function application terms (f)" $ do
+      parse parseFOL "" "(= (origin) x)" `shouldBe`
+        Right (Eq (Apply "origin" []) (Var "x"))
+
+    it "still parses negated parenthesized atom (not (p))" $ do
+      parse parseFOL "" "(not (P x))" `shouldBe`
+        Right (Not (Predicate "P" [Var "x"]))

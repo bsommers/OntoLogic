@@ -15,7 +15,7 @@ load src = either (error . errorBundlePretty) id (parse parseRegistry "t" (pack 
 spec :: Spec
 spec = describe "GraphQL SDL Emitter" $ do
     it "generates GraphQL types, field mappings, and Query root" $ do
-        let reg = Registry
+        let reg = emptyRegistry
                 { concepts = [("Vehicle", Nothing)]
                 , properties = [ Property "speed" "Vehicle" PTInteger
                                , Property "name" "Vehicle" PTString
@@ -35,7 +35,7 @@ spec = describe "GraphQL SDL Emitter" $ do
         sdl `shouldContain` "  vehicles: [Vehicle!]!"
 
     it "flattens inherited properties into child GraphQL type" $ do
-        let reg = Registry
+        let reg = emptyRegistry
                 { concepts = [("Vehicle", Nothing), ("Car", Just "Vehicle")]
                 , properties = [ Property "speed" "Vehicle" PTInteger
                                , Property "doors" "Car" PTInteger
@@ -53,7 +53,7 @@ spec = describe "GraphQL SDL Emitter" $ do
         sdl `shouldContain` "  vehicles: [Vehicle!]!"
 
     it "handles custom object property types" $ do
-        let reg = Registry
+        let reg = emptyRegistry
                 { concepts = [("Driver", Nothing), ("Car", Nothing)]
                 , properties = [ Property "driver" "Car" (PTCustom "Driver") ]
                 , axioms = []

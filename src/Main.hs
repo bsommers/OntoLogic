@@ -17,6 +17,7 @@ import REPL (runREPL)
 import Solver (checkConsistencyWith, findUnsatConceptsWith, untranslatedAxioms, resolveProver, solverExitCode, worst, extractModel, explainUnsatWith, UnsatExplanation(..))
 import Targets (lookupTarget, targetHelp, targetEmit, targetLabel, targetName, targetWarnAs, defaultEmitOptions, EmitOptions(..), Neo4jEdition(..), parseNeo4jEdition)
 import LSP (runLSPServer)
+import FOLTheory (promoteFreeConstants)
 import qualified Data.Map as Map
 
 data Args = Args
@@ -35,6 +36,7 @@ data Args = Args
   , warnUnmapped  :: Bool
   , explainUnsat  :: Bool
   , inspectModel  :: Bool
+  , freeConstants :: Bool
   , libPaths      :: [String]
   }
 
@@ -57,6 +59,7 @@ argsParser = info (helper <*> opts) fullDesc
       <*> switch (long "warn-unmapped" <> help "Warn about unmapped complex/relational axioms during lint or compilation")
       <*> switch (long "explain-unsat" <> help "Explain UNSAT contradictions via SMT-LIB2 unsatisfiable core extraction")
       <*> switch (long "inspect-model" <> help "Print full SMT model valuation for satisfiable ontologies")
+      <*> switch (long "free-constants" <> help "Treat undeclared free variables in axioms as Entity constants")
       <*> many (strOption (long "lib-path" <> metavar "DIR" <> help "Extra directory searched for imports (repeatable; also $ONTOLOGIC_PATH)"))
 
 main :: IO ()
@@ -74,24 +77,30 @@ main = do
                     Left err -> do
                         putStrLn err
                         exitFailure
-                    Right (registry, sourceTable) -> do
-                        let errors = lintRegistryDiagnosticsWithSource sourceTable registry
+                    Right (rawRegistry, sourceTable) -> do
+                        let registry = if freeConstants args
+                                       then promoteFreeConstants rawRegistry
+                                       else rawRegistry
+                            errors = lintRegistryDiagnosticsWithSource sourceTable registry
                         if not (null errors)
                             then mapM_ putStrLn errors >> exitFailure
                             else if cnfMode args
                                 then putStrLn (formatCNFTheory (clausifyTheory registry))
                                 else if solveMode args || target args == Just "solve"
-                                then runSolverCheck (explainUnsat args) (inspectModel args) (proverBackend args) registry
+                                then runSolverCheck (freeConstants args) (explainUnsat args) (inspectModel args) (proverBackend args) registry
                                 else case (maybe "lint" id (target args), output args) of
                                     ("lint", _) -> processTarget (warnUnmapped args) sourceTable "lint" "." (javaPackage args) (baseIri args) (neo4jEdition args) (render args) registry
                                     (t, Just out) -> processTarget (warnUnmapped args) sourceTable t out (javaPackage args) (baseIri args) (neo4jEdition args) (render args) registry
                                     (t, Nothing) -> putStrLn ("Error: --output is required for target: " ++ t) >> exitFailure
 
-runSolverCheck :: Bool -> Bool -> Maybe String -> Registry -> IO ()
-runSolverCheck showExplain showModel maybeP reg =
+runSolverCheck :: Bool -> Bool -> Bool -> Maybe String -> Registry -> IO ()
+runSolverCheck isFreeConsts showExplain showModel maybeP reg =
     case resolveProver maybeP of
         Left msg -> putStrLn msg >> exitFailure
         Right prover -> do
+            if isFreeConsts
+                then putStrLn "ℹ️  Free constants mode enabled (--free-constants): undeclared free variables are treated as Entity constants."
+                else return ()
             let skipped = untranslatedAxioms reg
             if null skipped then return () else do
                 putStrLn ("⚠️  " ++ show (length skipped) ++ " axiom(s) were not sent to the solver:")

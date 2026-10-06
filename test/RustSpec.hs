@@ -10,7 +10,7 @@ import System.Directory (removeFile, doesFileExist)
 spec :: Spec
 spec = describe "Rust Emitter" $ do
     it "generates basic Rust struct with derives and fields" $ do
-        let reg = Registry
+        let reg = emptyRegistry
                 { concepts = [("Vehicle", Nothing)]
                 , properties = [Property "speed" "Vehicle" PTInteger]
                 , axioms = [ForAll "v" (Implies (Predicate "Vehicle" [Var "v"])
@@ -29,7 +29,7 @@ spec = describe "Rust Emitter" $ do
         rustCode `shouldContain` "self.speed > 120"
 
     it "handles inheritance and validation delegation" $ do
-        let reg = Registry
+        let reg = emptyRegistry
                 { concepts = [("Vehicle", Nothing), ("Car", Just "Vehicle")]
                 , properties = [ Property "speed" "Vehicle" PTInteger
                                , Property "doors" "Car" PTInteger
@@ -47,7 +47,7 @@ spec = describe "Rust Emitter" $ do
         rustCode `shouldContain` "self.base.validate()"
 
     it "emitted Rust code compiles successfully with rustc" $ do
-        let reg = Registry
+        let reg = emptyRegistry
                 { concepts = [("Sensor", Nothing), ("TemperatureSensor", Just "Sensor")]
                 , properties = [ Property "reading" "Sensor" PTDouble
                                , Property "calibrationId" "TemperatureSensor" PTString
@@ -74,7 +74,7 @@ spec = describe "Rust Emitter" $ do
         if oExists then removeFile outFile else return ()
 
     it "emits conditional constraint checks and compiles with rustc" $ do
-        let reg = Registry
+        let reg = emptyRegistry
                 { concepts = [("Oven", Nothing)]
                 , properties = [ Property "temperature" "Oven" PTInteger
                                , Property "is_active" "Oven" PTBoolean
@@ -102,7 +102,7 @@ spec = describe "Rust Emitter" $ do
         if oExists then removeFile outFile else return ()
 
     it "emits Option pattern matching and Vec loops for optional and repeated properties" $ do
-        let reg = Registry
+        let reg = emptyRegistry
                 { concepts = [("Server", Nothing)]
                 , properties = [ PropertyDef "port" "Server" PTInteger CardZeroOrOne Nothing
                                , PropertyDef "scores" "Server" PTInteger CardZeroOrMore Nothing

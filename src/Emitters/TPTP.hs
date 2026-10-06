@@ -22,6 +22,7 @@ emitTPTP reg =
         subclasses = concatMap emitSubclass (nubOrd (concepts reg))
         relSigs = concatMap emitRelSig (relations reg)
         propSigs = concatMap emitPropSig (properties reg)
+        indSigs = concatMap emitIndividual (individuals reg)
         axEntries = [ "fof(ax_" ++ show idx ++ ", axiom, " ++ s ++ ").\n"
                     | (idx, ax) <- zip ([1..] :: [Int]) (axioms reg)
                     , Right s <- [folToTPTP env [] ax]
@@ -31,6 +32,7 @@ emitTPTP reg =
             [ subclasses
             , relSigs
             , propSigs
+            , indSigs
             , concat axEntries
             ]
     in header ++ intercalate "\n" sections
@@ -48,6 +50,11 @@ emitTPTPCoherence reg c =
     emitTPTP reg ++
     "\n% Concept Coherence Check: exists an instance of " ++ c ++ "\n" ++
     "fof(assert_nonempty_" ++ sanitizeIdent c ++ ", axiom, (? [X] : is_" ++ sanitizeIdent c ++ "(X))).\n"
+
+emitIndividual :: (Name, Maybe Name) -> String
+emitIndividual (ind, Just c) =
+    "fof(ind_" ++ sanitizeIdent ind ++ "_type, axiom, is_" ++ sanitizeIdent c ++ "(" ++ tptpConst ind ++ ")).\n"
+emitIndividual _ = ""
 
 emitSubclass :: (Name, Maybe Name) -> String
 emitSubclass (c, Just p) =

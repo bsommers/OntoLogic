@@ -14,7 +14,7 @@ spec :: Spec
 spec = do
   describe "D2 Emitter" $ do
     it "emits D2 class shapes, inheritance, and properties" $ do
-      let reg = Registry
+      let reg = emptyRegistry
                   { concepts = [("Asset", Nothing), ("Device", Just "Asset")]
                   , axioms = []
                   , properties =

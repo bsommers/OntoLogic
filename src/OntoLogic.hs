@@ -292,29 +292,32 @@ lookupSourceTable tbl sym =
     Map.lookup ("concept:" ++ sym) tbl <|>
     Map.lookup ("property:" ++ sym) tbl <|>
     Map.lookup ("relation:" ++ sym) tbl <|>
+    Map.lookup ("individual:" ++ sym) tbl <|>
     Map.lookup ("namespace:" ++ sym) tbl <|>
     Map.lookup sym tbl
 
 data Registry = Registry 
-    { concepts   :: [(Name, Maybe Name)]
-    , axioms     :: [FOL]
-    , properties :: [Property]
-    , relations  :: [Relation]
-    , imports    :: [ImportDecl]
-    , namespaces :: [NamespaceDecl]
+    { concepts    :: [(Name, Maybe Name)]
+    , axioms      :: [FOL]
+    , properties  :: [Property]
+    , relations   :: [Relation]
+    , imports     :: [ImportDecl]
+    , namespaces  :: [NamespaceDecl]
+    , individuals :: [(Name, Maybe Name)]
     } deriving (Show, Eq, Generic)
 
 emptyRegistry :: Registry
-emptyRegistry = Registry [] [] [] [] [] []
+emptyRegistry = Registry [] [] [] [] [] [] []
 
 mergeRegistries :: Registry -> Registry -> Registry
 mergeRegistries r1 r2 = Registry
-    { concepts   = concepts r1 ++ concepts r2
-    , axioms     = axioms r1 ++ axioms r2
-    , properties = properties r1 ++ properties r2
-    , relations  = relations r1 ++ relations r2
-    , imports    = imports r1 ++ imports r2
-    , namespaces = namespaces r1 ++ namespaces r2
+    { concepts    = concepts r1 ++ concepts r2
+    , axioms      = axioms r1 ++ axioms r2
+    , properties  = properties r1 ++ properties r2
+    , relations   = relations r1 ++ relations r2
+    , imports     = imports r1 ++ imports r2
+    , namespaces  = namespaces r1 ++ namespaces r2
+    , individuals = individuals r1 ++ individuals r2
     }
 
 instance Semigroup Registry where
@@ -326,12 +329,13 @@ instance Monoid Registry where
 -- | Drop repeated entries; for namespaces keep the last declaration of each prefix.
 deduplicateRegistry :: Registry -> Registry
 deduplicateRegistry reg = Registry
-    { concepts   = nubOrd (concepts reg)
-    , axioms     = nubOrd (axioms reg)
-    , properties = nubOrd (properties reg)
-    , relations  = nubOrd (relations reg)
-    , imports    = nubOrd (imports reg)
-    , namespaces = nubByPrefix (namespaces reg)
+    { concepts    = nubOrd (concepts reg)
+    , axioms      = nubOrd (axioms reg)
+    , properties  = nubOrd (properties reg)
+    , relations   = nubOrd (relations reg)
+    , imports     = nubOrd (imports reg)
+    , namespaces  = nubByPrefix (namespaces reg)
+    , individuals = nubOrd (individuals reg)
     }
   where
     nubByPrefix = foldr (\n acc -> if any (\x -> nsPrefix x == nsPrefix n) acc then acc else n : acc) []

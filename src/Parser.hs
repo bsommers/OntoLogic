@@ -14,7 +14,9 @@ import OntoLogic
 type Parser = Parsec Void Text
 
 sc :: Parser ()
-sc = L.space space1 (L.skipLineComment ";") empty
+sc = L.space space1 
+             (L.skipLineComment ";" <|> L.skipLineComment "//") 
+             (L.skipBlockComment "/*" "*/" <|> L.skipBlockComment "#|" "|#")
 
 lexeme :: Parser a -> Parser a
 lexeme = L.lexeme sc
@@ -23,11 +25,11 @@ symbol :: Text -> Parser Text
 symbol = L.symbol sc
 
 identChar :: Parser Char
-identChar = alphaNumChar <|> char '_' <|> char ':' <|> char '-'
+identChar = alphaNumChar <|> oneOf ("_:-./+*'" :: String)
 
 -- | A reserved word that is not the prefix of a longer identifier.
 keyword :: Text -> Parser Text
-keyword w = lexeme (try (string w <* notFollowedBy identChar))
+keyword w = lexeme (try (string w <* notFollowedBy (identChar <|> char '=')))
 
 parens :: Parser a -> Parser a
 parens = between (symbol "(") (symbol ")")
@@ -61,12 +63,14 @@ data Item = IConcept SourcePos Name (Maybe Name)
           | IImport SourcePos ImportDecl
           | INamespace SourcePos NamespaceDecl
           | IAxiom SourcePos FOL
+          | IIndividual SourcePos Name (Maybe Name)
 
 parseItem :: Parser Item
 parseItem = parens (
         parseDefConcept <|>
         parseDefProperty <|>
         parseDefRelation <|>
+        parseDefIndividual <|>
         parseImport <|>
         parseNamespace <|>
         parseDefAxiom <|>
@@ -109,6 +113,14 @@ parseDefConcept = do
     name <- identifier
     parent <- optional identifier
     return $ IConcept pos name parent
+
+parseDefIndividual :: Parser Item
+parseDefIndividual = do
+    _ <- keyword "def-individual"
+    pos <- getPos
+    name <- identifier
+    concept <- optional identifier
+    return $ IIndividual pos name concept
 
 cardString :: Parser String
 cardString = lexeme (some (alphaNumChar <|> char '.' <|> char '*' <|> char '-'))
@@ -249,7 +261,7 @@ parseExists = do
 
 parseImplies :: Parser FOL
 parseImplies = do
-    _ <- keyword "implies"
+    _ <- keyword "implies" <|> keyword "if"
     p <- subFOL
     q <- subFOL
     return $ Implies p q
@@ -264,16 +276,20 @@ parseIff = do
 parseAnd :: Parser FOL
 parseAnd = do
     _ <- keyword "and"
-    p <- subFOL
-    q <- subFOL
-    return $ And p q
+    fs <- many subFOL
+    return $ case fs of
+        []     -> Top
+        [p]    -> p
+        (p:ps) -> foldr1 And (p:ps)
 
 parseOr :: Parser FOL
 parseOr = do
     _ <- keyword "or"
-    p <- subFOL
-    q <- subFOL
-    return $ Or p q
+    fs <- many subFOL
+    return $ case fs of
+        []     -> Bottom
+        [p]    -> p
+        (p:ps) -> foldr1 Or (p:ps)
 
 parseNot :: Parser FOL
 parseNot = do
@@ -282,7 +298,7 @@ parseNot = do
     return $ Not p
 
 reservedWords :: [String]
-reservedWords = ["forall", "exists", "implies", "iff", "and", "or", "not", "import", "namespace"]
+reservedWords = ["forall", "exists", "implies", "if", "iff", "and", "or", "not", "import", "namespace", "def-individual", "=", "!="]
 
 parsePredicate :: Parser FOL
 parsePredicate = do
@@ -307,25 +323,31 @@ parseTerm = (Constant <$> try stringLiteral)
 
 parseApplyTerm :: Parser Term
 parseApplyTerm = parens $ do
-    fn <- funcName
-    args <- some parseTerm
+    o <- getOffset
+    fn <- identifier
+    when (fn `elem` reservedWords) $ do
+        setOffset o
+        fail ("reserved word '" ++ fn ++ "' cannot be used as function name")
+    args <- many parseTerm
     return $ Apply fn args
-  where
-    funcName = lexeme ((:) <$> (letterChar <|> char '_' <|> char '+' <|> char '-' <|> char '*' <|> char '/') <*> many (identChar <|> char '+' <|> char '-' <|> char '*' <|> char '/'))
 
 identifier :: Parser String
-identifier = lexeme ((:) <$> (letterChar <|> char '_') <*> many identChar)
+identifier = lexeme (try specialSymbol <|> standardIdent)
+  where
+    standardIdent = (:) <$> (letterChar <|> char '_') <*> many identChar
+    specialSymbol = some (oneOf ("+*/<>=!&|'~" :: String))
 
 stringLiteral :: Parser String
 stringLiteral = lexeme (char '"' >> manyTill L.charLiteral (char '"'))
 
 addItem :: Item -> Registry -> Registry
-addItem (IConcept _ n p) r   = r { concepts = (n, p) : concepts r }
-addItem (IProperty _ prop) r = r { properties = prop : properties r }
-addItem (IRelation _ rel) r  = r { relations = rel : relations r }
-addItem (IImport _ imp) r    = r { imports = imp : imports r }
-addItem (INamespace _ ns) r  = r { namespaces = ns : namespaces r }
-addItem (IAxiom _ a) r       = r { axioms = a : axioms r }
+addItem (IConcept _ n p) r     = r { concepts = (n, p) : concepts r }
+addItem (IProperty _ prop) r   = r { properties = prop : properties r }
+addItem (IRelation _ rel) r    = r { relations = rel : relations r }
+addItem (IImport _ imp) r      = r { imports = imp : imports r }
+addItem (INamespace _ ns) r    = r { namespaces = ns : namespaces r }
+addItem (IAxiom _ a) r         = r { axioms = a : axioms r }
+addItem (IIndividual _ n c) r  = r { individuals = (n, c) : individuals r }
 
 addItemSource :: Item -> SourceTable -> SourceTable
 addItemSource (IConcept pos n _) tbl =
@@ -344,3 +366,5 @@ addItemSource (INamespace pos ns) tbl =
     $ Map.insert (nsPrefix ns) pos tbl
 addItemSource (IAxiom pos a) tbl =
     Map.insert ("axiom:" ++ show a) pos tbl
+addItemSource (IIndividual pos n _) tbl =
+    Map.insert ("individual:" ++ n) pos $ Map.insert n pos tbl

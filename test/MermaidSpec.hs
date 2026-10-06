@@ -14,7 +14,7 @@ spec :: Spec
 spec = do
   describe "Mermaid Emitter" $ do
     it "emits class diagram header and concept classes" $ do
-      let reg = Registry
+      let reg = emptyRegistry
                   { concepts = [("Asset", Nothing), ("Device", Just "Asset")]
                   , axioms = []
                   , properties =

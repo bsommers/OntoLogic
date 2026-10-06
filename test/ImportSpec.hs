@@ -59,10 +59,13 @@ spec = do
 
   describe "Namespace Linter Validations" $ do
     it "detects duplicate namespace prefix declarations" $ do
-      let reg = Registry [("A", Nothing)] [] [] [] []
-                         [ NamespaceDecl "bfo" (Just "http://uri1")
-                         , NamespaceDecl "bfo" (Just "http://uri2")
-                         ]
+      let reg = emptyRegistry
+                  { concepts = [("A", Nothing)]
+                  , namespaces =
+                      [ NamespaceDecl "bfo" (Just "http://uri1")
+                      , NamespaceDecl "bfo" (Just "http://uri2")
+                      ]
+                  }
       lintRegistry reg `shouldContain` ["Duplicate namespace prefix declaration: bfo"]
 
   describe "Multi-File Recursive Loader & Dependency Resolution" $ do
@@ -149,7 +152,7 @@ spec = do
 
   describe "Multi-Namespace OWL Emitter" $ do
     it "emits custom XML namespaces in RDF/OWL root tag" $ do
-      let reg = Registry
+      let reg = emptyRegistry
                   { concepts = [("cco:Agent", Nothing)]
                   , axioms = []
                   , properties = []

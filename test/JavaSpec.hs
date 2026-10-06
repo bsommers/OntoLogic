@@ -15,7 +15,7 @@ spec :: Spec
 spec = do
   describe "Java Emitter" $ do
     it "generates separate files for each concept" $ do
-      let reg = Registry
+      let reg = emptyRegistry
                   { concepts = [("Asset", Nothing), ("Device", Just "Asset")]
                   , axioms = []
                   , properties = 
@@ -33,7 +33,7 @@ spec = do
         ]
 
     it "generates @Min and @Max annotations based on axioms" $ do
-      let reg = Registry
+      let reg = emptyRegistry
                   { concepts = [("Refrigerator", Nothing)]
                   , axioms = 
                       [ ForAll "r" (Implies (Predicate "Refrigerator" [Var "r"]) (And (Predicate "gt" [Var "temperature", Constant "0"]) (Predicate "lt" [Var "temperature", Constant "5"])))
@@ -51,7 +51,7 @@ spec = do
         ]
 
     it "handles non-integer bounds gracefully in Java Emitter" $ do
-      let reg = Registry
+      let reg = emptyRegistry
                   { concepts = [("Refrigerator", Nothing)]
                   , axioms = 
                       [ ForAll "r" (Implies (Predicate "Refrigerator" [Var "r"]) 
@@ -73,7 +73,7 @@ spec = do
         ]
 
     it "emits a warning comment if subclass adds constraints to inherited property in Java Emitter" $ do
-      let reg = Registry
+      let reg = emptyRegistry
                   { concepts = [("Asset", Nothing), ("Device", Just "Asset")]
                   , axioms = 
                       [ ForAll "d" (Implies (Predicate "Device" [Var "d"]) (Predicate "lt" [Var "serial_number", Constant "100"]))
@@ -93,7 +93,7 @@ spec = do
         ]
 
     it "generates @DecimalMin and @DecimalMax for Double/Float properties" $ do
-      let reg = Registry
+      let reg = emptyRegistry
                   { concepts = [("Freezer", Nothing)]
                   , axioms = [ForAll "f" (Implies (Predicate "Freezer" [Var "f"])
                                 (And (Predicate "gt" [Var "temperature", Constant "-20.5"])
@@ -110,7 +110,7 @@ spec = do
       code `shouldContain` "@DecimalMax(\"0.0\")"
 
     it "generates @DecimalMin and @DecimalMax for Float properties" $ do
-      let reg = Registry
+      let reg = emptyRegistry
                   { concepts = [("Freezer", Nothing)]
                   , axioms = [ForAll "f" (Implies (Predicate "Freezer" [Var "f"])
                                 (And (Predicate "gte" [Var "temperature", Constant "-20.5"])
@@ -127,7 +127,7 @@ spec = do
       code `shouldContain` "@DecimalMax(value = \"0.0\", inclusive = false)"
 
     it "emitted Java classes compile successfully with javac" $ do
-      let reg = Registry
+      let reg = emptyRegistry
                   { concepts = [("Sensor", Just "Device"), ("Device", Just "Asset"), ("Asset", Nothing)]
                   , axioms = [ForAll "s" (Implies (Predicate "Sensor" [Var "s"]) (Predicate "gt" [Var "reading", Constant "10"]))]
                   , properties = [Property "reading" "Sensor" PTInteger]
@@ -150,7 +150,7 @@ spec = do
       stderr `shouldBe` ""
 
     it "supports custom package name via emitJavaWithPackage" $ do
-      let reg = Registry
+      let reg = emptyRegistry
                   { concepts = [("Asset", Nothing)]
                   , axioms = []
                   , properties = [Property "serial_number" "Asset" PTString]
@@ -164,7 +164,7 @@ spec = do
         _ -> expectationFailure "Expected single Asset file"
 
     it "emits @AssertTrue for conditional constraints and compiles with javac" $ do
-      let reg = Registry
+      let reg = emptyRegistry
                   { concepts = [("Controller", Nothing)]
                   , axioms = [ForAll "c" (Implies (And (Predicate "Controller" [Var "c"])
                                                        (Predicate "eq" [Var "safety_status", Constant "False"]))

@@ -9,7 +9,7 @@ import System.Exit (ExitCode(..))
 spec :: Spec
 spec = describe "JSON Schema Emitter" $ do
     it "generates basic schema structure with $schema and $defs" $ do
-        let reg = Registry
+        let reg = emptyRegistry
                 { concepts = [("Vehicle", Nothing)]
                 , properties = [Property "speed" "Vehicle" PTInteger]
                 , axioms = [ForAll "v" (Implies (Predicate "Vehicle" [Var "v"])
@@ -29,7 +29,7 @@ spec = describe "JSON Schema Emitter" $ do
         schema `shouldContain` "\"maximum\": 120"
 
     it "generates allOf and $ref for inheritance hierarchy" $ do
-        let reg = Registry
+        let reg = emptyRegistry
                 { concepts = [("Vehicle", Nothing), ("Car", Just "Vehicle")]
                 , properties = [ Property "speed" "Vehicle" PTInteger
                                , Property "doors" "Car" PTInteger
@@ -48,7 +48,7 @@ spec = describe "JSON Schema Emitter" $ do
         schema `shouldContain` "\"minimum\": 2"
 
     it "maps exclusive bounds and float types correctly" $ do
-        let reg = Registry
+        let reg = emptyRegistry
                 { concepts = [("Sensor", Nothing)]
                 , properties = [Property "voltage" "Sensor" PTDouble]
                 , axioms = [ForAll "s" (Implies (Predicate "Sensor" [Var "s"])
@@ -65,7 +65,7 @@ spec = describe "JSON Schema Emitter" $ do
         schema `shouldContain` "\"exclusiveMaximum\": 5.0"
 
     it "emitted JSON Schema parses cleanly with Python json.loads" $ do
-        let reg = Registry
+        let reg = emptyRegistry
                 { concepts = [("Asset", Nothing), ("Host", Just "Asset")]
                 , properties = [ Property "hostname" "Host" PTString
                                , Property "riskScore" "Host" PTFloat
@@ -83,7 +83,7 @@ spec = describe "JSON Schema Emitter" $ do
         stderr `shouldBe` ""
 
     it "emits array items, minItems, and required array" $ do
-        let reg = Registry
+        let reg = emptyRegistry
                 { concepts = [("Cluster", Nothing)]
                 , properties = [ PropertyDef "nodes" "Cluster" PTString CardZeroOrMore Nothing
                                , Property "primary" "Cluster" PTString
