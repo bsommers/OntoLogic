@@ -49,7 +49,7 @@ spec = describe "SMT-LIB2 Emitter" $ do
         smt `shouldContain` "(declare-fun Car_doors (Entity) Int)"
         smt `shouldContain` "(assert (>= (Car_doors Car) 2))"
         smt `shouldContain` "(declare-fun contains (Entity Entity) Bool)"
-        smt `shouldContain` "(assert (contains Car Vehicle))"
+        smt `shouldNotContain` "(assert (contains Car Vehicle))"
 
     it "formats floating point real bounds properly" $ do
         let reg = emptyRegistry

@@ -1,13 +1,13 @@
-milestone: v1.8.0
-milestone_name: "CLIF Interop: Port feature/upstream-extensions onto main"
+milestone: v1.8.1
+milestone_name: "SMT Relational Semantics & Solver Controls"
 
 # Project State
 
-- **Current Release**: v1.7.0 (v1.8.0 in progress)
-- **Status**: Stable / All Gates Green
-- **Last Verified Commit**: `5ec099d` on `main`
-- **Test Suite Status**: 583 examples, 0 failures (All Green)
-- **Current Milestone Plan**: [`docs/superpowers/plans/2026-10-01-clif-interop-fol-port.md`](../docs/superpowers/plans/2026-10-01-clif-interop-fol-port.md)
-- **Current Phase**: Phase 1: Parser Sugar (n-ary `and`/`or`, `if`, zero-arity terms `(f)`)
-- **Active Branch**: `feat/clif-interop-v1.8.0`
+- **Current Release**: v1.8.0
+- **Status**: Milestone v1.8.1 Phase 1 complete (ready for review & merge)
+- **Last Verified Commit**: `d647230` on `main`
+- **Test Suite Status**: 619 examples, 0 failures (All Green)
+- **Current Milestone Plan**: [`docs/superpowers/plans/2026-10-14-def-relation-smt-facts.md`](../docs/superpowers/plans/2026-10-14-def-relation-smt-facts.md)
+- **Current Phase**: Phase 1: SMT Relational Fact Elimination & Solver Limits (COMPLETED)
+- **Active Branch**: `feat/smt-relation-facts-v1.8.1`
 - **Resume File**: `.planning/ROADMAP.md`
