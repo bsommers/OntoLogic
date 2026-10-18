@@ -27,7 +27,7 @@ on:
 jobs:
   haskell-test:
     name: Haskell Build & Test
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, vm]  # self-hosted runner in a KVM guest
     timeout-minutes: 25
 
     steps:
@@ -131,7 +131,7 @@ jobs:
 
   java-gradle-test:
     name: Java & Gradle Verification
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, vm]  # self-hosted runner in a KVM guest
     timeout-minutes: 15
 
     steps:
