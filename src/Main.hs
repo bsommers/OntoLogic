@@ -14,7 +14,18 @@ import IR.Clausify (clausifyTheory)
 import Loader (loadRegistryWithLibPathsAndSource)
 import Linter (lintRegistryDiagnosticsWithSource)
 import REPL (runREPL)
-import Solver (checkConsistencyWith, findUnsatConceptsWith, untranslatedAxioms, resolveProver, solverExitCode, worst, extractModel, explainUnsatWith, UnsatExplanation(..))
+import Solver
+    ( checkConsistencyWithOptions
+    , findUnsatConceptsWithOptions
+    , explainUnsatWithOptions
+    , untranslatedAxioms
+    , resolveProver
+    , solverExitCode
+    , worst
+    , extractModel
+    , UnsatExplanation(..)
+    , SolverOptions(..)
+    )
 import Targets (lookupTarget, targetHelp, targetEmit, targetLabel, targetName, targetWarnAs, defaultEmitOptions, EmitOptions(..), Neo4jEdition(..), parseNeo4jEdition)
 import LSP (runLSPServer)
 import FOLTheory (promoteFreeConstants)
@@ -37,6 +48,8 @@ data Args = Args
   , explainUnsat  :: Bool
   , inspectModel  :: Bool
   , freeConstants :: Bool
+  , solveTimeout  :: Maybe Int
+  , solveMemory   :: Maybe Int
   , libPaths      :: [String]
   }
 
@@ -60,6 +73,8 @@ argsParser = info (helper <*> opts) fullDesc
       <*> switch (long "explain-unsat" <> help "Explain UNSAT contradictions via SMT-LIB2 unsatisfiable core extraction")
       <*> switch (long "inspect-model" <> help "Print full SMT model valuation for satisfiable ontologies")
       <*> switch (long "free-constants" <> help "Treat undeclared free variables in axioms as Entity constants")
+      <*> optional (option auto (long "solve-timeout" <> short 'T' <> metavar "SECONDS" <> help "Solver timeout in seconds (passed to Z3, CVC5, Vampire, or Native prover)"))
+      <*> optional (option auto (long "solve-memory" <> metavar "MB" <> help "Solver virtual memory limit in megabytes (passed to Z3)"))
       <*> many (strOption (long "lib-path" <> metavar "DIR" <> help "Extra directory searched for imports (repeatable; also $ONTOLOGIC_PATH)"))
 
 main :: IO ()
@@ -85,19 +100,23 @@ main = do
                         if not (null errors)
                             then mapM_ putStrLn errors >> exitFailure
                             else if cnfMode args
-                                then putStrLn (formatCNFTheory (clausifyTheory registry))
-                                else if solveMode args || target args == Just "solve"
-                                then runSolverCheck (freeConstants args) (explainUnsat args) (inspectModel args) (proverBackend args) registry
-                                else case (maybe "lint" id (target args), output args) of
-                                    ("lint", _) -> processTarget (warnUnmapped args) sourceTable "lint" "." (javaPackage args) (baseIri args) (neo4jEdition args) (render args) registry
-                                    (t, Just out) -> processTarget (warnUnmapped args) sourceTable t out (javaPackage args) (baseIri args) (neo4jEdition args) (render args) registry
-                                    (t, Nothing) -> putStrLn ("Error: --output is required for target: " ++ t) >> exitFailure
+                                 then putStrLn (formatCNFTheory (clausifyTheory registry))
+                                 else if solveMode args || target args == Just "solve"
+                                 then runSolverCheck (freeConstants args) (explainUnsat args) (inspectModel args) (proverBackend args) (solveTimeout args) (solveMemory args) registry
+                                 else case (maybe "lint" id (target args), output args) of
+                                     ("lint", _) -> processTarget (warnUnmapped args) sourceTable "lint" "." (javaPackage args) (baseIri args) (neo4jEdition args) (render args) registry
+                                     (t, Just out) -> processTarget (warnUnmapped args) sourceTable t out (javaPackage args) (baseIri args) (neo4jEdition args) (render args) registry
+                                     (t, Nothing) -> putStrLn ("Error: --output is required for target: " ++ t) >> exitFailure
 
-runSolverCheck :: Bool -> Bool -> Bool -> Maybe String -> Registry -> IO ()
-runSolverCheck isFreeConsts showExplain showModel maybeP reg =
+runSolverCheck :: Bool -> Bool -> Bool -> Maybe String -> Maybe Int -> Maybe Int -> Registry -> IO ()
+runSolverCheck isFreeConsts showExplain showModel maybeP maybeTimeout maybeMem reg =
     case resolveProver maybeP of
         Left msg -> putStrLn msg >> exitFailure
         Right prover -> do
+            let solverOpts = SolverOptions
+                    { optTimeoutSeconds = maybeTimeout
+                    , optMemoryLimitMb  = maybeMem
+                    }
             if isFreeConsts
                 then putStrLn "ℹ️  Free constants mode enabled (--free-constants): undeclared free variables are treated as Entity constants."
                 else return ()
@@ -107,7 +126,7 @@ runSolverCheck isFreeConsts showExplain showModel maybeP reg =
                 mapM_ (\(ax, why) -> putStrLn ("   - " ++ show ax ++ " (" ++ why ++ ")")) skipped
 
             -- Consistency: can the axioms be satisfied at all?
-            res <- checkConsistencyWith prover reg
+            res <- checkConsistencyWithOptions solverOpts prover reg
             case res of
                 Sat _ -> do
                     putStrLn $ "✅ SMT Satisfiable (SAT) — Ontology is logically consistent" ++
@@ -121,7 +140,7 @@ runSolverCheck isFreeConsts showExplain showModel maybeP reg =
                     putStrLn "❌ SMT Unsatisfiable (UNSAT) — Logical contradiction detected!"
                     if showExplain
                         then do
-                            expRes <- explainUnsatWith prover reg
+                            expRes <- explainUnsatWithOptions solverOpts prover reg
                             case expRes of
                                 Left err -> putStrLn ("⚠️  Could not extract unsatisfiable core: " ++ err)
                                 Right expl -> do
@@ -132,7 +151,7 @@ runSolverCheck isFreeConsts showExplain showModel maybeP reg =
                 SolverError err -> putStrLn $ "❌ SMT Solver Error: " ++ err
 
             -- Coherence: which concepts can have no instance at all?
-            coh <- findUnsatConceptsWith prover reg
+            coh <- findUnsatConceptsWithOptions solverOpts prover reg
             coherenceCode <- case coh of
                 Left err -> do
                     putStrLn ("⚠️  Concept coherence check could not run: " ++ err)

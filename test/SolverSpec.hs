@@ -317,6 +317,15 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
             consistency `shouldSatisfy` (\r -> case r of Sat _ -> True; _ -> False)
             findUnsatConceptsWith Z3 reg `shouldReturn` Right []
 
+        it "solves irreflexive relations as satisfiable without false UNSAT contradictions" $ do
+            let reg = load $ unlines
+                  [ "(def-concept Thing)"
+                  , "(def-relation lt Thing Thing)"
+                  , "(forall (x) (not (lt x x)))"
+                  ]
+            consistency <- checkConsistencyWith Z3 reg
+            consistency `shouldSatisfy` (\r -> case r of Sat _ -> True; _ -> False)
+
         it "detects contradiction through declared individual via Z3" $ do
             let reg = load $ unlines
                   [ "(def-concept Number)"
@@ -336,6 +345,15 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
             untranslatedAxioms reg `shouldBe` []
             consistency <- checkConsistencyWith CVC5 reg
             consistency `shouldBe` Unsat
+
+        it "solves irreflexive relations as satisfiable without false UNSAT contradictions via CVC5" $ do
+            let reg = load $ unlines
+                  [ "(def-concept Thing)"
+                  , "(def-relation lt Thing Thing)"
+                  , "(forall (x) (not (lt x x)))"
+                  ]
+            consistency <- checkConsistencyWith CVC5 reg
+            consistency `shouldSatisfy` (\r -> case r of Sat _ -> True; _ -> False)
 
         it "checks bfo_2020 concepts in one solver run within 60s" $ do
 
@@ -451,6 +469,50 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
                     unsatCoreNames expl `shouldSatisfy` (\names -> length names >= 2)
                     unlines (unsatCoreDetails expl) `shouldContain` "BrokenNode"
 
+    describe "Solver Options & Resource Limits" $ do
+        it "provides defaultSolverOptions with no timeout or memory limits" $ do
+            optTimeoutSeconds defaultSolverOptions `shouldBe` Nothing
+            optMemoryLimitMb defaultSolverOptions `shouldBe` Nothing
+
+        it "passes timeout and memory limits to Z3 without error" $ do
+            let reg = loadOntology $ unlines
+                  [ "(def-concept Vehicle)"
+                  , "(def-concept Car Vehicle)"
+                  ]
+                opts = defaultSolverOptions { optTimeoutSeconds = Just 10, optMemoryLimitMb = Just 1024 }
+            consistency <- checkConsistencyWithOptions opts Z3 reg
+            consistency `shouldSatisfy` (\r -> case r of Sat _ -> True; _ -> False)
+            subRes <- proveSubsumptionWithOptions opts Z3 reg "Car" "Vehicle"
+            subRes `shouldBe` Subsumed
+            unsatList <- findUnsatConceptsWithOptions opts Z3 reg
+            unsatList `shouldBe` Right []
+
+        it "passes timeout limits to CVC5 without error" $ do
+            let reg = loadOntology $ unlines
+                  [ "(def-concept Vehicle)"
+                  , "(def-concept Car Vehicle)"
+                  ]
+                opts = defaultSolverOptions { optTimeoutSeconds = Just 10 }
+            consistency <- checkConsistencyWithOptions opts CVC5 reg
+            consistency `shouldSatisfy` (\r -> case r of Sat _ -> True; _ -> False)
+            subRes <- proveSubsumptionWithOptions opts CVC5 reg "Car" "Vehicle"
+            subRes `shouldBe` Subsumed
+            unsatList <- findUnsatConceptsWithOptions opts CVC5 reg
+            unsatList `shouldBe` Right []
+
+        it "passes timeout limits to NativeProver without error" $ do
+            let reg = loadOntology $ unlines
+                  [ "(def-concept Vehicle)"
+                  , "(def-concept Car Vehicle)"
+                  ]
+                opts = defaultSolverOptions { optTimeoutSeconds = Just 5 }
+            consistency <- checkConsistencyWithOptions opts NativeProver reg
+            consistency `shouldSatisfy` (\r -> case r of Sat _ -> True; _ -> False)
+            subRes <- proveSubsumptionWithOptions opts NativeProver reg "Car" "Vehicle"
+            subRes `shouldBe` Subsumed
+            unsatList <- findUnsatConceptsWithOptions opts NativeProver reg
+            unsatList `shouldBe` Right []
+
 withPath :: String -> IO a -> IO a
 withPath p act = do
     old <- lookupEnv "PATH"
@@ -458,3 +520,6 @@ withPath p act = do
 
 emptyReg :: Registry
 emptyReg = emptyRegistry
+
+loadOntology :: String -> Registry
+loadOntology src = either (error . errorBundlePretty) id (parse parseRegistry "t" (pack src))

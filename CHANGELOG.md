@@ -7,6 +7,28 @@ All notable changes to OntoLogic are recorded here. The format follows
 Entries before 1.5.1 were back-filled from git history. v1.4.0 and v1.5.0 were
 tagged after the fact, on their version-bump commits.
 
+## [1.8.1] - 2026-10-17
+
+SMT relational semantics correction and external/native solver timeout & memory resource controls.
+
+### Fixed
+- **SMT Relational Fact Elimination (`src/Emitters/SMT.hs`):**
+  - Removed spurious ground assertions `(assert (r D1 D2))` on concept constants emitted by `emitRelations`.
+  - Relations are now declared via `(declare-fun r (Entity Entity) Bool)` without falsely treating concept universals as particulars.
+  - Fixes false UNSAT contradictions on irreflexive and strict relations (`(def-relation lt Thing Thing)` with `(forall (x) (not (lt x x)))` now solves as `Sat`).
+
+### Added
+- **Solver Resource Limits & Options (`src/Solver.hs`, `src/Main.hs`):**
+  - Added `SolverOptions` record (`optTimeoutSeconds`, `optMemoryLimitMb`) and `defaultSolverOptions`.
+  - Added `*WithOptions` variants for all solver operations: `runProverWithOptions`, `runProverRawWithOptions`, `checkConsistencyWithOptions`, `proveSubsumptionWithOptions`, `findUnsatConceptsWithOptions`, and `explainUnsatWithOptions`.
+  - Added CLI options `--solve-timeout` / `-T <SECONDS>` and `--solve-memory <MB>` to `ontologic-exe`.
+  - Propagates timeouts and memory limits to prover backends:
+    - Z3: `-T:<sec>`, `-memory:<MB>`
+    - CVC5: `--tlimit=<ms>`
+    - Vampire: `-t <sec>`
+    - NativeProver: `cfgTimeoutMs` (Resolution) and `tcTimeoutMs` (Tableaux)
+  - Maintained full backwards compatibility for existing call sites defaulting to `defaultSolverOptions`.
+
 ## [1.8.0] - 2026-10-05
 
 Common Logic / CLIF interop and upstream extensions port: parser sugar, declared individuals, free constants, 0-ary predicates, lexical extensions, and CLIF conformance suite.

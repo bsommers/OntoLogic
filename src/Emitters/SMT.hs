@@ -36,7 +36,7 @@ emitSMTDeclarations reg =
        concatMap emitHierarchy classes ++ "\n" ++
        "; Property Functions and Bound Assertions\n" ++
        concatMap emitClassProperties classes ++ "\n" ++
-       "; Relational Assertions\n" ++
+       "; Relational Declarations\n" ++
        emitRelations (irRelations modelIR) ++ "\n"
 
 emitConceptConst :: CompiledClass -> String
@@ -82,16 +82,12 @@ smtNumeral pType val =
             other     -> (False, valueToString other)
     in if negative then "(- " ++ body ++ ")" else body
 
--- | Declare each relation name once; assert one fact per domain/range pair.
+-- | Declare each relation name once (relations hold between entities, not concept constants).
 emitRelations :: [CompiledRelation] -> String
 emitRelations rels =
-    concatMap declare (nubOrd (map (sanitizeIdent . compRelName) rels)) ++
-    concatMap assertFact rels
+    concatMap declare (nubOrd (map (sanitizeIdent . compRelName) rels))
   where
     declare rName = "(declare-fun " ++ rName ++ " (Entity Entity) Bool)\n"
-    assertFact rel =
-        "; Relation: " ++ compRelName rel ++ "\n" ++
-        "(assert (" ++ sanitizeIdent (compRelName rel) ++ " " ++ sanitizeIdent (compRelDomain rel) ++ " " ++ sanitizeIdent (compRelRange rel) ++ "))\n"
 
 mapSmtType :: PropertyType -> String
 mapSmtType PTInteger    = "Int"
