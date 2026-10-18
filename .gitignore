@@ -15,3 +15,8 @@ models-java/src/generated/
 
 # Scratch dir for renderer tests that cannot read /tmp (snap-confined mmdc)
 .test-tmp/
+
+# Haskell Program Coverage
+*.tix
+.hpc/
+
