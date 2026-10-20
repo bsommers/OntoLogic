@@ -8,6 +8,7 @@ import Control.Exception (bracket_)
 import System.Timeout (timeout)
 import Data.Maybe (isJust)
 import System.Environment (lookupEnv, setEnv, unsetEnv)
+import Targets (optBaseIri)
 
 spec :: Spec
 spec = describe "Interactive REPL Engine" $ do
@@ -166,6 +167,39 @@ spec = describe "Interactive REPL Engine" $ do
       (_, unsatExplain) <- evalREPLCommand s7 ":explain"
       unsatExplain `shouldContain` "SMT Unsatisfiable (UNSAT)"
       unsatExplain `shouldContain` "Minimal Unsat Core Identified"
+
+    it "handles command aliases and emit error handling" $ do
+      (_, helpOut) <- evalREPLCommand initialREPLState ":?"
+      helpOut `shouldContain` "Available REPL Commands:"
+
+      (s1, _) <- evalREPLCommand initialREPLState "(def-concept A)"
+      (_, checkOut) <- evalREPLCommand s1 ":check"
+      checkOut `shouldContain` "SMT Satisfiable (SAT)"
+
+      (_, coreOut) <- evalREPLCommand s1 ":unsat-core"
+      coreOut `shouldContain` "SMT Satisfiable (SAT)"
+
+      (_, inspOut) <- evalREPLCommand s1 ":inspect-model"
+      inspOut `shouldContain` "SMT Satisfiable (SAT)"
+
+      (_, errEmit) <- evalREPLCommand s1 ":emit nonexistent-target"
+      errEmit `shouldContain` "Unknown emit target: nonexistent-target"
+
+      (_, errProve) <- evalREPLCommand s1 ":prove OnlyOneArg"
+      errProve `shouldContain` "Usage: :prove <ConceptA> <ConceptB>"
+
+      (_, errLoad) <- evalREPLCommand s1 ":load does_not_exist.logic"
+      errLoad `shouldContain` "Error loading does_not_exist.logic"
+
+      (s2, setOut) <- evalREPLCommand s1 ":set base-iri http://ontology.org/test"
+      setOut `shouldContain` "base-iri set to http://ontology.org/test"
+      optBaseIri (replEmitOptions s2) `shouldBe` Just "http://ontology.org/test"
+
+      (_, setErr) <- evalREPLCommand s1 ":set invalid-key-and-val"
+      setErr `shouldContain` "Usage: :set java-package <pkg> | :set base-iri <iri>"
+
+      (_, parseErr) <- evalREPLCommand s1 "(def-concept Invalid (unclosed"
+      parseErr `shouldContain` "Parse Error:"
 
 withPath :: String -> IO a -> IO a
 withPath p act = do

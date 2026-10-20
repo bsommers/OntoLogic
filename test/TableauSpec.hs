@@ -231,3 +231,21 @@ spec = describe "Analytic Semantic Tableaux & Countermodel Engine" $ do
                 f1 = Predicate "P" [Constant "a"]
             res <- proveTableau cfg [f1]
             trStatus res `shouldBe` OpenTableau
+
+        it "terminates with DepthLimitExceeded when branch depth exceeds tcMaxDepth" $ do
+            let cfg = defaultTableauConfig { tcMaxDepth = 0 }
+                f1 = Or (Predicate "A" []) (Predicate "B" [])
+                res = runTableau cfg [f1]
+            trStatus res `shouldBe` DepthLimitExceeded
+
+        it "proves and refutes clauses directly via proveTableauClauses" $ do
+            let cEmpty = Clause Set.empty
+            res <- proveTableauClauses defaultTableauConfig [cEmpty]
+            trStatus res `shouldBe` ClosedTableau
+
+        it "formats tableau formulas into mathematical strings" $ do
+            let f = TFForAll (VarId 1) (TFExists (VarId 2) (TFAnd (TFAtom (Pos "P" [TVar (VarId 1)])) (TFAtom (Neg "Q" [TVar (VarId 2)]))))
+                formatted = formatTableauFormula f
+            formatted `shouldContain` "forall v1."
+            formatted `shouldContain` "exists v2."
+            formatted `shouldContain` "/\\"

@@ -316,3 +316,56 @@ spec = describe "FOL theory translation (#18)" $ do
             theoryDecls th `shouldContain` "(declare-const ind_undeclared_const Entity)\n"
             theoryAxioms th `shouldBe`
                 ["(assert (forall ((v_x Entity)) (not (= v_x ind_undeclared_const))))\n"]
+
+    describe "Typed Quantifiers & Connectives" $ do
+        it "translates TypedForAll and TypedExists across standard sorts" $ do
+            let reg = emptyRegistry
+                        { concepts = [("Device", Nothing)]
+                        , axioms =
+                            [ TypedForAll "x" "Integer" (Eq (Var "x") (Constant "0"))
+                            , TypedExists "y" "Float" (Eq (Var "y") (Constant "0.0"))
+                            , TypedForAll "d" "Device" (Predicate "Device" [Var "d"])
+                            ]
+                        }
+                th = buildTheory reg
+            theoryAxioms th `shouldContain` ["(assert (forall ((v_x Int)) (= v_x 0)))\n"]
+            theoryAxioms th `shouldContain` ["(assert (exists ((v_y Real)) (= v_y 0.0)))\n"]
+            theoryAxioms th `shouldContain` ["(assert (forall ((v_d Entity)) (=> (is_Device v_d) (is_Device v_d))))\n"]
+
+        it "translates Top, Bottom, and Iff connectives" $ do
+            let reg = emptyRegistry
+                        { concepts = [("Node", Nothing)]
+                        , axioms =
+                            [ Top
+                            , Bottom
+                            , Iff (Predicate "Node" [Var "n"]) Top
+                            ]
+                        }
+                th = buildTheoryWithOptions (TheoryOptions { optFreeConstants = True }) reg
+            theoryAxioms th `shouldContain` ["(assert true)\n"]
+            theoryAxioms th `shouldContain` ["(assert false)\n"]
+            theoryAxioms th `shouldContain` ["(assert (= (is_Node ind_n) true))\n"]
+
+        it "reports errors when property or comparison appears outside any quantifier" $ do
+            let reg = emptyRegistry
+                        { concepts = [("Asset", Nothing)]
+                        , properties = [Property "active" "Asset" PTBoolean, Property "val" "Asset" PTInteger]
+                        , axioms =
+                            [ Predicate "active" []
+                            , Eq (Var "val") (Constant "5")
+                            ]
+                        }
+                th = buildTheory reg
+            map snd (theorySkipped th) `shouldContain` ["boolean property active outside any quantifier"]
+            map snd (theorySkipped th) `shouldContain` ["comparison on val outside any quantifier"]
+
+        it "translates properties evaluated on individual constants" $ do
+            let reg = emptyRegistry
+                        { concepts = [("Host", Nothing)]
+                        , properties = [Property "is_active" "Host" PTBoolean]
+                        , individuals = [("server1", Just "Host")]
+                        , axioms = [Predicate "is_active" [Var "server1"]]
+                        }
+                th = buildTheory reg
+            theorySkipped th `shouldBe` []
+            theoryAxioms th `shouldBe` ["(assert (prop_is_active ind_server1))\n"]

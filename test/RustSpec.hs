@@ -120,3 +120,34 @@ spec = describe "Rust Emitter" $ do
         rustCode `shouldContain` "*val <= 1024"
         rustCode `shouldContain` "for item in &self.scores"
         rustCode `shouldContain` "*item < 0"
+
+    it "handles reserved keywords and custom box types" $ do
+        let reg = emptyRegistry
+                { concepts = [("Device", Nothing), ("Module", Nothing)]
+                , properties = [ Property "type" "Device" PTString
+                               , Property "fn" "Device" PTInteger
+                               , Property "child" "Device" (PTCustom "Module")
+                               , PropertyDef "tags" "Device" PTInteger CardOneOrMore Nothing
+                               ]
+                , axioms = [ ForAll "d" (Implies (Predicate "Device" [Var "d"])
+                                                 (Predicate "gte" [Var "tags", Constant "1"]))
+                           ]
+                }
+            rustCode = emitRust reg
+        rustCode `shouldContain` "pub r#type: String,"
+        rustCode `shouldContain` "pub r#fn: i64,"
+        rustCode `shouldContain` "pub child: Option<Box<Module>>,"
+        rustCode `shouldContain` "pub tags: Vec<i64>,"
+        rustCode `shouldContain` "tags must have at least one element"
+
+    it "handles two-level inheritance base delegation and inverted comparison" $ do
+        let reg = emptyRegistry
+                { concepts = [("A", Nothing), ("B", Just "A"), ("C", Just "B")]
+                , properties = [ Property "val" "A" PTInteger ]
+                , axioms = [ ForAll "c" (Implies (Predicate "C" [Var "c"])
+                                                 (Predicate "gt" [Var "val", Constant "10"]))
+                           ]
+                }
+            rustCode = emitRust reg
+        rustCode `shouldContain` "self.base.base.val"
+        rustCode `shouldContain` "self.base.validate()"

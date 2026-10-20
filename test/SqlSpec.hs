@@ -9,7 +9,7 @@ import System.Directory (findExecutable)
 import System.Process (readProcessWithExitCode)
 import System.Exit (ExitCode(..))
 import OntoLogic
-import Emitters.Sql (emitSql)
+import Emitters.Sql (emitSql, sqlIdent, escapeSqlString)
 import Targets (lookupTarget, targetEmit, defaultEmitOptions)
 
 load :: String -> Registry
@@ -87,3 +87,43 @@ spec = describe "PostgreSQL / ANSI SQL DDL Emitter" $ do
             sql = concatMap snd files
         sql `shouldContain` "-- WARNING: The following axioms could not be mapped to field constraints:"
         sql `shouldContain` "--   forall x (forall y (A(x) or B(y)))"
+
+    describe "SQL Identifier and String Sanitization" $ do
+        it "escapes identifiers and special characters" $ do
+            sqlIdent "simple" `shouldBe` "\"simple\""
+            sqlIdent "bfo:Process" `shouldBe` "\"bfo_Process\""
+            sqlIdent "a.b-c:d" `shouldBe` "\"a_b_c_d\""
+            sqlIdent "quote\"name" `shouldBe` "\"quote\"\"name\""
+
+        it "escapes single quotes in string values" $ do
+            escapeSqlString "plain" `shouldBe` "plain"
+            escapeSqlString "O'Connor" `shouldBe` "O''Connor"
+            escapeSqlString "''test''" `shouldBe` "''''test''''"
+
+        it "emits properly sanitized and quoted tables for namespaced concepts" $ do
+            let nsSrc = unlines
+                  [ "(def-concept bfo:Entity)"
+                  , "(def-property core-id bfo:Entity String :default \"val's\")"
+                  ]
+                nsReg = load nsSrc
+                nsSql = emitSql nsReg
+            nsSql `shouldContain` "CREATE TABLE IF NOT EXISTS \"bfo_Entity\""
+            nsSql `shouldContain` "\"core_id\" TEXT DEFAULT 'val''s' NOT NULL"
+
+        it "emits foreign key columns for PTCustom and handles Top/Bottom expressions" $ do
+            let customSrc = unlines
+                  [ "(def-concept Organization)"
+                  , "(def-concept Employee)"
+                  , "(def-property company Employee Organization)"
+                  , "(def-property prev_companies Employee Organization :cardinality 0..*)"
+                  , "(def-property rank Employee Integer)"
+                  , "(def-property min_rank Employee Integer)"
+                  , "(forall (e) (implies (Employee e) (ne rank 0)))"
+                  , "(forall (e) (implies (Employee e) (implies (gte rank 1) (eq rank min_rank))))"
+                  ]
+                customReg = load customSrc
+                customSql = emitSql customReg
+            customSql `shouldContain` "\"company\" TEXT REFERENCES \"Organization\"(\"id\") ON DELETE SET NULL"
+            customSql `shouldContain` "\"prev_companies\" TEXT[]"
+            customSql `shouldContain` "\"rank\" <> 0"
+            customSql `shouldContain` "\"rank\" = \"min_rank\""

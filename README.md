@@ -194,7 +194,8 @@ Goodbye!
 
 * **[Why OntoLogic? Strategic & Technical Rationale](docs/WHY_ONTOLOGIC.md)** — Foundational manifesto on distributed logic drift, BFO realism, automated theorem proving, and AI hallucination guardrails.
 * **[Documentation Index](docs/README.md)** — Master table of contents for compiler manuals, architecture docs, and design guides.
-* **[User Guide & CLI Reference](docs/using.md)** — Complete command-line manual, flags, syntax rules, and examples.
+* **[Comprehensive User Guide](docs/user-guide/README.md)** — In-depth tutorial, syntax specifications, CLI flags, multi-target workflows, and troubleshooting.
+* **[User Guide & CLI Reference](docs/using.md)** — Quick command-line manual, flags, syntax rules, and examples.
 * **[Compiler Pipeline & Architecture](docs/architecture.md)** — Haskell AST, intermediate representations, linter checks, and emitter design.
 * **[Standard Library Catalog](ontologic-lib/README.md)** — 3-Tier foundation (BFO/CCO/UCO), cyber threat intelligence (STIX/ATT&CK/D3FEND), AI safety (ATLAS/NIST AI RMF/EU AI Act), and GRC baselines (NIST CSF/800-53/OSCAL).
 
@@ -206,7 +207,7 @@ Goodbye!
 # Compile with all warnings as errors
 stack build --ghc-options="-Wall -Werror"
 
-# Run full Hspec test suite (472 examples)
+# Run full Hspec test suite (685 examples)
 stack test
 
 # Package standalone distribution release

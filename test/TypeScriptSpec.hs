@@ -76,3 +76,32 @@ spec = describe "TypeScript / Zod Emitter" $ do
         tsCode `shouldContain` "if ((data.is_active === true)) {"
         tsCode `shouldContain` "return (data.temperature > 100);"
         tsCode `shouldContain` "return true;"
+
+    it "emits z.lazy with ZodTypeAny for cyclic self-references and standard lazy for non-cyclic" $ do
+        let reg = emptyRegistry
+                { concepts = [("Node", Nothing), ("Leaf", Nothing)]
+                , properties = [ Property "parent" "Node" (PTCustom "Node")
+                               , Property "leaf" "Node" (PTCustom "Leaf")
+                               ]
+                }
+            tsCode = emitTypeScript reg
+        tsCode `shouldContain` "z.lazy((): z.ZodTypeAny => NodeSchema)"
+        tsCode `shouldContain` "z.lazy(() => LeafSchema)"
+
+    it "handles array cardinalities, defaults, and OpEq bound refinements" $ do
+        let reg = emptyRegistry
+                { concepts = [("Config", Nothing)]
+                , properties = [ PropertyDef "tags" "Config" PTString CardOneOrMore Nothing
+                               , PropertyDef "flag" "Config" PTBoolean CardZeroOrOne (Just "True")
+                               , PropertyDef "name" "Config" PTString CardDefault (Just "app")
+                               , Property "version" "Config" PTInteger
+                               ]
+                , axioms = [ ForAll "c" (Implies (Predicate "Config" [Var "c"])
+                                                 (Predicate "eq" [Var "version", Constant "2"]))
+                           ]
+                }
+            tsCode = emitTypeScript reg
+        tsCode `shouldContain` "tags: z.array(z.string()).nonempty(),"
+        tsCode `shouldContain` "flag: z.boolean().optional().default(true),"
+        tsCode `shouldContain` "name: z.string().default(\"app\"),"
+        tsCode `shouldContain` ".refine((val) => val === 2, { message: \"Must equal 2\" })"

@@ -238,6 +238,50 @@ spec = do
       exitCode `shouldBe` ExitSuccess
       stderr `shouldBe` ""
 
+    it "emits compound boolean expressions (Or, Not, ne) in conditional validators" $ do
+      let reg = emptyRegistry
+                  { concepts = [("Device", Nothing)]
+                  , axioms =
+                      [ ForAll "d"
+                          (Implies
+                            (And (Predicate "Device" [Var "d"])
+                                 (Or (Predicate "eq" [Var "mode", Constant "manual"])
+                                     (Not (Predicate "ne" [Var "status", Constant "ready"]))))
+                            (Predicate "lt" [Constant "10", Var "power"]))
+                      ]
+                  , properties =
+                      [ Property "mode" "Device" PTString
+                      , Property "status" "Device" PTString
+                      , Property "power" "Device" PTInteger
+                      ]
+                  }
+          code = emitPython reg
+      code `shouldContain` "@model_validator(mode=\"after\")"
+      code `shouldContain` "((self.mode == \"manual\") or not ((self.status != \"ready\")))"
+      code `shouldContain` "(self.power is not None and self.power > 10)"
+
+    it "emits cardinalities, collections, and defaults accurately" $ do
+      let reg = emptyRegistry
+                  { concepts = [("Machine", Nothing)]
+                  , properties =
+                      [ PropertyDef "opt_id" "Machine" PTInteger CardZeroOrOne Nothing
+                      , PropertyDef "bounded_opt" "Machine" PTInteger CardZeroOrOne Nothing
+                      , PropertyDef "tags" "Machine" PTString CardZeroOrMore Nothing
+                      , PropertyDef "req_tags" "Machine" PTString CardOneOrMore Nothing
+                      , PropertyDef "name_def" "Machine" PTString CardDefault (Just "default-machine")
+                      , PropertyDef "flag_def" "Machine" PTBoolean CardDefault (Just "True")
+                      ]
+                  , axioms = [ForAll "m" (Implies (Predicate "Machine" [Var "m"]) (Predicate "gt" [Var "bounded_opt", Constant "0"]))]
+                  }
+          code = emitPython reg
+      code `shouldContain` "from typing import Optional, List"
+      code `shouldContain` "opt_id: Optional[int] = None"
+      code `shouldContain` "bounded_opt: Optional[int] = Field(default=None, gt=0)"
+      code `shouldContain` "tags: List[str] = Field(default_factory=list)"
+      code `shouldContain` "req_tags: List[str] = Field(min_length=1)"
+      code `shouldContain` "name_def: str = \"default-machine\""
+      code `shouldContain` "flag_def: bool = True"
+
 
 
 

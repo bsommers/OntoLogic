@@ -513,6 +513,57 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
             unsatList <- findUnsatConceptsWithOptions opts NativeProver reg
             unsatList `shouldBe` Right []
 
+    describe "Model Extraction & Output Classification" $ do
+        it "extracts model valuations from Vampire SZS definitions blocks" $ do
+            let vOut = unlines
+                  [ "% SZS output start Definitions and Model Updates."
+                  , "  c_speed := 60"
+                  , "  is_Vehicle(X) := true"
+                  , "% SZS output end Definitions and Model Updates."
+                  ]
+            extractModel (Sat vOut) `shouldBe` Just "  c_speed := 60\n  is_Vehicle(X) := true\n"
+
+        it "extracts model body from standard SMT 'sat' output" $ do
+            let sOut = unlines
+                  [ "sat"
+                  , "(model"
+                  , "  (define-fun speed () Int 55)"
+                  , ")"
+                  ]
+            extractModel (Sat sOut) `shouldBe` Just "(model\n(define-fun speed () Int 55)\n)\n"
+
+        it "returns raw text when sat header is absent" $ do
+            extractModel (Sat "raw model data") `shouldBe` Just "raw model data"
+
+        it "returns Nothing for non-Sat solver results" $ do
+            extractModel Unsat `shouldBe` Nothing
+            extractModel (Unknown "timeout") `shouldBe` Nothing
+            extractModel (SolverError "syntax error") `shouldBe` Nothing
+
+        it "classifies solver output correctly under diverse exit codes" $ do
+            classifyOutput "Z3" (ExitFailure 1) "sat\n(model)" "" `shouldBe` Right "sat\n(model)"
+            classifyOutput "Z3" (ExitFailure 1) "unsat\n" "" `shouldBe` Right "unsat\n"
+            classifyOutput "Vampire" (ExitFailure 0) "% SZS status Theorem" "" `shouldBe` Right "% SZS status Theorem"
+            classifyOutput "Z3" ExitSuccess "(model (x 1))" "" `shouldBe` Right "(model (x 1))"
+            classifyOutput "Z3" ExitSuccess "(error \"line 1: unexpected token\")" "" `shouldSatisfy` isLeft
+            classifyOutput "Z3" (ExitFailure 127) "" "command not found" `shouldSatisfy` isLeft
+
+        it "maps SolverResult to CLI exit codes and orders worst severity" $ do
+            solverExitCode (Sat "model") `shouldBe` ExitSuccess
+            solverExitCode Unsat `shouldBe` ExitFailure 1
+            solverExitCode (SolverError "err") `shouldBe` ExitFailure 1
+            solverExitCode (Unknown "timeout") `shouldBe` ExitFailure 2
+
+            worst [ExitSuccess, ExitFailure 2] `shouldBe` ExitFailure 2
+            worst [ExitSuccess, ExitFailure 1, ExitFailure 2] `shouldBe` ExitFailure 1
+            worst [ExitSuccess, ExitSuccess] `shouldBe` ExitSuccess
+
+        it "resolves command-line prover flags with resolveProver" $ do
+            resolveProver Nothing `shouldBe` Right AutoProver
+            resolveProver (Just "z3") `shouldBe` Right Z3
+            resolveProver (Just "cvc5") `shouldBe` Right CVC5
+            resolveProver (Just "unknown-prover") `shouldSatisfy` isLeft
+
 withPath :: String -> IO a -> IO a
 withPath p act = do
     old <- lookupEnv "PATH"

@@ -87,3 +87,25 @@ spec = describe "C++20 Model Emitter" $ do
               (code, _stdoutStr, stderrStr) <- readProcessWithExitCode gpp ["-std=c++20", "-c", cppFile, "-o", tmpDir </> "test.o"] ""
               code `shouldBe` ExitSuccess
               stderrStr `shouldBe` ""
+
+    it "emits custom null check and optional/repeated bound constraint checks" $ do
+      let src = unlines
+            [ "(def-concept Engine)"
+            , "(def-concept Car)"
+            , "(def-property engine Car Engine :cardinality 1..1)"
+            , "(def-property opt_speed Car Integer :cardinality 0..1)"
+            , "(def-property historical_speeds Car Integer :cardinality 0..*)"
+            , "(def-property is_running Car Boolean :default True)"
+            , "(forall (c) (implies (Car c) (and (gt opt_speed 0) (gte historical_speeds 0))))"
+            ]
+      case parse parseRegistry "car.logic" (T.pack src) of
+        Left err -> expectationFailure (show err)
+        Right reg -> do
+          let cpp = emitCpp reg
+          cpp `shouldContain` "if (!engine) {"
+          cpp `shouldContain` "Field 'engine' must not be null"
+          cpp `shouldContain` "opt_speed.has_value()"
+          cpp `shouldContain` "!(*opt_speed > 0)"
+          cpp `shouldContain` "for (const auto& item : historical_speeds)"
+          cpp `shouldContain` "!(item >= 0)"
+          cpp `shouldContain` "bool is_running = true;"

@@ -108,3 +108,27 @@ spec = describe "Go Emitter" $ do
         goCode `shouldContain` "(*m.Port) <= 1024"
         goCode `shouldContain` "for _, item := range m.Scores {"
         goCode `shouldContain` "item < 0"
+
+    it "omits import fmt when no properties have bound constraints" $ do
+        let reg = emptyRegistry
+                { concepts = [("Tag", Nothing)]
+                , properties = [Property "label" "Tag" PTString]
+                }
+            goCode = emitGo reg
+        goCode `shouldNotContain` "import \"fmt\""
+
+    it "handles CardOneOrMore, PTCustom pointer types, and snake_case PascalCase" $ do
+        let reg = emptyRegistry
+                { concepts = [("Device", Nothing), ("Telemetry", Nothing)]
+                , properties = [ PropertyDef "device_serial_number" "Device" PTInteger CardOneOrMore Nothing
+                               , Property "telemetry_data" "Device" (PTCustom "Telemetry")
+                               ]
+                , axioms = [ ForAll "d" (Implies (Predicate "Device" [Var "d"])
+                                                 (Predicate "gte" [Var "device_serial_number", Constant "1"]))
+                           ]
+                }
+            goCode = emitGo reg
+        goCode `shouldContain` "DeviceSerialNumber []int64 `json:\"device_serial_number,omitempty\"`"
+        goCode `shouldContain` "TelemetryData *Telemetry `json:\"telemetry_data,omitempty\"`"
+        goCode `shouldContain` "len(m.DeviceSerialNumber) == 0"
+        goCode `shouldContain` "device_serial_number must have at least one element"

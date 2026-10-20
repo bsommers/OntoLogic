@@ -184,3 +184,21 @@ spec = describe "Native Ordered Resolution Prover Engine" $ do
             formatted `shouldContain` "[Input Axiom]"
             formatted `shouldContain` "[Resolution 1, 2]"
             formatted `shouldContain` "[]"
+
+        it "terminates with ClauseLimit when retained clause budget is exceeded" $ do
+            let c1 = Clause (Set.singleton (Pos "P" [TConst "a"]))
+                c2 = Clause (Set.fromList
+                            [ Neg "P" [TVar (VarId 1)]
+                            , Pos "P" [TFunc "f" [TVar (VarId 1)]]
+                            ])
+                theory = CNFTheory (Set.fromList [c1, c2])
+                tightConfig = defaultConfig { cfgMaxClauses = 3, cfgMaxSteps = 100 }
+                res = runResolution tightConfig theory
+            prStatus res `shouldBe` ClauseLimit
+
+        it "computes symbol weight accurately for diverse terms and equality literals" $ do
+            let c1 = Clause (Set.fromList
+                        [ EqT (TFunc "f" [TConst "a"]) (TSkolem (SkolemId 1) [TVar (VarId 1)])
+                        , NeqT (TVar (VarId 2)) (TConst "b")
+                        ])
+            clauseWeight c1 `shouldSatisfy` (> 0)

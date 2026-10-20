@@ -2,7 +2,7 @@ module Neo4jSpec (spec) where
 
 import Test.Hspec
 import OntoLogic
-import Emitters.Neo4j (emitCypher, emitConstraintsCypher, emitConstraintsCypherWithEdition, Neo4jEdition(..))
+import Emitters.Neo4j (emitCypher, emitConstraintsCypher, emitConstraintsCypherWithEdition, Neo4jEdition(..), cypherLabel, escapeCypherString)
 import Data.Text (pack)
 import Text.Megaparsec (parse, errorBundlePretty)
 import Parser (parseRegistry)
@@ -134,6 +134,19 @@ spec = do
       let devReg = load "(def-concept Device) (def-property req Device String)"
           csComm = emitConstraintsCypherWithEdition Neo4jCommunity devReg
           csEnt = emitConstraintsCypherWithEdition Neo4jEnterprise devReg
-      csEnt `shouldContain` "CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Device`) REQUIRE n.`req` IS NOT NULL;"
       csComm `shouldContain` "// Property Existence Constraints (commented out for Neo4j Community Edition"
       csComm `shouldContain` "// CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Device`) REQUIRE n.`req` IS NOT NULL;"
+      csEnt `shouldContain` "CREATE CONSTRAINT IF NOT EXISTS FOR (n:`Device`) REQUIRE n.`req` IS NOT NULL;"
+
+  describe "Identifier and String Sanitization" $ do
+    it "doubles backticks in Cypher labels and property names" $ do
+      cypherLabel "simple" `shouldBe` "`simple`"
+      cypherLabel "bfo:Process" `shouldBe` "`bfo:Process`"
+      cypherLabel "weird`label" `shouldBe` "`weird``label`"
+      cypherLabel "a`b`c" `shouldBe` "`a``b``c`"
+
+    it "escapes single quotes and backslashes in Cypher string literals" $ do
+      escapeCypherString "plain text" `shouldBe` "plain text"
+      escapeCypherString "it's working" `shouldBe` "it\\'s working"
+      escapeCypherString "path\\to\\file" `shouldBe` "path\\\\to\\\\file"
+      escapeCypherString "escaped\\'and\\'slashed" `shouldBe` "escaped\\\\\\'and\\\\\\'slashed"

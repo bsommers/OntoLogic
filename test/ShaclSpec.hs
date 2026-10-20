@@ -95,3 +95,39 @@ spec = describe "SHACL Shapes Emitter" $ do
       shacl `shouldContain` "sh:hasValue true ;"
       shacl `shouldContain` "sh:path ont:temperature ;"
       shacl `shouldContain` "sh:minExclusive 100 ;"
+
+    it "emits cardinality constraints (minCount, maxCount) and data types" $ do
+      let reg = emptyRegistry
+              { concepts = [("Sensor", Nothing)]
+              , properties = [ PropertyDef "active" "Sensor" PTBoolean CardExactlyOne Nothing
+                             , PropertyDef "reading" "Sensor" PTDouble CardZeroOrOne Nothing
+                             , PropertyDef "tags" "Sensor" PTString CardOneOrMore Nothing
+                             , Property "threshold" "Sensor" PTInteger
+                             ]
+              , axioms = [ ForAll "s" (Implies (Predicate "Sensor" [Var "s"])
+                                               (Predicate "eq" [Var "threshold", Constant "42"]))
+                         ]
+              }
+          shacl = emitShacl reg
+      shacl `shouldContain` "sh:path ont:active ;"
+      shacl `shouldContain` "sh:datatype xsd:boolean ;"
+      shacl `shouldContain` "sh:minCount 1 ;"
+      shacl `shouldContain` "sh:maxCount 1"
+      shacl `shouldContain` "sh:path ont:reading ;"
+      shacl `shouldContain` "sh:datatype xsd:double ;"
+      shacl `shouldContain` "sh:hasValue 42"
+
+    it "emits sh:not [ sh:hasValue ... ] for ne comparisons in conditional shapes" $ do
+      let reg = emptyRegistry
+              { concepts = [("Device", Nothing)]
+              , properties = [ Property "status" "Device" PTString
+                             , Property "code" "Device" PTInteger
+                             ]
+              , axioms = [ ForAll "d" (Implies (And (Predicate "Device" [Var "d"])
+                                                    (Predicate "ne" [Var "status", Constant "error"]))
+                                               (Predicate "eq" [Var "code", Constant "200"]))
+                         ]
+              }
+          shacl = emitShacl reg
+      shacl `shouldContain` "sh:not [ sh:hasValue error ]"
+      shacl `shouldContain` "sh:hasValue 200"

@@ -1,4 +1,8 @@
-module Emitters.Sql (emitSql) where
+module Emitters.Sql
+    ( emitSql
+    , sqlIdent
+    , escapeSqlString
+    ) where
 
 import OntoLogic
 import IR

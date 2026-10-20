@@ -5,6 +5,8 @@ import System.Directory (listDirectory)
 import System.FilePath ((</>), takeExtension)
 import qualified Data.Text.IO as TIO
 import Text.Megaparsec (parse, errorBundlePretty)
+import System.Process (readProcessWithExitCode)
+import System.Exit (ExitCode(..))
 import Data.List (sort)
 
 import OntoLogic
@@ -35,6 +37,17 @@ spec = do
       logicFiles `shouldNotBe` []
 
       mapM_ testExampleFile logicFiles
+
+  describe "Scripts Verification" $ do
+    it "verifies regenerate_examples.sh passes bash syntax validation" $ do
+      (code, _, err) <- readProcessWithExitCode "bash" ["-n", "scripts/regenerate_examples.sh"] ""
+      code `shouldBe` ExitSuccess
+      err `shouldBe` ""
+
+    it "verifies package_release.sh passes bash syntax validation" $ do
+      (code, _, err) <- readProcessWithExitCode "bash" ["-n", "scripts/package_release.sh"] ""
+      code `shouldBe` ExitSuccess
+      err `shouldBe` ""
 
 testExampleFile :: FilePath -> Expectation
 testExampleFile path = do

@@ -5,6 +5,7 @@ import Data.List (isInfixOf)
 import qualified Data.Map as Map
 import OntoLogic
 import Linter
+import Linter.SAT (runDPLL, checkOntologySAT, checkConceptCoherence, Lit(..), Clause(..), ClauseOrigin(..), SatResult(..))
 
 spec :: Spec
 spec = describe "lint findings carry their symbol (#27)" $ do
@@ -171,6 +172,35 @@ spec = describe "lint findings carry their symbol (#27)" $ do
             let m = head dpll
             m `shouldNotContain` "C(x)"
             countOcc (formatFOL (Iff (a "x") (Not (b "x")))) m `shouldBe` 1
+
+    describe "Direct SAT Engine & DPLL Verification" $ do
+        it "proves satisfiability and refutes contradictions via runDPLL" $ do
+            let c1 = Clause [Pos "A", Pos "B"] (PropositionalAxiom 1 Top)
+                c2 = Clause [Neg "A"] (PropositionalAxiom 2 Top)
+                c3 = Clause [Neg "B"] (PropositionalAxiom 3 Top)
+            runDPLL [c1, c2] `shouldBe` True
+            runDPLL [c1, c2, c3] `shouldBe` False
+
+        it "evaluates global ontology SAT via checkOntologySAT" $ do
+            let regSat = emptyRegistry { concepts = [("Device", Nothing)] }
+            checkOntologySAT regSat `shouldBe` []
+
+            let regUnsat = emptyRegistry
+                    { concepts = [("A", Nothing)]
+                    , axioms = [ Predicate "A" [Constant "c"], Not (Predicate "A" [Constant "c"]) ]
+                    }
+            checkOntologySAT regUnsat `shouldSatisfy` (not . null)
+
+        it "detects unsatisfiable concepts directly via checkConceptCoherence" $ do
+            let reg = emptyRegistry
+                    { concepts = [("Valid", Nothing), ("Void", Nothing)]
+                    , axioms =
+                        [ ForAll "x" (Implies (Predicate "Void" [Var "x"]) (Predicate "P" [Var "x"]))
+                        , ForAll "x" (Implies (Predicate "Void" [Var "x"]) (Not (Predicate "P" [Var "x"])))
+                        ]
+                    }
+            checkConceptCoherence reg "Valid" `shouldSatisfy` (\res -> case res of SatConsistent _ -> True; _ -> False)
+            checkConceptCoherence reg "Void" `shouldSatisfy` (\res -> case res of SatContradiction _ -> True; _ -> False)
 
   where
     countOcc needle hay = length [ () | i <- [0 .. length hay - length needle], take (length needle) (drop i hay) == needle ]

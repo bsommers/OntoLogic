@@ -16,7 +16,10 @@ Before pushing any branch or creating a PR, run:
 # 1. Haskell build & test with strict warnings
 stack test --ghc-options="-Wall -Werror"
 
-# 2. Java smoke test (if model emitters touched)
+# 2. Test coverage threshold verification (>= 74%)
+./scripts/check_coverage.sh
+
+# 3. Java smoke test (if model emitters touched)
 ./gradlew :models-java:compileJava
 ```
 

@@ -192,3 +192,48 @@ spec = do
           exitCode `shouldBe` ExitSuccess
           stderr `shouldBe` ""
         _ -> expectationFailure "Expected single Controller file"
+
+    it "emits inverted comparisons and ne conditions in Java validation constraints" $ do
+      let reg = emptyRegistry
+                  { concepts = [("Device", Nothing)]
+                  , axioms = [ForAll "d" (Implies (And (Predicate "Device" [Var "d"])
+                                                       (Predicate "ne" [Var "mode", Constant "standby"]))
+                                                  (And (Predicate "gt" [Constant "10", Var "power"])
+                                                       (Predicate "ne" [Var "active", Constant "False"])))]
+                  , properties =
+                      [ Property "power" "Device" PTInteger
+                      , Property "mode" "Device" PTString
+                      , Property "active" "Device" PTBoolean
+                      ]
+                  }
+          files = emitJava reg
+      case files of
+        [("Device", code)] -> do
+          code `shouldContain` "(this.power != null && this.power < 10)"
+          code `shouldContain` "!Objects.equals(this.mode, \"standby\")"
+          code `shouldContain` "(!\"False\".equalsIgnoreCase(String.valueOf(this.active)) && !Boolean.FALSE.equals(this.active))"
+        _ -> expectationFailure "Expected single Device file"
+
+    it "emits collection cardinalities and exclusive decimal bounds" $ do
+      let reg = emptyRegistry
+                  { concepts = [("Sensor", Nothing), ("Person", Nothing)]
+                  , axioms = [ForAll "s" (Implies (Predicate "Sensor" [Var "s"])
+                                                  (And (Predicate "gt" [Var "reading", Constant "0.5"])
+                                                       (Predicate "lt" [Var "reading", Constant "99.5"])))]
+                  , properties =
+                      [ PropertyDef "reading" "Sensor" PTDouble CardDefault Nothing
+                      , PropertyDef "tags" "Sensor" PTString CardZeroOrMore Nothing
+                      , PropertyDef "alerts" "Sensor" PTString CardOneOrMore Nothing
+                      , PropertyDef "owner" "Sensor" (PTCustom "Person") CardZeroOrOne Nothing
+                      ]
+                  }
+          files = emitJava reg
+      case files of
+        [("Person", _), ("Sensor", code)] -> do
+          code `shouldContain` "@DecimalMin(value = \"0.5\", inclusive = false)"
+          code `shouldContain` "@DecimalMax(value = \"99.5\", inclusive = false)"
+          code `shouldContain` "private java.util.List<String> tags;"
+          code `shouldContain` "@jakarta.validation.constraints.NotEmpty"
+          code `shouldContain` "private java.util.List<String> alerts;"
+          code `shouldContain` "private Person owner;"
+        _ -> expectationFailure "Expected Sensor and Person files"

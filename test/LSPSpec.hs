@@ -12,6 +12,7 @@ import qualified Data.ByteString as BS
 import qualified Data.ByteString.Char8 as BC
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
+import qualified Data.Map.Strict as Map
 import Data.List (isInfixOf)
 import System.IO (openBinaryFile, hClose, IOMode(ReadMode))
 import System.Directory (getTemporaryDirectory, createDirectoryIfMissing)
@@ -402,5 +403,163 @@ spec = describe "Language Server Protocol (LSP) Engine" $ do
                 (Right r1, Right r2) -> r1 `shouldBe` r2
                 _ -> expectationFailure "Failed to parse formatted logic"
 
+    describe "Error Recovery and Robustness" $ do
+        it "returns error -32601 for unknown request methods with an id" $ do
+            let req = "{\"jsonrpc\":\"2.0\",\"id\":99,\"method\":\"workspace/unknownMethod\",\"params\":{}}"
+                (_, respOpt, notifs) = handleLSPRequest initialLSPState req
+            notifs `shouldBe` []
+            case respOpt of
+                Nothing -> expectationFailure "Expected error response for unknown request"
+                Just resp -> do
+                    resp `shouldContain` "\"id\":99"
+                    resp `shouldContain` "\"code\":-32601"
+                    resp `shouldContain` "Method not found: workspace/unknownMethod"
+
+        it "silently drops unknown notifications without an id" $ do
+            let notif = "{\"jsonrpc\":\"2.0\",\"method\":\"$/unknownNotification\",\"params\":{}}"
+                (_, respOpt, notifs) = handleLSPRequest initialLSPState notif
+            respOpt `shouldBe` Nothing
+            notifs `shouldBe` []
+
+        it "handles 'shutdown' request and returns null result" $ do
+            let req = "{\"jsonrpc\":\"2.0\",\"id\":100,\"method\":\"shutdown\"}"
+                (_, respOpt, notifs) = handleLSPRequest initialLSPState req
+            notifs `shouldBe` []
+            case respOpt of
+                Nothing -> expectationFailure "Expected shutdown response"
+                Just resp -> do
+                    resp `shouldContain` "\"id\":100"
+                    resp `shouldContain` "\"result\":null"
+
+        it "handles malformed non-JSON payload without id without raising exceptions" $ do
+            let malformed = "not valid json at all {{{ ("
+                (_, respOpt, notifs) = handleLSPRequest initialLSPState malformed
+            respOpt `shouldBe` Nothing
+            notifs `shouldBe` []
+
+        it "handles malformed JSON with an id by returning method not found error" $ do
+            let malformed = "{\"id\":42, invalid json content here"
+                (_, respOpt, notifs) = handleLSPRequest initialLSPState malformed
+            notifs `shouldBe` []
+            case respOpt of
+                Nothing -> expectationFailure "Expected error response for malformed JSON with id"
+                Just resp -> do
+                    resp `shouldContain` "\"id\":42"
+                    resp `shouldContain` "\"code\":-32601"
+
+    describe "Incremental Buffer Changes & Range Calculations" $ do
+        it "applies range changes to replace text at specific line and character coordinates" $ do
+            let original = "(def-concept Asset)\n(def-property id Asset String)\n"
+                modified = applyRangeChange 1 14 1 16 "serial" original
+            modified `shouldBe` "(def-concept Asset)\n(def-property serial Asset String)\n"
+
+        it "applies multi-line range replacements" $ do
+            let original = "line 1\nline 2\nline 3\n"
+                modified = applyRangeChange 0 5 2 4 "REPLACED" original
+            modified `shouldBe` "line REPLACED 3\n"
+
+        it "processes textDocument/didChange full replacement and publishes diagnostics" $ do
+            let openReq = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"uri\":\"file:///inc.logic\",\"text\":\"(def-concept A)\\n\"}}"
+                (s1, _, _) = handleLSPRequest initialLSPState openReq
+                changeReq = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"uri\":\"file:///inc.logic\",\"text\":\"(def-concept A)\\n(def-concept B A)\\n\"}}"
+                (s2, _, notifs) = handleLSPRequest s1 changeReq
+            length notifs `shouldBe` 1
+            let notif = head notifs
+            notif `shouldContain` "textDocument/publishDiagnostics"
+            notif `shouldContain` "\"diagnostics\":[]"
+            Map.member "file:///inc.logic" (lspDocs s2) `shouldBe` True
+
+    describe "Semantic Tokens Full Request Provider" $ do
+        it "handles textDocument/semanticTokens/full request" $ do
+            let openReq = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"uri\":\"file:///tok.logic\",\"text\":\"(def-concept Device)\\n(def-property power Device Integer)\\n\"}}"
+                (s1, _, _) = handleLSPRequest initialLSPState openReq
+                tokReq = "{\"jsonrpc\":\"2.0\",\"id\":88,\"method\":\"textDocument/semanticTokens/full\",\"params\":{\"textDocument\":{\"uri\":\"file:///tok.logic\"}}}"
+                (_, respOpt, _) = handleLSPRequest s1 tokReq
+            case respOpt of
+                Nothing -> expectationFailure "Expected semantic tokens response"
+                Just resp -> do
+                    resp `shouldContain` "\"id\":88"
+                    resp `shouldContain` "\"data\":["
+
+    describe "Code Actions & Workspace Commands" $ do
+        it "returns SMT solver quickfix actions for textDocument/codeAction" $ do
+            let caReq = "{\"jsonrpc\":\"2.0\",\"id\":71,\"method\":\"textDocument/codeAction\",\"params\":{\"textDocument\":{\"uri\":\"file:///test.logic\"}}}"
+                (_, respOpt, _) = handleLSPRequest initialLSPState caReq
+            case respOpt of
+                Nothing -> expectationFailure "Expected codeAction response"
+                Just resp -> do
+                    resp `shouldContain` "Verify SMT Consistency"
+                    resp `shouldContain` "ontologic.solve"
+                    resp `shouldContain` "ontologic.explainUnsat"
+                    resp `shouldContain` "ontologic.inspectModel"
+
+        it "returns executed status for workspace/executeCommand pure handler" $ do
+            let cmdReq = "{\"jsonrpc\":\"2.0\",\"id\":72,\"method\":\"workspace/executeCommand\",\"params\":{\"command\":\"custom.command\"}}"
+                (_, respOpt, _) = handleLSPRequest initialLSPState cmdReq
+            case respOpt of
+                Nothing -> expectationFailure "Expected executeCommand response"
+                Just resp -> do
+                    resp `shouldContain` "\"status\":\"executed\""
+                    resp `shouldContain` "custom.command"
+
+        it "executes ontologic.solve command via handleLSPRequestIO" $ do
+            let openReq = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"uri\":\"file:///cmd.logic\",\"text\":\"(def-concept Node)\\n\"}}"
+                (s1, _, _) = handleLSPRequest initialLSPState openReq
+                solveReq = "{\"jsonrpc\":\"2.0\",\"id\":73,\"method\":\"workspace/executeCommand\",\"command\":\"ontologic.solve\",\"arguments\":[\"file:///cmd.logic\"]}"
+            (_, respOpt, _) <- handleLSPRequestIO s1 solveReq
+            case respOpt of
+                Nothing -> expectationFailure "Expected solve response"
+                Just resp -> resp `shouldContain` "\"status\":"
+
+        it "executes ontologic.inspectModel command via handleLSPRequestIO" $ do
+            let openReq = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"uri\":\"file:///cmd_model.logic\",\"text\":\"(def-concept Node)\\n\"}}"
+                (s1, _, _) = handleLSPRequest initialLSPState openReq
+                inspectReq = "{\"jsonrpc\":\"2.0\",\"id\":74,\"method\":\"workspace/executeCommand\",\"command\":\"ontologic.inspectModel\",\"arguments\":[\"file:///cmd_model.logic\"]}"
+            (_, respOpt, _) <- handleLSPRequestIO s1 inspectReq
+            case respOpt of
+                Nothing -> expectationFailure "Expected inspectModel response"
+                Just resp -> resp `shouldContain` "\"status\":"
+
+    describe "Property and Relation Hover Documentation" $ do
+        it "provides hover documentation for properties with default and cardinality" $ do
+            let doc = ";; Sensor Reading Property\n(def-concept Device)\n(def-property reading Device Float :cardinality 1..1 :default \"0.0\")\n"
+                openReq = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"uri\":\"file:///prop_hover.logic\",\"text\":\"" ++ escapeForJson doc ++ "\"}}"
+                (s1, _, _) = handleLSPRequest initialLSPState openReq
+                hoverReq = "{\"jsonrpc\":\"2.0\",\"id\":91,\"method\":\"textDocument/hover\",\"params\":{\"uri\":\"file:///prop_hover.logic\",\"line\":2,\"character\":16}}"
+                (_, respOpt, _) = handleLSPRequest s1 hoverReq
+            case respOpt of
+                Nothing -> expectationFailure "Expected property hover"
+                Just resp -> do
+                    resp `shouldContain` "Property `reading`"
+                    resp `shouldContain` "Domain:"
+                    resp `shouldContain` "Cardinality:"
+                    resp `shouldContain` "Default:"
+
+        it "provides hover documentation for relations with signatures" $ do
+            let doc = ";; Connects Device to Controller\n(def-concept Device)\n(def-concept Controller)\n(def-relation connects Device Controller)\n"
+                openReq = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"uri\":\"file:///rel_hover.logic\",\"text\":\"" ++ escapeForJson doc ++ "\"}}"
+                (s1, _, _) = handleLSPRequest initialLSPState openReq
+                hoverReq = "{\"jsonrpc\":\"2.0\",\"id\":92,\"method\":\"textDocument/hover\",\"params\":{\"uri\":\"file:///rel_hover.logic\",\"line\":3,\"character\":16}}"
+                (_, respOpt, _) = handleLSPRequest s1 hoverReq
+            case respOpt of
+                Nothing -> expectationFailure "Expected relation hover"
+                Just resp -> do
+                    resp `shouldContain` "Relation `connects`"
+                    resp `shouldContain` "Domain:"
+                    resp `shouldContain` "Range:"
+
+    describe "Lifecycle Notifications" $ do
+        it "silently accepts initialized notification" $ do
+            let req = "{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}"
+                (_, respOpt, notifs) = handleLSPRequest initialLSPState req
+            respOpt `shouldBe` Nothing
+            notifs `shouldBe` []
+
+        it "silently accepts $/cancelRequest notification" $ do
+            let req = "{\"jsonrpc\":\"2.0\",\"method\":\"$/cancelRequest\",\"params\":{\"id\":99}}"
+                (_, respOpt, notifs) = handleLSPRequest initialLSPState req
+            respOpt `shouldBe` Nothing
+            notifs `shouldBe` []
+
   where
-    escapeForJson = concatMap (\c -> if c == '\n' then "\\n" else [c])
+    escapeForJson = concatMap (\c -> case c of '\n' -> "\\n"; '"' -> "\\\""; '\\' -> "\\\\"; other -> [other])
