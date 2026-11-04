@@ -520,6 +520,17 @@ spec = describe "Language Server Protocol (LSP) Engine" $ do
                 Nothing -> expectationFailure "Expected inspectModel response"
                 Just resp -> resp `shouldContain` "\"status\":"
 
+        it "executes ontologic.explainUnsat command and reports sat for consistent theory" $ do
+            let openReq = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"uri\":\"file:///cmd_explain.logic\",\"text\":\"(def-concept Node)\\n\"}}"
+                (s1, _, _) = handleLSPRequest initialLSPState openReq
+                explainReq = "{\"jsonrpc\":\"2.0\",\"id\":75,\"method\":\"workspace/executeCommand\",\"command\":\"ontologic.explainUnsat\",\"arguments\":[\"file:///cmd_explain.logic\"]}"
+            (_, respOpt, _) <- handleLSPRequestIO s1 explainReq
+            case respOpt of
+                Nothing -> expectationFailure "Expected explainUnsat response"
+                Just resp -> do
+                    resp `shouldContain` "\"status\":\"sat\""
+                    resp `shouldContain` "Consistent"
+
     describe "Property and Relation Hover Documentation" $ do
         it "provides hover documentation for properties with default and cardinality" $ do
             let doc = ";; Sensor Reading Property\n(def-concept Device)\n(def-property reading Device Float :cardinality 1..1 :default \"0.0\")\n"

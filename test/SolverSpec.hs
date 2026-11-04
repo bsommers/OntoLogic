@@ -384,9 +384,10 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
             explRes <- explainUnsatWith Z3 reg
             case explRes of
                 Left err -> expectationFailure err
-                Right expl -> do
+                Right (UnsatCore expl) -> do
                     unsatCoreNames expl `shouldSatisfy` (\names -> length names >= 2)
                     unlines (unsatCoreDetails expl) `shouldContain` "Axiom #"
+                Right other -> expectationFailure ("Expected UnsatCore, got " ++ show other)
 
         it "identifies conflicting axioms via explainUnsatWith using CVC5" $ do
             let reg = load $ unlines
@@ -401,9 +402,10 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
             explRes <- explainUnsatWith CVC5 reg
             case explRes of
                 Left err -> expectationFailure err
-                Right expl -> do
+                Right (UnsatCore expl) -> do
                     unsatCoreNames expl `shouldSatisfy` (\names -> length names >= 2)
                     unlines (unsatCoreDetails expl) `shouldContain` "Axiom #"
+                Right other -> expectationFailure ("Expected UnsatCore, got " ++ show other)
 
         it "solves ontologies with multi-arity relations, function terms, and equality" $ do
             let reg = load $ unlines
@@ -465,9 +467,18 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
             explRes <- explainUnsatWith NativeProver reg
             case explRes of
                 Left err -> expectationFailure err
-                Right expl -> do
+                Right (UnsatCore expl) -> do
                     unsatCoreNames expl `shouldSatisfy` (\names -> length names >= 2)
                     unlines (unsatCoreDetails expl) `shouldContain` "BrokenNode"
+                Right other -> expectationFailure ("Expected UnsatCore, got " ++ show other)
+
+        it "reports Consistent for satisfiable ontologies via explainUnsatWith" $ do
+            let reg = load $ unlines
+                  [ "(def-concept ValidNode)"
+                  , "(exists (v) (ValidNode v))"
+                  ]
+            explRes <- explainUnsatWith NativeProver reg
+            explRes `shouldBe` Right Consistent
 
     describe "Solver Options & Resource Limits" $ do
         it "provides defaultSolverOptions with no timeout or memory limits" $ do

@@ -17,6 +17,7 @@ import Solver
     , SolverResult(..)
     , SubsumptionResult(..)
     , UnsatExplanation(..)
+    , Explanation(..)
     , checkConsistencyWith
     , proveSubsumptionWith
     , findUnsatConceptsWith
@@ -184,6 +185,7 @@ spec = describe "Industrial Ontology Stress & Verification Suite" $ do
                     explRes <- explainUnsatWith NativeProver combinedReg
                     case explRes of
                         Left err -> expectationFailure err
-                        Right expl -> do
+                        Right (UnsatCore expl) -> do
                             unsatCoreNames expl `shouldSatisfy` (\names -> length names >= 2)
                             unlines (unsatCoreDetails expl) `shouldContain` "BrokenMachine"
+                        Right other -> expectationFailure ("Expected UnsatCore, got " ++ show other)

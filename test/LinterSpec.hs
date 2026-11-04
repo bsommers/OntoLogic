@@ -202,6 +202,26 @@ spec = describe "lint findings carry their symbol (#27)" $ do
             checkConceptCoherence reg "Valid" `shouldSatisfy` (\res -> case res of SatConsistent _ -> True; _ -> False)
             checkConceptCoherence reg "Void" `shouldSatisfy` (\res -> case res of SatContradiction _ -> True; _ -> False)
 
+    describe "Identifier Target Sanitization and Collision Linter" $ do
+        it "sanitizes all parser-accepted non-alphanumeric chars" $ do
+            sanitizeIdent "Valve/Gate+Check*Pump'Val:Part-Sub.One" `shouldBe` "Valve_Gate_Check_Pump_Val_Part_Sub_One"
+
+        it "flags sanitized concept name collisions" $ do
+            let reg = emptyRegistry { concepts = [("ns:Pump", Nothing), ("ns_Pump", Nothing)] }
+                findings = lintRegistryFindings reg
+            map lintMessage findings `shouldSatisfy` any (\m -> "Identifier collision after target sanitization" `isInfixOf` m)
+
+        it "flags sanitized property name collisions on same concept" $ do
+            let reg = emptyRegistry
+                    { concepts = [("Device", Nothing)]
+                    , properties =
+                        [ Property "temp:val" "Device" PTFloat
+                        , Property "temp_val" "Device" PTFloat
+                        ]
+                    }
+                findings = lintRegistryFindings reg
+            map lintMessage findings `shouldSatisfy` any (\m -> "Property identifier collision on concept Device" `isInfixOf` m)
+
   where
     countOcc needle hay = length [ () | i <- [0 .. length hay - length needle], take (length needle) (drop i hay) == needle ]
     insertConceptPos name p m = Map.insert ("concept:" ++ name) p m

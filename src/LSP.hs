@@ -19,7 +19,8 @@ module LSP
 import System.IO (Handle, hFlush, stdout, stdin, hSetBinaryMode, hIsEOF)
 import System.Directory (doesFileExist)
 import Control.Concurrent (forkIO, killThread)
-import Control.Concurrent.MVar (newMVar, readMVar, takeMVar, putMVar, modifyMVar, modifyMVar_)
+import Control.Concurrent.MVar (newMVar, readMVar, takeMVar, putMVar, modifyMVar, modifyMVar_, withMVar)
+import Control.Exception (try, SomeException)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Char8 as BC
 import qualified Data.Text as T
@@ -38,7 +39,7 @@ import OntoLogic
 import Parser (parseRegistry, parseRegistryWithSource)
 import Linter (lintRegistryFindings, lintRegistryFindingsWithSource, LintFinding(..))
 import IR (compileRegistry, irClasses, compClassName, compParentClass, compProperties, compPropName, compPropType, compConstraints, CompiledProperty, compCardinality, compDefaultValue)
-import Solver (checkConsistencyWith, explainUnsatWith, extractModel, Prover(AutoProver), UnsatExplanation(..))
+import Solver (checkConsistencyWith, explainUnsatWith, extractModel, Prover(AutoProver), UnsatExplanation(..), Explanation(..))
 
 data LSPState = LSPState
     { lspDocs :: Map.Map String String            -- URI -> Content
@@ -90,8 +91,9 @@ runLSPServer = do
     hSetBinaryMode stdout True
     stateVar <- newMVar initialLSPState
     jobsVar <- newMVar Map.empty
+    outLock <- newMVar ()
 
-    let send body = do
+    let send body = withMVar outLock $ \_ -> do
             BS.hPut stdout (encodeMessage body)
             hFlush stdout
 
@@ -121,20 +123,32 @@ runLSPServer = do
                         send $ "{\"jsonrpc\":\"2.0\",\"method\":\"$/progress\",\"params\":{\"token\":" ++ formatId reqId ++ ",\"value\":{\"kind\":\"begin\",\"title\":\"Running " ++ escapeJson cmd ++ "\",\"cancellable\":true}}}"
                         curState <- readMVar stateVar
                         tid <- forkIO $ do
-                            (newState, respOpt, notifs) <- handleLSPRequestIO curState body
-                            modifyMVar_ stateVar (\_ -> return newState)
-                            mapM_ send notifs
-                            send $ "{\"jsonrpc\":\"2.0\",\"method\":\"$/progress\",\"params\":{\"token\":" ++ formatId reqId ++ ",\"value\":{\"kind\":\"end\",\"message\":\"Completed\"}}}"
-                            mapM_ send respOpt
+                            res <- try (handleLSPRequestIO curState body) :: IO (Either SomeException (LSPState, Maybe String, [String]))
+                            case res of
+                                Left ex -> do
+                                    send $ "{\"jsonrpc\":\"2.0\",\"id\":" ++ formatId reqId ++ ",\"error\":{\"code\":-32603,\"message\":\"Internal error: " ++ escapeJson (show ex) ++ "\"}}"
+                                    send $ "{\"jsonrpc\":\"2.0\",\"method\":\"$/progress\",\"params\":{\"token\":" ++ formatId reqId ++ ",\"value\":{\"kind\":\"end\",\"message\":\"Failed\"}}}"
+                                Right (_st, respOpt, notifs) -> do
+                                    mapM_ send notifs
+                                    send $ "{\"jsonrpc\":\"2.0\",\"method\":\"$/progress\",\"params\":{\"token\":" ++ formatId reqId ++ ",\"value\":{\"kind\":\"end\",\"message\":\"Completed\"}}}"
+                                    mapM_ send respOpt
                             modifyMVar_ jobsVar (\j -> return (Map.delete reqId j))
                         modifyMVar_ jobsVar (\j -> return (Map.insert reqId tid j))
                         loop
                     | otherwise -> do
                         curState <- takeMVar stateVar
-                        (newState, responseOpt, notifs) <- handleLSPRequestIO curState body
-                        putMVar stateVar newState
-                        mapM_ send notifs
-                        mapM_ send responseOpt
+                        res <- try (handleLSPRequestIO curState body) :: IO (Either SomeException (LSPState, Maybe String, [String]))
+                        case res of
+                            Left ex -> do
+                                putMVar stateVar curState
+                                let reqId = extractJsonId body
+                                if reqId /= "null"
+                                    then send $ "{\"jsonrpc\":\"2.0\",\"id\":" ++ formatId reqId ++ ",\"error\":{\"code\":-32603,\"message\":\"Internal error: " ++ escapeJson (show ex) ++ "\"}}"
+                                    else return ()
+                            Right (newState, responseOpt, notifs) -> do
+                                putMVar stateVar newState
+                                mapM_ send notifs
+                                mapM_ send responseOpt
                         loop
     loop
 
@@ -451,7 +465,9 @@ handleLSPRequestIO state raw
                 res <- explainUnsatWith AutoProver reg
                 let (status, coreStr, details) = case res of
                         Left err -> ("error", "[]", err)
-                        Right exp1 -> ("unsat", "[" ++ intercalateComma (map (\n -> "\"" ++ escapeJson n ++ "\"") (unsatCoreNames exp1)) ++ "]", unlines (unsatCoreDetails exp1))
+                        Right Consistent -> ("sat", "[]", "Consistent: No contradictory axioms or unsat cores detected")
+                        Right (UnsatCore exp1) -> ("unsat", "[" ++ intercalateComma (map (\n -> "\"" ++ escapeJson n ++ "\"") (unsatCoreNames exp1)) ++ "]", unlines (unsatCoreDetails exp1))
+                        Right (NoCore msg) -> ("unsat", "[]", "UNSAT: No core assertions extracted (" ++ msg ++ ")")
                     resp = "{\"jsonrpc\":\"2.0\",\"id\":" ++ formatId reqId ++ ",\"result\":{\"status\":\"" ++ status ++ "\",\"core\":" ++ coreStr ++ ",\"details\":\"" ++ escapeJson details ++ "\"}}"
                 return (state, Just resp, [])
             "ontologic.inspectModel" -> do

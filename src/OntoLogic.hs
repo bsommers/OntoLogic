@@ -394,7 +394,7 @@ getAncestors name conceptsList = go (Set.singleton name) name
 
 -- | Sanitize qualified/namespaced identifiers for target languages (Java, Python, Mermaid)
 sanitizeIdent :: String -> String
-sanitizeIdent = map (\c -> if c `elem` [':', '-', '.'] then '_' else c)
+sanitizeIdent = map (\c -> if c `elem` [':', '-', '.', '/', '+', '*', '\''] then '_' else c)
 
 -- | Escape string constants and descriptions for target code generation
 escapeTargetString :: String -> String

@@ -4,6 +4,7 @@ module Linter where
 import qualified Data.Map as Map
 import qualified Data.Set as Set
 import Data.Containers.ListUtils (nubOrd)
+import Data.List (intercalate)
 import OntoLogic
 import Text.Read (readMaybe)
 import Linter.SAT (checkOntologySAT, DerivationChain(..))
@@ -70,8 +71,11 @@ resolveFindingPos tbl (LintFinding' msg sym mPos) =
 checkSymbolIntegrity :: Registry -> [LintFinding]
 checkSymbolIntegrity reg =
     checkDuplicateConcepts (concepts reg) ++
+    checkSanitizedConceptCollisions (concepts reg) ++
     checkDuplicateProperties (properties reg) ++
+    checkSanitizedPropertyCollisions (properties reg) ++
     checkDuplicateRelations (relations reg) ++
+    checkSanitizedRelationCollisions (relations reg) ++
     checkDuplicateNamespaces (namespaces reg) ++
     checkUndeclaredParents (concepts reg) ++
     checkUndeclaredDomains (concepts reg) (properties reg) ++
@@ -91,6 +95,15 @@ checkDuplicateConcepts cList =
     , count > 1
     ]
 
+checkSanitizedConceptCollisions :: [(Name, Maybe Name)] -> [LintFinding]
+checkSanitizedConceptCollisions cList =
+    let uniqueNames = nubOrd (map fst cList)
+        groups = Map.fromListWith (++) [ (sanitizeIdent n, [n]) | n <- uniqueNames ]
+    in [ LintFinding ("Identifier collision after target sanitization: " ++ intercalate ", " ns ++ " all map to '" ++ s ++ "'") (Just (head ns))
+       | (s, ns) <- Map.toList groups
+       , length ns > 1
+       ]
+
 checkDuplicateProperties :: [Property] -> [LintFinding]
 checkDuplicateProperties pList =
     [ LintFinding ("Duplicate property definition: " ++ p ++ " on concept " ++ d) (Just p)
@@ -98,12 +111,33 @@ checkDuplicateProperties pList =
     , count > 1
     ]
 
+checkSanitizedPropertyCollisions :: [Property] -> [LintFinding]
+checkSanitizedPropertyCollisions pList =
+    let propsByDomain = Map.fromListWith (++) [ (domain p, [propName p]) | p <- pList ]
+        checkDomain (dom, pNames) =
+            let uniqueNames = nubOrd pNames
+                groups = Map.fromListWith (++) [ (sanitizeIdent n, [n]) | n <- uniqueNames ]
+            in [ LintFinding ("Property identifier collision on concept " ++ dom ++ " after target sanitization: " ++ intercalate ", " ns ++ " all map to '" ++ s ++ "'") (Just (head ns))
+               | (s, ns) <- Map.toList groups
+               , length ns > 1
+               ]
+    in concatMap checkDomain (Map.toList propsByDomain)
+
 checkDuplicateRelations :: [Relation] -> [LintFinding]
 checkDuplicateRelations rList =
     [ LintFinding ("Duplicate relation definition: " ++ r ++ " from " ++ d ++ " to " ++ rng) (Just r)
     | ((r, d, rng), count) <- countOccurrences [ (relName rel, relDomain rel, relRange rel) | rel <- rList ]
     , count > 1
     ]
+
+checkSanitizedRelationCollisions :: [Relation] -> [LintFinding]
+checkSanitizedRelationCollisions rList =
+    let uniqueNames = nubOrd (map relName rList)
+        groups = Map.fromListWith (++) [ (sanitizeIdent n, [n]) | n <- uniqueNames ]
+    in [ LintFinding ("Relation identifier collision after target sanitization: " ++ intercalate ", " ns ++ " all map to '" ++ s ++ "'") (Just (head ns))
+       | (s, ns) <- Map.toList groups
+       , length ns > 1
+       ]
 
 checkUndeclaredParents :: [(Name, Maybe Name)] -> [LintFinding]
 checkUndeclaredParents cList =

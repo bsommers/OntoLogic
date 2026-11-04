@@ -60,9 +60,10 @@ spec = describe "Zero-Dependency Native Fallback Engine" $ do
             explRes <- withPath "/nonexistent" (explainUnsatWith AutoProver reg)
             case explRes of
                 Left err -> expectationFailure err
-                Right expl -> do
+                Right (UnsatCore expl) -> do
                     unsatCoreNames expl `shouldSatisfy` (\names -> length names >= 2)
                     unlines (unsatCoreDetails expl) `shouldContain` "Impossible"
+                Right other -> expectationFailure ("Expected UnsatCore, got " ++ show other)
 
 withPath :: String -> IO a -> IO a
 withPath p act = do

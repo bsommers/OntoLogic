@@ -33,6 +33,7 @@ module Solver
     , worst
     , extractModel
     , UnsatExplanation(..)
+    , Explanation(..)
     , explainUnsat
     , explainUnsatWith
     , explainUnsatWithOptions
@@ -463,8 +464,15 @@ data UnsatExplanation = UnsatExplanation
     , unsatCoreDetails :: [String]
     } deriving (Show, Eq)
 
+-- | Outcome of an ontology explanation analysis
+data Explanation
+    = Consistent
+    | UnsatCore UnsatExplanation
+    | NoCore String
+    deriving (Show, Eq)
+
 -- | Run SMT with :produce-unsat-cores to identify conflicting axioms with default AutoProver
-explainUnsat :: Registry -> IO (Either String UnsatExplanation)
+explainUnsat :: Registry -> IO (Either String Explanation)
 explainUnsat = explainUnsatWith AutoProver
 
 -- | Parse S-expression list of unsat core identifiers from solver output (supporting both Z3 and CVC5)
@@ -481,7 +489,7 @@ extractCoreNames out =
             []    -> []
 
 -- | Run SMT with :produce-unsat-cores to identify conflicting axioms with specified options and prover
-explainUnsatWithOptions :: SolverOptions -> Prover -> Registry -> IO (Either String UnsatExplanation)
+explainUnsatWithOptions :: SolverOptions -> Prover -> Registry -> IO (Either String Explanation)
 explainUnsatWithOptions opts NativeProver reg = do
     let cnf = clausifyTheory reg
         cfg = case optTimeoutSeconds opts of
@@ -495,9 +503,9 @@ explainUnsatWithOptions opts NativeProver reg = do
                     let inputNodes = [ node | node <- trace, dnRule node == InputAxiom ]
                         names = [ "axiom_" ++ show n | DerivationNode (ClauseId n) _ _ <- inputNodes ]
                         details = [ formatClause (dnClause node) | node <- inputNodes ]
-                    in Right (UnsatExplanation names details)
-                Nothing -> Right (UnsatExplanation [] [])
-        Saturated -> Right (UnsatExplanation [] [])
+                    in Right (UnsatCore (UnsatExplanation names details))
+                Nothing -> Right (NoCore "Proof refutation found without derivation trace")
+        Saturated -> Right Consistent
         status    -> Left ("Native prover explanation inconclusive: " ++ show status)
 explainUnsatWithOptions opts AutoProver reg = do
     let (smtCode, nameMap) = emitSMTForUnsatCore reg
@@ -516,22 +524,22 @@ explainUnsatWithOptions opts p reg = do
         Right out -> parseUnsatCoreOutput out nameMap
 
 -- | Run SMT with :produce-unsat-cores to identify conflicting axioms with specified prover
-explainUnsatWith :: Prover -> Registry -> IO (Either String UnsatExplanation)
+explainUnsatWith :: Prover -> Registry -> IO (Either String Explanation)
 explainUnsatWith = explainUnsatWithOptions defaultSolverOptions
 
-parseUnsatCoreOutput :: String -> Map.Map String String -> IO (Either String UnsatExplanation)
+parseUnsatCoreOutput :: String -> Map.Map String String -> IO (Either String Explanation)
 parseUnsatCoreOutput out nameMap =
     let trimmed = trimStart out
     in if "sat" `isPrefixOf` trimmed
-       then return (Right (UnsatExplanation [] []))
+       then return (Right Consistent)
        else
            let names = extractCoreNames out
                details = [ Map.findWithDefault n n nameMap | n <- names ]
            in if null names && "unsat" `isPrefixOf` trimmed
-              then return (Right (UnsatExplanation [] []))
+              then return (Right (NoCore "Solver reported unsat without core assertions"))
               else if null names
               then return (Left ("Could not extract unsat core from solver output:\n" ++ out))
-              else return (Right (UnsatExplanation names details))
+              else return (Right (UnsatCore (UnsatExplanation names details)))
 
 -- | Emit SMT-LIB2 with :produce-unsat-cores and named assertions for tracking contradictions
 emitSMTForUnsatCore :: Registry -> (String, Map.Map String String)

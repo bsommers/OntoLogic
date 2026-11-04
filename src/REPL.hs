@@ -25,6 +25,7 @@ import Solver
     , extractModel
     , explainUnsatWith
     , UnsatExplanation(..)
+    , Explanation(..)
     )
 
 data REPLState = REPLState
@@ -148,16 +149,18 @@ evalREPLCommand state input
         res <- explainUnsatWith (replProver state) (replRegistry state)
         case res of
             Left err -> return (state, "❌ SMT Explanation Error:\n" ++ err)
-            Right explanation ->
-                if null (unsatCoreNames explanation)
-                then return (state, "✅ SMT Satisfiable (SAT) — No contradictory axioms or unsat cores detected.")
-                else return (state, unlines
+            Right Consistent ->
+                return (state, "✅ SMT Satisfiable (SAT) — No contradictory axioms or unsat cores detected.")
+            Right (UnsatCore explanation) ->
+                return (state, unlines
                     [ "❌ SMT Unsatisfiable (UNSAT) — Minimal Unsat Core Identified:"
                     , "  Core Assertions: " ++ unwords (unsatCoreNames explanation)
                     , ""
                     , "Conflicting Axioms Trace:"
                     , unlines (unsatCoreDetails explanation)
                     ])
+            Right (NoCore msg) ->
+                return (state, "⚠️ SMT Unsatisfiable (UNSAT) — Core extraction yielded no core: " ++ msg)
 
     | input `elem` [":model", ":inspect-model"] = do
         res <- checkConsistencyWith (replProver state) (replRegistry state)

@@ -4,7 +4,7 @@ import Options.Applicative
 import System.Exit (exitFailure, exitWith, ExitCode(..))
 import System.Process (callProcess)
 import System.Directory (createDirectoryIfMissing)
-import System.FilePath ((</>))
+import System.FilePath ((</>), takeDirectory)
 import Control.Exception (try, IOException)
 
 import OntoLogic
@@ -24,6 +24,7 @@ import Solver
     , worst
     , extractModel
     , UnsatExplanation(..)
+    , Explanation(..)
     , SolverOptions(..)
     )
 import Targets (lookupTarget, targetHelp, targetEmit, targetLabel, targetName, targetWarnAs, defaultEmitOptions, EmitOptions(..), Neo4jEdition(..), parseNeo4jEdition)
@@ -143,9 +144,11 @@ runSolverCheck isFreeConsts showExplain showModel maybeP maybeTimeout maybeMem r
                             expRes <- explainUnsatWithOptions solverOpts prover reg
                             case expRes of
                                 Left err -> putStrLn ("⚠️  Could not extract unsatisfiable core: " ++ err)
-                                Right expl -> do
+                                Right (UnsatCore expl) -> do
                                     putStrLn "🔍 Unsatisfiable Core Conflicting Axioms:"
                                     mapM_ (\d -> putStrLn ("   • " ++ d)) (unsatCoreDetails expl)
+                                Right Consistent -> putStrLn "ℹ️  No unsatisfiable core: theory is satisfiable."
+                                Right (NoCore msg) -> putStrLn ("⚠️  Could not extract unsatisfiable core: " ++ msg)
                         else return ()
                 Unknown out -> putStrLn $ "⚠️  SMT Solver Result (unknown): " ++ out
                 SolverError err -> putStrLn $ "❌ SMT Solver Error: " ++ err
@@ -188,7 +191,10 @@ processTarget showWarn tbl t out jPkg bIri nEd doRender reg =
                     , optNeo4jEdition = edition
                     }
                 files = targetEmit tgt opts reg
-            mapM_ (\(name, content) -> writeFile (out </> name) content) files
+            mapM_ (\(name, content) -> do
+                let targetPath = out </> name
+                createDirectoryIfMissing True (takeDirectory targetPath)
+                writeFile targetPath content) files
             putStrLn ("Generated " ++ targetLabel tgt ++ " in " ++ out)
             case (targetName tgt, files) of
                 ("mermaid", [(name, _)]) -> renderIf (renderMermaid (out </> name))
