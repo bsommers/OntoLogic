@@ -7,7 +7,7 @@ All notable changes to OntoLogic are recorded here. The format follows
 Entries before 1.5.1 were back-filled from git history. v1.4.0 and v1.5.0 were
 tagged after the fact, on their version-bump commits.
 
-## [1.8.4] - Unreleased
+## [1.8.4] - 2026-12-26
 
 "Honest surface": the solver no longer reports a theory as consistent when it failed, the
 linter stops rejecting satisfiable theories, and the emitters stop dropping rules silently.
