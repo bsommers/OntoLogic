@@ -93,7 +93,7 @@ jobs:
           python3 -c "import rdflib; print('rdflib', rdflib.__version__)"
 
       - name: Cache Stack dependencies
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.stack
@@ -146,7 +146,7 @@ jobs:
           java-version: '17'
 
       - name: Cache Gradle packages
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.gradle/caches
@@ -156,7 +156,7 @@ jobs:
             ${{ runner.os }}-gradle-
 
       - name: Cache Stack dependencies
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.stack
