@@ -1,3 +1,4 @@
+{-# OPTIONS_GHC -fno-omit-yields #-}
 module IR.Clausify
     ( clausify
     , clausifyTheory
@@ -83,6 +84,8 @@ desugarFOL other        = other
 -- | Step 2: Push negations inward to form Negation Normal Form (NNF)
 toNNF :: FOL -> FOL
 toNNF (Not (Not p))       = toNNF p
+toNNF (Not Top)           = Bottom
+toNNF (Not Bottom)        = Top
 toNNF (Not (And p q))     = Or (toNNF (Not p)) (toNNF (Not q))
 toNNF (Not (Or p q))      = And (toNNF (Not p)) (toNNF (Not q))
 toNNF (Not (ForAll v p))  = Exists v (toNNF (Not p))
@@ -187,15 +190,19 @@ freeVars (TypedExists v _ p) = Set.delete v (freeVars p)
 freeVars Top                 = Set.empty
 freeVars Bottom              = Set.empty
 
--- | Implicit universal closure: bind all free variables with ForAll
-universalClosure :: FOL -> FOL
-universalClosure fol =
-    foldr ForAll fol (Set.toAscList (freeVars fol))
+-- | Implicit universal closure: bind all free variables with ForAll. Names in @consts@ are
+--   declared individuals, so they stay unbound and are lowered as constants.
+universalClosure :: Set.Set Name -> FOL -> FOL
+universalClosure consts fol =
+    foldr ForAll fol (Set.toAscList (freeVars fol `Set.difference` consts))
 
 -- | Transform a single FOL formula into a set of simplified Clauses
 clausifyFOL :: FOL -> ClausifyM [Clause]
-clausifyFOL fol = do
-    let closed = universalClosure fol
+clausifyFOL = clausifyWith Set.empty
+
+clausifyWith :: Set.Set Name -> FOL -> ClausifyM [Clause]
+clausifyWith consts fol = do
+    let closed = universalClosure consts fol
         desugared = desugarFOL closed
         nnf = toNNF desugared
     fol' <- skolemizeFormula Map.empty [] nnf
@@ -229,16 +236,24 @@ clausifyTheory reg = runClausifyM $ do
           ]
 
     -- 3. Explicit logical axioms from registry
+    -- 4. Declared individuals are constants of their declared concepts
+    let individualNames = Set.fromList (map fst (individuals reg))
+        conceptNames = Set.fromList (map fst (concepts reg))
+        individualAxioms =
+          [ Predicate c [Constant ind]
+          | (ind, Just c) <- individuals reg, c `Set.member` conceptNames
+          ]
+
     let propNames = map propName (properties reg)
         regAxioms = map (bindPropertyTerms propNames []) (axioms reg)
-    -- 4. Arithmetic background: comparison predicates are uninterpreted here, so state which
+    -- 5. Arithmetic background: comparison predicates are uninterpreted here, so state which
     --    numeric bounds exclude each other (see 'disjointBoundPairs').
     let arithAxioms =
           [ ForAll "t" (Not (And (Predicate op1 [Var "t", Constant a]) (Predicate op2 [Var "t", Constant b])))
-          | ((op1, a), (op2, b)) <- disjointBoundPairs (axioms reg)
+          | ((op1, a), (op2, b)) <- disjointBoundPairs reg
           ]
-    let allAxioms = taxonomyAxioms ++ relationDomainAxioms ++ relationRangeAxioms ++ regAxioms ++ arithAxioms
-    clauseLists <- mapM clausifyFOL allAxioms
+    let allAxioms = taxonomyAxioms ++ relationDomainAxioms ++ relationRangeAxioms ++ individualAxioms ++ regAxioms ++ arithAxioms
+    clauseLists <- mapM (clausifyWith individualNames) allAxioms
     let flatClauses = concat clauseLists
         uniqueNonTautologyClauses = Set.fromList (map canonicalizeClause (filter (not . isTautology) flatClauses))
     return (CNFTheory uniqueNonTautologyClauses)

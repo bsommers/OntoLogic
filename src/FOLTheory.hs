@@ -34,6 +34,7 @@ module FOLTheory
 import Data.Char (toLower)
 import Data.List (intercalate)
 import qualified Data.List as L
+import Data.Maybe (maybeToList)
 import qualified Data.Map as Map
 import qualified Data.Set as Set
 import Data.Containers.ListUtils (nubOrd)
@@ -59,7 +60,7 @@ data Env = Env
     , envProps       :: Map.Map Name PropertyType   -- ^ properties with a single consistent type
     , envRelSigs     :: Map.Map Name [Name]         -- ^ relation signatures
     , envUserPreds   :: Map.Map Name [Int]          -- ^ undeclared predicate symbols and the arities they are used with
-    , envIndividuals :: Map.Map Name (Maybe Name)  -- ^ declared individuals and optional concept typing
+    , envIndividuals :: Map.Map Name [Name]  -- ^ declared individuals and every concept each is declared with
     }
 
 theoryText :: Theory -> String
@@ -134,7 +135,8 @@ makeEnvWithOptions opts reg =
                  , v `notElem` propNames
                  ]
             else []
-        allInds = Map.fromList (declaredInds ++ freeConstInds)
+        allInds = Map.map nubOrd (Map.fromListWith (flip (++))
+                      [ (i, maybeToList c) | (i, c) <- declaredInds ++ freeConstInds ])
         userPreds = Map.fromListWith (\a b -> nubOrd (a ++ b))
                         [ (n, [k]) | ax <- axioms reg, (n, k) <- extractUserPredsWith conceptNames relNames propNames ax ]
     in Env conceptNames relNames (Map.mapMaybe id typed) sigMap userPreds allInds
@@ -196,7 +198,7 @@ buildTheoryWithOptions opts reg =
             concat [ "(assert (forall ((x Entity)) (=> (" ++ conceptPred c ++ " x) (" ++ conceptPred p ++ " x))))\n"
                    | (c, Just p) <- nubOrd (concepts reg), p `elem` conceptNames ] ++
             concat [ "(assert (" ++ conceptPred c ++ " " ++ individualConst ind ++ "))\n"
-                   | (ind, Just c) <- Map.toList (envIndividuals env), c `elem` conceptNames ]
+                   | (ind, cs) <- Map.toList (envIndividuals env), c <- cs, c `elem` conceptNames ]
         results = [ (ax, translate env [] ax) | ax <- axioms reg ]
     in Theory
         { theoryDecls = decls
@@ -227,11 +229,12 @@ buildNamedTheoryWithOptions opts reg =
                         )
                       | (c, p) <- hierPairs
                       ]
-        indEntries = [ ( "ind_" ++ sanitizeIdent ind ++ "_type"
-                       , "(assert (! (" ++ conceptPred c ++ " " ++ individualConst ind ++ ") :named ind_" ++ sanitizeIdent ind ++ "_type))\n"
+        indEntries = [ ( name
+                       , "(assert (! (" ++ conceptPred c ++ " " ++ individualConst ind ++ ") :named " ++ name ++ "))\n"
                        , "Individual typing: " ++ ind ++ " : " ++ c
                        )
-                     | (ind, Just c) <- Map.toList (envIndividuals env), c `elem` conceptNames
+                     | (ind, cs) <- Map.toList (envIndividuals env), c <- cs, c `elem` conceptNames
+                     , let name = "ind_" ++ sanitizeIdent ind ++ "_type_" ++ sanitizeIdent c
                      ]
         axResults = [ (ax, translate env [] ax) | ax <- axioms reg ]
         axEntries = [ ( "ax_" ++ show idx
@@ -364,6 +367,7 @@ translate env bound f = case f of
         | Map.member fn (envProps env) = do
             argStrs <- mapM translateTerm args
             Right ("(" ++ propFun fn ++ " " ++ unwords argStrs ++ ")")
+        | null args = Right (sanitizeIdent fn)   -- a nullary function is a constant: "(f)" is not SMT-LIB
         | otherwise = do
             argStrs <- mapM translateTerm args
             Right ("(" ++ sanitizeIdent fn ++ " " ++ unwords argStrs ++ ")")
@@ -383,10 +387,10 @@ translate env bound f = case f of
         | Just PTBoolean <- Map.lookup name (envProps env), Map.member v (envIndividuals env) =
             Right ("(" ++ propFun name ++ " " ++ individualConst v ++ ")")
     predicate name [t]
-        | name `elem` envConcepts env, isTermBoundOrConstant t = do
+        | name `elem` envConcepts env, isBoundEntityTerm t = do
             tStr <- translateTerm t
             Right ("(" ++ conceptPred name ++ " " ++ tStr ++ ")")
-        | Just PTBoolean <- Map.lookup name (envProps env), isTermBoundOrConstant t = do
+        | Just PTBoolean <- Map.lookup name (envProps env), isBoundEntityTerm t = do
             tStr <- translateTerm t
             Right ("(" ++ propFun name ++ " " ++ tStr ++ ")")
 
@@ -402,7 +406,9 @@ translate env bound f = case f of
             Right ("(not (= " ++ s1 ++ " " ++ s2 ++ "))")
 
     predicate name args
-        | name `elem` envRelations env, length args >= 2, all isTermBoundOrConstant args = do
+        | name `elem` envRelations env, length args >= 2
+        , length args == length (Map.findWithDefault ["Entity", "Entity"] name (envRelSigs env))
+        , all isBoundEntityTerm args = do
             argStrs <- mapM translateTerm args
             Right ("(" ++ relPred name ++ " " ++ unwords argStrs ++ ")")
 
@@ -434,10 +440,6 @@ translate env bound f = case f of
 
     isPropTerm (Var p) = Map.member p (envProps env)
     isPropTerm _ = False
-
-    isTermBoundOrConstant (Var v) = v `elem` bound || Map.member v (envIndividuals env)
-    isTermBoundOrConstant (Constant _) = True
-    isTermBoundOrConstant (Apply _ subArgs) = all isTermBoundOrConstant subArgs
 
     termVarsBound (Var v) = v `elem` bound || Map.member v (envIndividuals env)
     termVarsBound (Constant _) = True
