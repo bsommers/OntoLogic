@@ -22,7 +22,7 @@ emitTPTP reg =
         subclasses = concatMap emitSubclass (nubOrd (concepts reg))
         relSigs = concatMap emitRelSig (relations reg)
         propSigs = concatMap emitPropSig (properties reg)
-        indSigs = concatMap emitIndividual (individuals reg)
+        indSigs = concatMap emitIndividual (nubOrd (individuals reg))
         axEntries = [ "fof(ax_" ++ show idx ++ ", axiom, " ++ s ++ ").\n"
                     | (idx, ax) <- zip ([1..] :: [Int]) (axioms reg)
                     , Right s <- [folToTPTP env [] ax]
@@ -60,7 +60,7 @@ emitTPTPCoherence reg c =
 
 emitIndividual :: (Name, Maybe Name) -> String
 emitIndividual (ind, Just c) =
-    "fof(ind_" ++ sanitizeIdent ind ++ "_type, axiom, is_" ++ sanitizeIdent c ++ "(" ++ tptpConst ind ++ ")).\n"
+    "fof(ind_" ++ sanitizeIdent ind ++ "_type_" ++ sanitizeIdent c ++ ", axiom, is_" ++ sanitizeIdent c ++ "(" ++ tptpConst ind ++ ")).\n"
 emitIndividual _ = ""
 
 emitSubclass :: (Name, Maybe Name) -> String
@@ -174,8 +174,11 @@ folToTPTP env bound f = case f of
         | otherwise = Right ("pred_" ++ sanitizeIdent name)
 
     predicate name [Var v]
-        | name `elem` envConcepts env = Right ("is_" ++ sanitizeIdent name ++ "(" ++ tptpVar v ++ ")")
-        | Just PTBoolean <- Map.lookup name (envProps env) = Right ("prop_" ++ sanitizeIdent name ++ "(" ++ tptpVar v ++ ")")
+        | name `elem` envConcepts env = Right ("is_" ++ sanitizeIdent name ++ "(" ++ arg ++ ")")
+        | Just PTBoolean <- Map.lookup name (envProps env) = Right ("prop_" ++ sanitizeIdent name ++ "(" ++ arg ++ ")")
+      where
+        arg | v `notElem` bound, Map.member v (envIndividuals env) = tptpConst v
+            | otherwise = tptpVar v
 
     predicate name args
         | name `elem` envConcepts env = do

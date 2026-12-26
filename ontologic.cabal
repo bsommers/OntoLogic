@@ -195,6 +195,7 @@ test-suite ontologic-test
       GoSpec
       GraphQLSpec
       ImportSpec
+      IndividualTypesSpec
       IndustrialBenchmarkSpec
       InheritedBoundsSpec
       IriSpec
@@ -207,6 +208,7 @@ test-suite ontologic-test
       MainSpec
       MermaidSpec
       NativeFallbackSpec
+      NativeIndividualSpec
       NativeProverSpec
       Neo4jSpec
       OpenApiSpec
@@ -234,6 +236,7 @@ test-suite ontologic-test
       TPTPSpec
       TypeScriptSpec
       UnificationSpec
+      VampireIndividualSpec
       Paths_ontologic
   hs-source-dirs:
       test

@@ -27,6 +27,13 @@ linter stops rejecting satisfiable theories, and the emitters stop dropping rule
   tptp`; GaveUp, ResourceOut and Timeout are "unknown". `unsat` is never read as `sat`.
 - The native prover answers "unknown" (exit 2) when the theory uses equality, instead of a
   verdict it cannot support.
+- The native prover reads each `def-individual` as a constant of its declared concept. It used
+  to drop the type, so it could report "consistent" for a contradictory theory, and it treated
+  the individual's name as a universal variable, so it could reject a satisfiable one.
+- Z3, CVC5 and `--explain-unsat` assert every concept an individual is declared with. They used to keep
+  only one, so they could report "consistent" for a contradictory theory.
+- Vampire and `-t tptp` write a declared individual as a constant everywhere it is not bound by a
+  quantifier, and name each of its type formulas uniquely. Vampire used to reject such files.
 - An empty concept is reported as such and no longer as a global contradiction (bounds are no
   longer asserted on a fictitious concept constant). `:explain` checks consistency first.
 - The `--solve-memory` warning is accurate and the "not sent" notice appears only on the SMT
