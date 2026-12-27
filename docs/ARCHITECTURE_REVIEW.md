@@ -330,17 +330,17 @@ tid <- forkIO $ do
 
 ### Phase P1: High-Impact Modular Refactoring
 
-- [ ] **P1.1: Remove the core → emitter dependency inversion**
+- [x] **P1.1: Remove the core → emitter dependency inversion** *(implemented, awaiting GHC test run)*
   - **Location:** `FOLTheory.hs#L41`, `Solver.hs#L48-L49`
   - **Proposed solution:** Move `smtNumeral` and `mapSmtType` into a new `Logic/SMTLib.hs` (and later an `SExpr` ADT). Move `emitTPTPSubsumption` and `emitTPTPCoherence` into `Logic/TPTP.hs`. `Emitters.SMT` and `Emitters.TPTP` then become thin export wrappers over the logic encodings, never the other way round.
   - **Estimated effort:** Small–Medium
 
-- [ ] **P1.2: Use one SMT encoding for solving**
+- [x] **P1.2: Use one SMT encoding for solving** *(implemented, awaiting GHC test run)*
   - **Location:** `Solver.emitSMTForConsistency`, `Emitters.SMT.emitSMTDeclarations`, `FOLTheory.buildNamedTheory`
   - **Proposed solution:** Solve with `FOLTheory` only, and add `:named` assertions as a flag on the same builder so consistency and explanation use an identical problem. Keep `emitSMTDeclarations` purely as the `-t smt` export, or regenerate it from `FOLTheory`. Add a property test: `checkConsistency r == Unsat ⇒ explainUnsat r` returns a non-empty `Core`.
   - **Estimated effort:** Medium
 
-- [ ] **P1.3: Replace the Solver operation × prover matrix with a backend record**
+- [x] **P1.3: Replace the Solver operation × prover matrix with a backend record** *(implemented, awaiting GHC test run)*
   - **Location:** `Solver.hs` (whole module)
 
 ```haskell
@@ -395,7 +395,7 @@ solveProject   :: SolverConfig -> Project -> IO SolveReport
   - **Proposed solution:** Split into `LSP/Transport.hs` (framing, send lock), `LSP/Protocol.hs` (aeson `FromJSON` request types), `LSP/Documents.hs` (store and incremental sync), `LSP/Features/{Hover,Completion,Definition,Rename,SemanticTokens}.hs`, and `Format.hs` (the formatter is not LSP-specific and could back a `ontologic fmt` subcommand). Adopting `aeson` costs one Stackage dependency and removes about 120 lines of hand-written JSON helpers plus the key-order bug class. Pass `SolverOptions` (with a default timeout) to async commands.
   - **Estimated effort:** Large (the existing LSPSpec gives a good safety net)
 
-- [ ] **P1.6: Enforce warnings in `package.yaml`**
+- [x] **P1.6: Enforce warnings in `package.yaml`** *(implemented, awaiting GHC test run)*
   - **Location:** `package.yaml`. AGENTS.md already claims this.
   - **Proposed solution:** Add the block below, and move `src/Main.hs` to `app/Main.hs` so the executable links the library instead of recompiling it:
     ```yaml

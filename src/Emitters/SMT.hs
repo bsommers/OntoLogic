@@ -6,10 +6,10 @@ module Emitters.SMT
     , mapSmtType
     ) where
 
-import Numeric (showFFloat)
 import Data.Containers.ListUtils (nubOrd)
 import OntoLogic
 import IR
+import Logic.SMTLib (smtNumeral, mapSmtType)
 
 -- | Emit standards-compliant SMT-LIB2 logic definitions for Z3 / CVC5 theorem provers
 emitSMT :: Registry -> String
@@ -72,27 +72,9 @@ emitPropertyAssertion cName fName pType (BoundConstraint op val) =
         OpEq  -> "(assert (= " ++ app ++ " " ++ lit ++ "))\n"
         OpNe  -> "(assert (distinct " ++ app ++ " " ++ lit ++ "))\n"
 
--- | SMT-LIB2 numeral: plain decimal notation, reals keep a fraction, negatives as (- n).
-smtNumeral :: PropertyType -> Value -> String
-smtNumeral pType val =
-    let isReal = pType `elem` [PTFloat, PTDouble]
-        (negative, body) = case val of
-            VInt n    -> (n < 0, show (abs n) ++ (if isReal then ".0" else ""))
-            VDouble d -> (d < 0, showFFloat Nothing (abs d) "")
-            other     -> (False, valueToString other)
-    in if negative then "(- " ++ body ++ ")" else body
-
 -- | Declare each relation name once (relations hold between entities, not concept constants).
 emitRelations :: [CompiledRelation] -> String
 emitRelations rels =
     concatMap declare (nubOrd (map (sanitizeIdent . compRelName) rels))
   where
     declare rName = "(declare-fun " ++ rName ++ " (Entity Entity) Bool)\n"
-
-mapSmtType :: PropertyType -> String
-mapSmtType PTInteger    = "Int"
-mapSmtType PTFloat      = "Real"
-mapSmtType PTDouble     = "Real"
-mapSmtType PTBoolean    = "Bool"
-mapSmtType PTString     = "String"
-mapSmtType (PTCustom _) = "Entity"

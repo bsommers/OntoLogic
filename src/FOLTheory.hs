@@ -38,7 +38,7 @@ import qualified Data.Map as Map
 import qualified Data.Set as Set
 import Data.Containers.ListUtils (nubOrd)
 import OntoLogic
-import Emitters.SMT (smtNumeral, mapSmtType)
+import Logic.SMTLib (smtNumeral, mapSmtType)
 
 data TheoryOptions = TheoryOptions
     { optFreeConstants :: Bool

@@ -6,6 +6,7 @@ module Solver
     , SolverOptions(..)
     , defaultSolverOptions
     , RunFailure(..)
+    , Backend(..)
     , classifyOutput
     , parseProver
     , resolveProver
@@ -46,8 +47,7 @@ import IR.CNF (CNFTerm(..), Literal(..), Clause(..), CNFTheory(..), formatClause
 import IR.Clausify (clausifyTheory)
 import Prover.Tableau (proveTableauClauses, defaultTableauConfig, TableauConfig(..), TableauResult(..), formatCounterModel)
 import Prover.Resolution (proveResolution, defaultConfig, ProverConfig(..), ProverResult(..), ProverStatus(..), DerivationNode(..), Derivation(..), ClauseId(..))
-import Emitters.SMT (emitSMTDeclarations)
-import Emitters.TPTP (emitTPTP, emitTPTPSubsumption, emitTPTPCoherence)
+import Logic.TPTP (emitTPTP, emitTPTPSubsumption, emitTPTPCoherence)
 import FOLTheory (buildTheory, buildNamedTheory, theoryText, theorySkipped, conceptPred)
 import System.Process (readProcessWithExitCode)
 import System.Exit (ExitCode(..))
@@ -77,6 +77,15 @@ defaultSolverOptions :: SolverOptions
 defaultSolverOptions = SolverOptions
     { optTimeoutSeconds = Nothing
     , optMemoryLimitMb  = Nothing
+    }
+
+-- | Strategy record encapsulating all reasoning operations for a prover backend.
+data Backend = Backend
+    { beName        :: String
+    , beConsistency :: SolverOptions -> Registry -> IO (Either RunFailure SolverResult)
+    , beSubsumption :: SolverOptions -> Registry -> Name -> Name -> IO (Either RunFailure SubsumptionResult)
+    , beCoherence   :: SolverOptions -> Registry -> IO (Either RunFailure [Name])
+    , beExplain     :: SolverOptions -> Registry -> IO (Either RunFailure Explanation)
     }
 
 -- | Parse prover string name into a Prover type
@@ -155,15 +164,17 @@ runProverRawWithOptions opts Vampire = \input ->
     in runBinary "Vampire" "vampire" args input
 runProverRawWithOptions _ NativeProver = \_ ->
     return (Left (SolverFailed "NativeProver operates on in-memory AST/CNF. Use checkConsistency, proveSubsumption, or findUnsatConcepts."))
-runProverRawWithOptions opts AutoProver = \smtInput -> tryEach smtInput [Z3, CVC5, Vampire]
-  where
-    -- Fall through only when a solver is not installed; a real failure is reported.
-    tryEach _ [] = return (Left (NotInstalled "No compatible SMT solver found in PATH (tried z3, cvc5, vampire). Please install Z3 or CVC5."))
-    tryEach smtIn (p:ps) = do
-        r <- runProverRawWithOptions opts p smtIn
-        case r of
-            Left (NotInstalled _) -> tryEach smtIn ps
-            other -> return other
+runProverRawWithOptions opts AutoProver = \smtInput ->
+    firstInstalled [ \i -> runProverRawWithOptions opts p i | p <- [Z3, CVC5, Vampire] ] smtInput
+
+-- | Try each backend action in order, falling through only when a solver is not installed.
+firstInstalled :: [a -> IO (Either RunFailure b)] -> a -> IO (Either RunFailure b)
+firstInstalled [] _ = return (Left (NotInstalled "No compatible SMT solver found in PATH (tried z3, cvc5, vampire). Please install Z3 or CVC5."))
+firstInstalled (f:fs) x = do
+    r <- f x
+    case r of
+        Left (NotInstalled _) -> firstInstalled fs x
+        other -> return other
 
 -- | Run raw SMT-LIB2 or TPTP code through the selected prover backend
 runProverRaw :: Prover -> String -> IO (Either RunFailure String)
@@ -217,45 +228,168 @@ runVampire = runProver Vampire
 runVampireTPTP :: String -> IO (Either String String)
 runVampireTPTP = runProver Vampire
 
+nativeResolutionConfig :: SolverOptions -> ProverConfig
+nativeResolutionConfig opts = case optTimeoutSeconds opts of
+    Just s  -> defaultConfig { cfgTimeoutMs = Just (s * 1000) }
+    Nothing -> defaultConfig
+
+nativeBackend :: Backend
+nativeBackend = Backend
+    { beName = "Native"
+    , beConsistency = \opts reg -> do
+        let cnf = clausifyTheory reg
+        res <- proveResolution (nativeResolutionConfig opts) cnf
+        return . Right $ case prStatus res of
+            Proved      -> Unsat
+            Saturated   -> Sat "Satisfiable (clausal theory saturated without refutation)"
+            Timeout     -> Unknown "Native resolution prover timed out"
+            StepLimit   -> Unknown "Native resolution prover step limit exceeded"
+            ClauseLimit -> Unknown "Native resolution prover clause limit exceeded"
+    , beSubsumption = \opts reg child parent -> do
+        let cnf = clausifyTheory reg
+            skConst = TConst ("c_subsumption_test_" ++ child)
+            negGoalClauses =
+                [ Clause (Set.singleton (Pos child [skConst]))
+                , Clause (Set.singleton (Neg parent [skConst]))
+                ]
+            queryCnf = CNFTheory (Set.union (Set.fromList negGoalClauses) (getClauses cnf))
+        res <- proveResolution (nativeResolutionConfig opts) queryCnf
+        fmap Right $ case prStatus res of
+            Proved -> return Subsumed
+            Saturated -> do
+                let tabCfg = case optTimeoutSeconds opts of
+                        Just s  -> defaultTableauConfig { tcMaxDepth = 10, tcMaxSteps = 200, tcTimeoutMs = Just (s * 1000) }
+                        Nothing -> defaultTableauConfig { tcMaxDepth = 10, tcMaxSteps = 200 }
+                tabRes <- proveTableauClauses tabCfg negGoalClauses
+                return $ case trCounterModel tabRes of
+                    Just m  -> NotSubsumed (formatCounterModel m)
+                    Nothing -> NotSubsumed ("Countermodel (saturated): " ++ child ++ " does not imply " ++ parent)
+            Timeout     -> return (ProofError "Native resolution prover timed out")
+            StepLimit   -> return (ProofError "Native resolution prover step limit exceeded")
+            ClauseLimit -> return (ProofError "Native resolution prover clause limit exceeded")
+    , beCoherence = \opts reg -> do
+        let names = map compClassName (irClasses (compileRegistry reg))
+            cnf = clausifyTheory reg
+            baseClauses = getClauses cnf
+            cfg = nativeResolutionConfig opts
+            checkConcept c = do
+                let skConst = TConst ("c_coherence_test_" ++ c)
+                    conceptClause = Clause (Set.singleton (Pos c [skConst]))
+                    queryCnf = CNFTheory (Set.insert conceptClause baseClauses)
+                res <- proveResolution cfg queryCnf
+                return $ case prStatus res of
+                    Proved      -> Right (Just c)
+                    Saturated   -> Right Nothing
+                    Timeout     -> Left ("Native prover timeout for concept " ++ c)
+                    StepLimit   -> Left ("Native prover step limit exceeded for concept " ++ c)
+                    ClauseLimit -> Left ("Native prover clause limit exceeded for concept " ++ c)
+        results <- mapM checkConcept names
+        return $ case sequence results of
+            Left err      -> Left (SolverFailed err)
+            Right matches -> Right [ c | Just c <- matches ]
+    , beExplain = \opts reg -> do
+        let cnf = clausifyTheory reg
+        res <- proveResolution (nativeResolutionConfig opts) cnf
+        return $ case prStatus res of
+            Proved ->
+                case prProofTrace res of
+                    Just trace ->
+                        let inputNodes = [ node | node <- trace, dnRule node == InputAxiom ]
+                            names = [ "axiom_" ++ show n | DerivationNode (ClauseId n) _ _ <- inputNodes ]
+                            details = [ formatClause (dnClause node) | node <- inputNodes ]
+                        in Right (UnsatCore (UnsatExplanation names details))
+                    Nothing -> Right (NoCore "Proof refutation found without derivation trace")
+            Saturated -> Right Consistent
+            status    -> Left (SolverFailed ("Native prover explanation inconclusive: " ++ show status))
+    }
+
+smtBackend :: Prover -> Backend
+smtBackend p = Backend
+    { beName = proverName p
+    , beConsistency = \opts reg ->
+        fmap (fmap classifyConsistencyOutput) (runProverRawWithOptions opts p (emitSMTForConsistency reg))
+    , beSubsumption = \opts reg child parent -> do
+        res <- runProverRawWithOptions opts p (buildSubsumptionSMT reg child parent)
+        return $ case res of
+            Left f -> Left f
+            Right out
+                | "unsat" `isPrefixOf` trimStart out || any (== "unsat") (map trimStart (lines out)) -> Right Subsumed
+                | "sat" `isPrefixOf` trimStart out || any (== "sat") (map trimStart (lines out))     -> Right (NotSubsumed out)
+                | otherwise                                                                          -> Right (ProofError out)
+    , beCoherence = \opts reg -> do
+        let names = map compClassName (irClasses (compileRegistry reg))
+        res <- runProverRawWithOptions opts p (buildCoherenceSMT reg names)
+        return $ case res of
+            Left f    -> Left f
+            Right out -> either (Left . SolverFailed) Right (parseUnsatConceptVerdicts names out)
+    , beExplain = \opts reg -> do
+        let (smtCode, nameMap) = emitSMTForUnsatCore reg
+        res <- runProverRawWithOptions opts p smtCode
+        case res of
+            Left f    -> return (Left f)
+            Right out -> either (Left . SolverFailed) Right <$> parseUnsatCoreOutput out nameMap
+    }
+
+vampireBackend :: Backend
+vampireBackend = (smtBackend Vampire)
+    { beName = "Vampire"
+    , beConsistency = \opts reg -> do
+        res <- runProverRawWithOptions opts Vampire (emitTPTP reg)
+        return $ case res of
+            Left f -> Left f
+            Right out
+                | any (`isInfixOf` out) ["SZS status Satisfiable", "SZS status CounterSatisfiable"] || any (== "sat") (map trimStart (lines out)) -> Right (Sat out)
+                | "SZS status Unsatisfiable" `isInfixOf` out || any (== "unsat") (map trimStart (lines out)) -> Right Unsat
+                | "SZS status Timeout" `isInfixOf` out || any (== "unknown") (map trimStart (lines out)) -> Right (Unknown out)
+                | otherwise -> Right (SolverError out)
+    , beSubsumption = \opts reg child parent -> do
+        res <- runProverRawWithOptions opts Vampire (emitTPTPSubsumption reg child parent)
+        return $ case res of
+            Left f -> Left f
+            Right out
+                | "SZS status Theorem" `isInfixOf` out -> Right Subsumed
+                | any (`isInfixOf` out) ["SZS status CounterSatisfiable", "SZS status Satisfiable"] -> Right (NotSubsumed out)
+                | "SZS status Timeout" `isInfixOf` out -> Right (ProofError "Vampire proof timed out")
+                | otherwise -> Right (ProofError out)
+    , beCoherence = \opts reg -> do
+        let names = map compClassName (irClasses (compileRegistry reg))
+            checkConcept c = do
+                res <- runProverRawWithOptions opts Vampire (emitTPTPCoherence reg c)
+                return $ case res of
+                    Left f -> Left f
+                    Right out
+                        | "SZS status Unsatisfiable" `isInfixOf` out -> Right (Just c)
+                        | any (`isInfixOf` out) ["SZS status Satisfiable", "SZS status CounterSatisfiable"] -> Right Nothing
+                        | otherwise -> Left (SolverFailed ("Vampire check inconclusive for concept " ++ c ++ ":\n" ++ out))
+        results <- mapM checkConcept names
+        return $ case sequence results of
+            Left f        -> Left f
+            Right matches -> Right [ c | Just c <- matches ]
+    }
+
+backendsFor :: Prover -> [Backend]
+backendsFor AutoProver   = [smtBackend Z3, smtBackend CVC5, smtBackend Vampire, nativeBackend]
+backendsFor NativeProver = [nativeBackend]
+backendsFor Vampire      = [vampireBackend]
+backendsFor p            = [smtBackend p]
+
+buildSubsumptionSMT :: Registry -> Name -> Name -> String
+buildSubsumptionSMT reg child parent =
+    "(set-logic ALL)\n(declare-sort Entity 0)\n" ++ theoryText (buildTheory reg) ++
+    "; Negated goal: some " ++ child ++ " is not a " ++ parent ++ "\n" ++
+    "(assert (exists ((x Entity)) (and (" ++ conceptPred child ++ " x) (not (" ++ conceptPred parent ++ " x)))))\n" ++
+    "(check-sat)\n(get-model)\n"
+
+buildCoherenceSMT :: Registry -> [Name] -> String
+buildCoherenceSMT reg names =
+    let check c = "(push 1)\n(assert (exists ((x Entity)) (" ++ conceptPred c ++ " x)))\n(check-sat)\n(pop 1)\n"
+    in "(set-logic ALL)\n(declare-sort Entity 0)\n" ++ theoryText (buildTheory reg) ++ concatMap check names
+
 -- | Check consistency and satisfiability of the entire ontology registry with specified solver options and prover
 checkConsistencyWithOptions :: SolverOptions -> Prover -> Registry -> IO SolverResult
-checkConsistencyWithOptions opts NativeProver reg = do
-    let cnf = clausifyTheory reg
-        cfg = case optTimeoutSeconds opts of
-            Just s  -> defaultConfig { cfgTimeoutMs = Just (s * 1000) }
-            Nothing -> defaultConfig
-    res <- proveResolution cfg cnf
-    return $ case prStatus res of
-        Proved    -> Unsat
-        Saturated -> Sat "Satisfiable (clausal theory saturated without refutation)"
-        Timeout     -> Unknown "Native resolution prover timed out"
-        StepLimit   -> Unknown "Native resolution prover step limit exceeded"
-        ClauseLimit -> Unknown "Native resolution prover clause limit exceeded"
-checkConsistencyWithOptions opts AutoProver reg = do
-    let smtCode = emitSMTForConsistency reg
-    res <- runProverRawWithOptions opts AutoProver smtCode
-    case res of
-        Right out -> return $ classifyConsistencyOutput out
-        Left (NotInstalled _) ->
-            -- Zero-dependency fallback to NativeProver!
-            checkConsistencyWithOptions opts NativeProver reg
-        Left (SolverFailed err) -> return (SolverError err)
-checkConsistencyWithOptions opts Vampire reg = do
-    let tptp = emitTPTP reg
-    res <- runProverWithOptions opts Vampire tptp
-    return $ case res of
-        Left err -> SolverError err
-        Right out
-            | any (`isInfixOf` out) ["SZS status Satisfiable", "SZS status CounterSatisfiable"] || any (== "sat") (map trimStart (lines out)) -> Sat out
-            | "SZS status Unsatisfiable" `isInfixOf` out || any (== "unsat") (map trimStart (lines out)) -> Unsat
-            | "SZS status Timeout" `isInfixOf` out || any (== "unknown") (map trimStart (lines out)) -> Unknown out
-            | otherwise -> SolverError out
 checkConsistencyWithOptions opts p reg = do
-    let smtCode = emitSMTForConsistency reg
-    res <- runProverWithOptions opts p smtCode
-    return $ case res of
-        Left err -> SolverError err
-        Right out -> classifyConsistencyOutput out
+    res <- firstInstalled [ \r -> beConsistency be opts r | be <- backendsFor p ] reg
+    return $ either (SolverError . failureMessage) id res
 
 -- | Check consistency and satisfiability of the entire ontology registry with specified prover
 checkConsistencyWith :: Prover -> Registry -> IO SolverResult
@@ -278,68 +412,9 @@ checkConsistency = checkConsistencyWith AutoProver
 proveSubsumptionWithOptions :: SolverOptions -> Prover -> Registry -> String -> String -> IO SubsumptionResult
 proveSubsumptionWithOptions opts p reg child parent
     | not (null unknown) = return (ProofError ("Unknown concept(s): " ++ unwords unknown))
-    | p == NativeProver = do
-        let cnf = clausifyTheory reg
-            skConst = TConst ("c_subsumption_test_" ++ child)
-            negGoalClauses =
-                [ Clause (Set.singleton (Pos child [skConst]))
-                , Clause (Set.singleton (Neg parent [skConst]))
-                ]
-            queryCnf = CNFTheory (Set.union (Set.fromList negGoalClauses) (getClauses cnf))
-            cfg = case optTimeoutSeconds opts of
-                Just s  -> defaultConfig { cfgTimeoutMs = Just (s * 1000) }
-                Nothing -> defaultConfig
-        res <- proveResolution cfg queryCnf
-        case prStatus res of
-            Proved -> return Subsumed
-            Saturated -> do
-                let tabCfg = case optTimeoutSeconds opts of
-                        Just s  -> defaultTableauConfig { tcMaxDepth = 10, tcMaxSteps = 200, tcTimeoutMs = Just (s * 1000) }
-                        Nothing -> defaultTableauConfig { tcMaxDepth = 10, tcMaxSteps = 200 }
-                tabRes <- proveTableauClauses tabCfg negGoalClauses
-                return $ case trCounterModel tabRes of
-                    Just m  -> NotSubsumed (formatCounterModel m)
-                    Nothing -> NotSubsumed ("Countermodel (saturated): " ++ child ++ " does not imply " ++ parent)
-            Timeout     -> return (ProofError "Native resolution prover timed out")
-            StepLimit   -> return (ProofError "Native resolution prover step limit exceeded")
-            ClauseLimit -> return (ProofError "Native resolution prover clause limit exceeded")
-    | p == Vampire = do
-        let tptp = emitTPTPSubsumption reg child parent
-        res <- runProverWithOptions opts Vampire tptp
-        return $ case res of
-            Left err -> ProofError err
-            Right out
-                | "SZS status Theorem" `isInfixOf` out -> Subsumed
-                | any (`isInfixOf` out) ["SZS status CounterSatisfiable", "SZS status Satisfiable"] -> NotSubsumed out
-                | "SZS status Timeout" `isInfixOf` out -> ProofError "Vampire proof timed out"
-                | otherwise -> ProofError out
-    | p == AutoProver = do
-        let smt = "(set-logic ALL)\n(declare-sort Entity 0)\n" ++ theoryText (buildTheory reg) ++
-                  "; Negated goal: some " ++ child ++ " is not a " ++ parent ++ "\n" ++
-                  "(assert (exists ((x Entity)) (and (" ++ conceptPred child ++ " x) (not (" ++ conceptPred parent ++ " x)))))\n" ++
-                  "(check-sat)\n(get-model)\n"
-        res <- runProverRawWithOptions opts AutoProver smt
-        case res of
-            Right out
-                | "unsat" `isPrefixOf` trimStart out || any (== "unsat") (map trimStart (lines out)) -> return Subsumed
-                | "sat" `isPrefixOf` trimStart out || any (== "sat") (map trimStart (lines out))     -> return (NotSubsumed out)
-                | otherwise                                                                          -> return (ProofError out)
-            Left (NotInstalled _) ->
-                -- Zero-dependency fallback to NativeProver!
-                proveSubsumptionWithOptions opts NativeProver reg child parent
-            Left (SolverFailed err) -> return (ProofError err)
     | otherwise = do
-        let smt = "(set-logic ALL)\n(declare-sort Entity 0)\n" ++ theoryText (buildTheory reg) ++
-                  "; Negated goal: some " ++ child ++ " is not a " ++ parent ++ "\n" ++
-                  "(assert (exists ((x Entity)) (and (" ++ conceptPred child ++ " x) (not (" ++ conceptPred parent ++ " x)))))\n" ++
-                  "(check-sat)\n(get-model)\n"
-        res <- runProverWithOptions opts p smt
-        return $ case res of
-            Left err -> ProofError err
-            Right out
-                | "unsat" `isPrefixOf` trimStart out || any (== "unsat") (map trimStart (lines out)) -> Subsumed
-                | "sat" `isPrefixOf` trimStart out || any (== "sat") (map trimStart (lines out))     -> NotSubsumed out
-                | otherwise                          -> ProofError out
+        res <- firstInstalled [ \r -> beSubsumption be opts r child parent | be <- backendsFor p ] reg
+        return $ either (ProofError . failureMessage) id res
   where
     unknown = filter (`notElem` map fst (concepts reg)) [child, parent]
 
@@ -353,62 +428,9 @@ proveSubsumption = proveSubsumptionWith AutoProver
 
 -- | Find all unsatisfiable concepts in one solver run with specified options; Left if the solver could not decide.
 findUnsatConceptsWithOptions :: SolverOptions -> Prover -> Registry -> IO (Either String [String])
-findUnsatConceptsWithOptions opts NativeProver reg = do
-    let names = map compClassName (irClasses (compileRegistry reg))
-        cnf = clausifyTheory reg
-        baseClauses = getClauses cnf
-        cfg = case optTimeoutSeconds opts of
-            Just s  -> defaultConfig { cfgTimeoutMs = Just (s * 1000) }
-            Nothing -> defaultConfig
-        checkConcept c = do
-            let skConst = TConst ("c_coherence_test_" ++ c)
-                conceptClause = Clause (Set.singleton (Pos c [skConst]))
-                queryCnf = CNFTheory (Set.insert conceptClause baseClauses)
-            res <- proveResolution cfg queryCnf
-            return $ case prStatus res of
-                Proved    -> Right (Just c)
-                Saturated -> Right Nothing
-                Timeout     -> Left ("Native prover timeout for concept " ++ c)
-                StepLimit   -> Left ("Native prover step limit exceeded for concept " ++ c)
-                ClauseLimit -> Left ("Native prover clause limit exceeded for concept " ++ c)
-    results <- mapM checkConcept names
-    return $ case sequence results of
-        Left err -> Left err
-        Right matches -> Right [ c | Just c <- matches ]
-findUnsatConceptsWithOptions opts AutoProver reg = do
-    let names = map compClassName (irClasses (compileRegistry reg))
-        check c = "(push 1)\n(assert (exists ((x Entity)) (" ++ conceptPred c ++ " x)))\n(check-sat)\n(pop 1)\n"
-        smt = "(set-logic ALL)\n(declare-sort Entity 0)\n" ++ theoryText (buildTheory reg) ++ concatMap check names
-    res <- runProverRawWithOptions opts AutoProver smt
-    case res of
-        Right out -> return $ parseUnsatConceptVerdicts names out
-        Left (NotInstalled _) ->
-            -- Zero-dependency fallback to NativeProver!
-            findUnsatConceptsWithOptions opts NativeProver reg
-        Left (SolverFailed err) -> return (Left err)
-findUnsatConceptsWithOptions opts Vampire reg = do
-    let names = map compClassName (irClasses (compileRegistry reg))
-        checkConcept c = do
-            let tptp = emitTPTPCoherence reg c
-            res <- runProverWithOptions opts Vampire tptp
-            return $ case res of
-                Left err -> Left err
-                Right out
-                    | "SZS status Unsatisfiable" `isInfixOf` out -> Right (Just c)
-                    | any (`isInfixOf` out) ["SZS status Satisfiable", "SZS status CounterSatisfiable"] -> Right Nothing
-                    | otherwise -> Left ("Vampire check inconclusive for concept " ++ c ++ ":\n" ++ out)
-    results <- mapM checkConcept names
-    return $ case sequence results of
-        Left err -> Left err
-        Right matches -> Right [ c | Just c <- matches ]
 findUnsatConceptsWithOptions opts p reg = do
-    let names = map compClassName (irClasses (compileRegistry reg))
-        check c = "(push 1)\n(assert (exists ((x Entity)) (" ++ conceptPred c ++ " x)))\n(check-sat)\n(pop 1)\n"
-        smt = "(set-logic ALL)\n(declare-sort Entity 0)\n" ++ theoryText (buildTheory reg) ++ concatMap check names
-    res <- runProverWithOptions opts p smt
-    return $ case res of
-        Left err -> Left err
-        Right out -> parseUnsatConceptVerdicts names out
+    res <- firstInstalled [ \r -> beCoherence be opts r | be <- backendsFor p ] reg
+    return $ either (Left . failureMessage) Right res
 
 -- | Find all unsatisfiable concepts in one solver run; Left if the solver could not decide.
 findUnsatConceptsWith :: Prover -> Registry -> IO (Either String [String])
@@ -427,7 +449,7 @@ parseUnsatConceptVerdicts names out =
 findUnsatConcepts :: Registry -> IO (Either String [String])
 findUnsatConcepts = findUnsatConceptsWith AutoProver
 
--- | Emit SMT-LIB2 for consistency checking
+-- | Emit SMT-LIB2 for consistency checking using the single FOLTheory predicate encoding.
 -- Non-emptiness is NOT asserted here; that is the coherence check (findUnsatConceptsWith).
 emitSMTForConsistency :: Registry -> String
 emitSMTForConsistency reg =
@@ -435,12 +457,12 @@ emitSMTForConsistency reg =
     "; First-order theory\n" ++ theoryText (buildTheory reg) ++
     "(check-sat)\n(get-model)\n"
 
--- | Emit base SMT declarations without check-sat
+-- | Emit base SMT header and Entity sort declaration without check-sat.
 emitSMTBase :: Registry -> String
-emitSMTBase reg =
+emitSMTBase _ =
     "; SMT-LIB2 Base Declarations generated by OntoLogic Solver\n" ++
-    "(set-logic ALL)\n\n" ++
-    emitSMTDeclarations reg
+    "(set-logic ALL)\n" ++
+    "(declare-sort Entity 0)\n"
 
 -- | Extract model valuation s-expression from a Sat result
 extractModel :: SolverResult -> Maybe String
@@ -490,38 +512,9 @@ extractCoreNames out =
 
 -- | Run SMT with :produce-unsat-cores to identify conflicting axioms with specified options and prover
 explainUnsatWithOptions :: SolverOptions -> Prover -> Registry -> IO (Either String Explanation)
-explainUnsatWithOptions opts NativeProver reg = do
-    let cnf = clausifyTheory reg
-        cfg = case optTimeoutSeconds opts of
-            Just s  -> defaultConfig { cfgTimeoutMs = Just (s * 1000) }
-            Nothing -> defaultConfig
-    res <- proveResolution cfg cnf
-    return $ case prStatus res of
-        Proved ->
-            case prProofTrace res of
-                Just trace ->
-                    let inputNodes = [ node | node <- trace, dnRule node == InputAxiom ]
-                        names = [ "axiom_" ++ show n | DerivationNode (ClauseId n) _ _ <- inputNodes ]
-                        details = [ formatClause (dnClause node) | node <- inputNodes ]
-                    in Right (UnsatCore (UnsatExplanation names details))
-                Nothing -> Right (NoCore "Proof refutation found without derivation trace")
-        Saturated -> Right Consistent
-        status    -> Left ("Native prover explanation inconclusive: " ++ show status)
-explainUnsatWithOptions opts AutoProver reg = do
-    let (smtCode, nameMap) = emitSMTForUnsatCore reg
-    res <- runProverRawWithOptions opts AutoProver smtCode
-    case res of
-        Right out -> parseUnsatCoreOutput out nameMap
-        Left (NotInstalled _) ->
-            -- Zero-dependency fallback to NativeProver!
-            explainUnsatWithOptions opts NativeProver reg
-        Left (SolverFailed err) -> return (Left err)
 explainUnsatWithOptions opts p reg = do
-    let (smtCode, nameMap) = emitSMTForUnsatCore reg
-    res <- runProverWithOptions opts p smtCode
-    case res of
-        Left err -> return (Left err)
-        Right out -> parseUnsatCoreOutput out nameMap
+    res <- firstInstalled [ \r -> beExplain be opts r | be <- backendsFor p ] reg
+    return $ either (Left . failureMessage) Right res
 
 -- | Run SMT with :produce-unsat-cores to identify conflicting axioms with specified prover
 explainUnsatWith :: Prover -> Registry -> IO (Either String Explanation)

@@ -1,6 +1,6 @@
 cabal-version: 1.12
 
--- This file has been generated from package.yaml by hpack version 0.38.3.
+-- This file has been generated from package.yaml by hpack version 0.39.6.
 --
 -- see: https://github.com/sol/hpack
 
@@ -65,8 +65,9 @@ library
       Linter
       Linter.SAT
       Loader
+      Logic.SMTLib
+      Logic.TPTP
       LSP
-      Main
       OntoLogic
       Parser
       Prover.Resolution
@@ -79,6 +80,7 @@ library
       Paths_ontologic
   hs-source-dirs:
       src
+  ghc-options: -Wall -Werror=incomplete-patterns -Werror=incomplete-uni-patterns
   build-depends:
       base >=4.7 && <5
     , bytestring
@@ -96,44 +98,10 @@ library
 executable ontologic-exe
   main-is: Main.hs
   other-modules:
-      Emitters.Cpp
-      Emitters.D2
-      Emitters.Go
-      Emitters.GraphQL
-      Emitters.Java
-      Emitters.JsonSchema
-      Emitters.Mermaid
-      Emitters.Neo4j
-      Emitters.OpenApi
-      Emitters.Owl
-      Emitters.Protobuf
-      Emitters.Python
-      Emitters.Rust
-      Emitters.Shacl
-      Emitters.SMT
-      Emitters.Sql
-      Emitters.TPTP
-      Emitters.TypeScript
-      FOLTheory
-      IR
-      IR.Clausify
-      IR.CNF
-      Linter
-      Linter.SAT
-      Loader
-      LSP
-      OntoLogic
-      Parser
-      Prover.Resolution
-      Prover.Tableau
-      Prover.Unification
-      REPL
-      Solver
-      Targets
       Paths_ontologic
   hs-source-dirs:
-      src
-  ghc-options: -threaded -rtsopts -with-rtsopts=-N
+      app
+  ghc-options: -Wall -Werror=incomplete-patterns -Werror=incomplete-uni-patterns -threaded -rtsopts -with-rtsopts=-N
   build-depends:
       base >=4.7 && <5
     , bytestring
@@ -155,7 +123,7 @@ executable ontologic-lsp
       Paths_ontologic
   hs-source-dirs:
       app-lsp
-  ghc-options: -threaded -rtsopts -with-rtsopts=-N
+  ghc-options: -Wall -Werror=incomplete-patterns -Werror=incomplete-uni-patterns -threaded -rtsopts -with-rtsopts=-N
   build-depends:
       base >=4.7 && <5
     , bytestring
@@ -231,7 +199,7 @@ test-suite ontologic-test
       Paths_ontologic
   hs-source-dirs:
       test
-  ghc-options: -threaded -rtsopts -with-rtsopts=-N
+  ghc-options: -Wall -Werror=incomplete-patterns -Werror=incomplete-uni-patterns -threaded -rtsopts -with-rtsopts=-N
   build-depends:
       QuickCheck
     , base >=4.7 && <5

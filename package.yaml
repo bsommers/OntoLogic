@@ -22,13 +22,18 @@ dependencies:
 - process
 - bytestring
 
+ghc-options:
+- -Wall
+- -Werror=incomplete-patterns
+- -Werror=incomplete-uni-patterns
+
 library:
   source-dirs: src
 
 executables:
   ontologic-exe:
     main:                Main.hs
-    source-dirs:         src
+    source-dirs:         app
     ghc-options:
     - -threaded
     - -rtsopts
