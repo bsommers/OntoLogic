@@ -1,0 +1,9 @@
+; Ground truth: UNSAT. a:Thing and b:Thing are disjoint; something is linked to itself, and link : a:Thing x b:Thing.
+; expect: unsat
+(namespace a "http://example.org/a#")
+(namespace b "http://example.org/b#")
+(def-concept a:Thing)
+(def-concept b:Thing)
+(def-relation link a:Thing b:Thing)
+(forall (x) (implies (a:Thing x) (not (b:Thing x))))
+(exists (x) (and (link x x) (a:Thing x) (b:Thing x)))

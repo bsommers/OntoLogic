@@ -4,7 +4,7 @@ The REPL is an interactive session in which you load or type ontology forms, lin
 
 ```text
 ╔════════════════════════════════════════════════════════════╗
-║           OntoLogic Interactive REPL v1.8.4                ║
+║           OntoLogic Interactive REPL v1.9.0                ║
 ║   Type ':help' for commands or enter DSL expressions       ║
 ╚════════════════════════════════════════════════════════════╝
 ontologic>
@@ -89,7 +89,7 @@ ontologic> :prove Vehicle Truck
 ## Differences from the CLI
 
 - `:load` does not take `--lib-path`; use `ONTOLOGIC_PATH`.
-- The time limit defaults to 60 seconds, as on the CLI, but there is no flag to change it here.
+- The time limit is 60 seconds for each command, as on the CLI, but there is no flag to change it here.
 - `:load` loads even when there are lint errors (it reports `Loaded ... with N lint warnings`); the CLI refuses to continue past lint errors.
 - There are no `-T`/`--solve-timeout` or `--solve-memory` controls; for other time limits use the CLI.
 - `:solve` always prints the model on SAT; the CLI needs `--inspect-model`.

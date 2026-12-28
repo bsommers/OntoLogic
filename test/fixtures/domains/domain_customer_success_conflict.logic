@@ -1,4 +1,5 @@
 ; Conflict fixture: violates the integrity axiom that an account cannot be both enterprise and small-business tier.
+; expect: unsat
 (import "../../../examples/domain_customer_success.logic")
 
 ; Assert an individual that is both EnterpriseAccount and SmallBusinessAccount,

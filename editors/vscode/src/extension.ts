@@ -1,7 +1,7 @@
 import * as path from 'path';
 import * as fs from 'fs';
 import * as cp from 'child_process';
-import { workspace, ExtensionContext, window, commands, OutputChannel } from 'vscode';
+import { workspace, ExtensionContext, window, commands, LogOutputChannel } from 'vscode';
 import {
   LanguageClient,
   LanguageClientOptions,
@@ -10,7 +10,7 @@ import {
 } from 'vscode-languageclient/node';
 
 let client: LanguageClient | undefined;
-let outputChannel: OutputChannel;
+let outputChannel: LogOutputChannel;
 
 const PROVERS = ['auto', 'z3', 'cvc5', 'vampire'];
 
@@ -75,7 +75,7 @@ function resolveCliBinary(): string {
 }
 
 export function activate(context: ExtensionContext) {
-  outputChannel = window.createOutputChannel('OntoLogic');
+  outputChannel = window.createOutputChannel('OntoLogic', { log: true });
   context.subscriptions.push(outputChannel);
 
   startLanguageClient(context);
@@ -85,7 +85,8 @@ export function activate(context: ExtensionContext) {
     commands.registerCommand('ontologic.restartServer', async () => {
       outputChannel.appendLine('[Extension] Restarting OntoLogic Language Server...');
       if (client) {
-        await client.stop();
+        // stop() rejects when the server never started; a restart must still go ahead.
+        await client.stop().catch(err => outputChannel.appendLine(`[Extension] ${err}`));
         client = undefined;
       }
       startLanguageClient(context);
@@ -162,46 +163,45 @@ export function activate(context: ExtensionContext) {
       child.stdin?.end(`:load ${filePath}\n:unsat\n:quit\n`);
     })
   );
+}
 
-  // LSP Server-backed SMT Commands for Command Palette
-  const executeLspCommand = async (commandName: string, title: string) => {
-    const editor = window.activeTextEditor;
-    if (!editor || editor.document.languageId !== 'ontologic') {
-      window.showWarningMessage('Please open an OntoLogic (.logic) file first.');
-      return;
-    }
-    await editor.document.save();
-    if (!client) {
-      window.showErrorMessage('OntoLogic Language Server is not running.');
-      return;
-    }
-    try {
-      const uri = editor.document.uri.toString();
-      outputChannel.appendLine(`[LSP Command] Executing ${commandName} for ${uri}...`);
-      outputChannel.show(true);
-      const res: any = await client.sendRequest('workspace/executeCommand', {
-        command: commandName,
-        arguments: [uri]
-      });
-      outputChannel.appendLine(`[LSP Command Output: ${commandName}]\n` + JSON.stringify(res, null, 2));
-      if (res && res.status === 'sat') {
-        window.showInformationMessage(`OntoLogic (${title}): Satisfiable (SAT)`);
-      } else if (res && res.status === 'unsat') {
-        window.showErrorMessage(`OntoLogic (${title}): Unsatisfiable (UNSAT)`);
-      } else if (res && res.status === 'error') {
-        window.showErrorMessage(`OntoLogic (${title}) Error: ${res.details || 'Unknown error'}`);
-      }
-    } catch (err) {
-      outputChannel.appendLine(`[LSP Command Error] ${err}`);
-      window.showErrorMessage(`OntoLogic: Failed to execute ${commandName}`);
-    }
-  };
+// Commands the server runs. The language client registers every command the server announces, so
+// registering them here as well makes the client fail to start ("command already exists").
+const SERVER_COMMANDS: Record<string, string> = {
+  'ontologic.solve': 'SMT Consistency',
+  'ontologic.explainUnsat': 'Explain UNSAT',
+  'ontologic.inspectModel': 'Inspect Model'
+};
 
-  context.subscriptions.push(
-    commands.registerCommand('ontologic.solve', () => executeLspCommand('ontologic.solve', 'SMT Consistency')),
-    commands.registerCommand('ontologic.explainUnsat', () => executeLspCommand('ontologic.explainUnsat', 'Explain UNSAT')),
-    commands.registerCommand('ontologic.inspectModel', () => executeLspCommand('ontologic.inspectModel', 'Inspect Model'))
-  );
+// Runs a server command on the active file and shows the answer.
+async function runServerCommand(
+  commandName: string,
+  title: string,
+  send: (command: string, args: any[]) => any
+): Promise<void> {
+  const editor = window.activeTextEditor;
+  if (!editor || editor.document.languageId !== 'ontologic') {
+    window.showWarningMessage('Please open an OntoLogic (.logic) file first.');
+    return;
+  }
+  await editor.document.save();
+  try {
+    const uri = editor.document.uri.toString();
+    outputChannel.appendLine(`[LSP Command] Executing ${commandName} for ${uri}...`);
+    outputChannel.show(true);
+    const res: any = await send(commandName, [uri]);
+    outputChannel.appendLine(`[LSP Command Output: ${commandName}]\n` + JSON.stringify(res, null, 2));
+    if (res && res.status === 'sat') {
+      window.showInformationMessage(`OntoLogic (${title}): Satisfiable (SAT)`);
+    } else if (res && res.status === 'unsat') {
+      window.showErrorMessage(`OntoLogic (${title}): Unsatisfiable (UNSAT)`);
+    } else if (res && res.status === 'error') {
+      window.showErrorMessage(`OntoLogic (${title}) Error: ${res.details || 'Unknown error'}`);
+    }
+  } catch (err) {
+    outputChannel.appendLine(`[LSP Command Error] ${err}`);
+    window.showErrorMessage(`OntoLogic: Failed to execute ${commandName}`);
+  }
 }
 
 function resolveLspBinary(): string {
@@ -262,7 +262,13 @@ function startLanguageClient(context: ExtensionContext) {
     synchronize: {
       fileEvents: workspace.createFileSystemWatcher('**/*.logic')
     },
-    outputChannel: outputChannel
+    outputChannel: outputChannel,
+    middleware: {
+      executeCommand: (command, args, next) => {
+        const title = SERVER_COMMANDS[command];
+        return title ? runServerCommand(command, title, next) : next(command, args);
+      }
+    }
   };
 
   client = new LanguageClient(
@@ -274,6 +280,7 @@ function startLanguageClient(context: ExtensionContext) {
 
   client.start().catch(err => {
     outputChannel.appendLine(`[Extension Error] Failed to start LSP server: ${err}`);
+    window.showErrorMessage('OntoLogic: the language server did not start. See the OntoLogic output channel, and check ontologic.lsp.path.');
   });
 }
 

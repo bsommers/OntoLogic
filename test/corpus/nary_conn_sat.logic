@@ -1,0 +1,10 @@
+; Ground truth: SAT and coherent.
+; expect: sat
+; expect-empty:
+(def-concept A)
+(def-concept B)
+(def-concept C)
+(def-concept D)
+(def-relation r A B)
+(forall (x y) (if (and (r x y) (or (A x) (B x) (C x))) (or (D x) (D y) (C y))))
+(exists (x y) (and (r x y) (A x) (B y)))

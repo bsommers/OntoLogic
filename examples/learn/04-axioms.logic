@@ -1,0 +1,23 @@
+; =========================================================================
+; 04-axioms.logic -- Axioms: forall / implies, bounds, and conditional rules
+; =========================================================================
+; (forall (x) body) binds x universally; body is usually (implies P Q):
+; "whenever P holds for x, Q must also hold for x." (and ...), (or ...),
+; (not ...), (= a b)/(eq a b), and (!= a b) combine predicates inside body.
+
+(def-concept Tank)
+(def-property pressure Tank Integer)
+(def-property valveOpen Tank Boolean)
+
+; A simple bound: every Tank's pressure must stay between 0 and 200.
+(forall (t)
+    (implies (Tank t)
+        (and (gt pressure 0) (lt pressure 200))))
+
+; A conditional rule: the antecedent is a conjunction (and ...), not a
+; single predicate, so the linter keeps it as a standalone rule rather
+; than folding it into a simple bound. Read it as: "if t is a Tank AND
+; its pressure is at least 180, then its valve must be open."
+(forall (t)
+    (implies (and (Tank t) (gte pressure 180))
+        (eq valveOpen True)))

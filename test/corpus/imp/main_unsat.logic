@@ -1,0 +1,6 @@
+; Ground truth: UNSAT. Imported: every Sensor produces a Reading. Here: a Sensor exists and nothing produces anything.
+; expect: unsat
+(import "base.logic")
+(def-concept Probe Sensor)
+(exists (p) (Probe p))
+(forall (x y) (not (produces x y)))

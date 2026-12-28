@@ -1,0 +1,7 @@
+; Ground truth: SAT. ns:Pump and ns_Pump are different concepts.
+; expect: sat
+(namespace ns "http://example.org/ns#")
+(def-concept ns:Pump)
+(def-concept ns_Pump)
+(def-relation feeds ns:Pump ns_Pump)
+(exists (x y) (and (feeds x y) (ns:Pump x) (not (ns_Pump x))))

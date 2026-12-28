@@ -1,0 +1,10 @@
+; =========================================================================
+; 06-import-base.logic -- A base module, meant to be imported
+; =========================================================================
+; This file is intentionally plain: concepts and a property that another
+; file can build on with (import "06-import-base.logic"). See
+; 06-import-user.logic for the importing side.
+
+(def-concept Vehicle)
+(def-concept Car Vehicle)
+(def-property wheelCount Vehicle Integer :default "4")

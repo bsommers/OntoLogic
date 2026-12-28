@@ -60,7 +60,10 @@ emitter or solver runs.
 | `src/IR.hs` | `ModelIR`: resolved classes, properties with bounds, relations, unmapped axioms; warning formatting |
 | `src/Targets.hs` | The `targets` table and `lookupTarget`, shared by CLI and REPL |
 | `src/Emitters/*.hs` | One module per output family (see below) |
-| `src/Solver.hs` | Prover selection, process execution with timeouts, consistency, subsumption, unsat concepts, unsat cores |
+| `src/Solver.hs` | Entry points and prover selection (`backendFor`): consistency, subsumption, unsat concepts, unsat cores |
+| `src/Solver/Types.hs` | Solver options, the shared deadline of a run, the `Backend` record each prover implements |
+| `src/Solver/Process.hs` | Runs an external solver within the deadline and reads its verdicts |
+| `src/Solver/Smt.hs`, `Vampire.hs`, `Native.hs` | One module per kind of prover |
 | `src/FOLTheory.hs` | Builds the instance-level first-order theory used by SMT-LIB and TPTP solver paths |
 | `src/IR/Clausify.hs`, `src/IR/CNF.hs` | Negation normal form, Skolemization and clause types for the native provers |
 | `src/Prover/Resolution.hs`, `Tableau.hs`, `Unification.hs` | Dependency-free resolution prover, tableau prover with counter-models, unification |

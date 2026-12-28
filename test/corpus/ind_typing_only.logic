@@ -1,0 +1,5 @@
+; Ground truth: UNSAT. a is declared an A; nothing is an A.
+; expect: unsat
+(def-concept A)
+(def-individual a A)
+(forall (x) (not (A x)))

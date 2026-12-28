@@ -1,3 +1,4 @@
+; expect: unsat
 (import "../../../examples/domain_mining.logic")
 (forall (s)
     (implies (GasSensor s)

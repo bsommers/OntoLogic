@@ -1,0 +1,21 @@
+; =========================================================================
+; 03-relations.logic -- Binary relations between concepts
+; =========================================================================
+; (def-relation name Domain Range) declares a binary relation: it can hold
+; between an instance of Domain (the first argument) and an instance of
+; Range (the second argument). Relations may add :cardinality just like
+; properties, counting how many Range values one Domain instance may link to.
+
+(def-concept Pump)
+(def-concept PressureSensor)
+
+; One pump may be watched by several pressure sensors (unspecified
+; cardinality defaults to "any number of links").
+(def-relation monitors PressureSensor Pump)
+
+; A relation can also be constrained: each pump has exactly one controller.
+(def-concept Controller)
+(def-relation controls Controller Pump :cardinality 1..1)
+
+; A relation name can appear as a predicate in an axiom, the same way a
+; concept can. 04-axioms.logic shows the axiom shape on properties.

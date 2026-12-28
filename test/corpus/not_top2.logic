@@ -1,0 +1,6 @@
+; Ground truth: SAT and coherent ("implies top (A x) -> B x" style guard written with top).
+; expect: sat
+; expect-empty:
+(def-concept A)
+(def-concept B)
+(forall (x) (implies (and (A x) (not (not top))) (B x)))

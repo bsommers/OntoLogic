@@ -1,0 +1,11 @@
+; Ground truth: SAT and coherent. Active ovens are hot; kilns are active; one inactive cold oven exists.
+; expect: sat
+; expect-empty:
+(def-concept Oven)
+(def-concept Kiln)
+(def-property is_active Oven Boolean)
+(def-property temperature Oven Integer)
+(forall (o) (implies (and (Oven o) (eq is_active True)) (gt temperature 100)))
+(forall (k) (implies (Kiln k) (eq is_active True)))
+(exists (k) (Kiln k))
+(exists (o) (and (Oven o) (eq is_active False) (lt temperature 50)))

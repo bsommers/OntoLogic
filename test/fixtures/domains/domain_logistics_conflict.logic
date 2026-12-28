@@ -1,4 +1,5 @@
 ; Conflict fixture: violates the cold-chain axiom that frozen and chilled goods use different temperature regimes.
+; expect: unsat
 (import "../../../examples/domain_logistics.logic")
 
 ; Assert an individual that is both FrozenGoods and ChilledGoods,

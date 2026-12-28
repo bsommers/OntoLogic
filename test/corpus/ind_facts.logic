@@ -1,0 +1,9 @@
+; Ground truth: SAT and coherent. alice is an Employee, bob is not (from repro_all.sh, D1).
+; expect: sat
+; expect-empty:
+(def-concept Person)
+(def-concept Employee Person)
+(def-individual alice Person)
+(def-individual bob Person)
+(Employee alice)
+(not (Employee bob))

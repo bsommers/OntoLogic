@@ -1,0 +1,9 @@
+; Ground truth: UNSAT. between : A x B x C. The third argument must be a C; C and D are disjoint; a triple with a D third argument exists.
+; expect: unsat
+(def-concept A)
+(def-concept B)
+(def-concept C)
+(def-concept D)
+(def-relation between A B C)
+(forall (x) (implies (C x) (not (D x))))
+(exists (x y z) (and (between x y z) (D z)))

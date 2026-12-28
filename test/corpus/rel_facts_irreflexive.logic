@@ -1,0 +1,9 @@
+; Ground truth: SAT. alice likes bob; likes is irreflexive.
+; expect: sat
+; expect-empty:
+(def-concept Person)
+(def-relation likes Person Person)
+(def-individual alice Person)
+(def-individual bob Person)
+(likes alice bob)
+(forall (x) (not (likes x x)))

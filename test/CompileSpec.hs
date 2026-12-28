@@ -44,6 +44,21 @@ threeLevel = either (error . errorBundlePretty) id . parse parseRegistry "t" . p
     , "(def-relation manages Person Person)"
     ]
 
+-- | Instance-local axioms on a three-level hierarchy: the middle class's check is
+--   inherited by the subclass, which also has its own (IR.InstanceCheck).
+instanceChecked :: Registry
+instanceChecked = either (error . errorBundlePretty) id . parse parseRegistry "t" . pack $ unlines
+    [ "(def-concept Vessel)"
+    , "(def-concept Tank Vessel)"
+    , "(def-concept FuelTank Tank)"
+    , "(def-property capacity Vessel Integer)"
+    , "(def-property level Vessel Float)"
+    , "(def-property sealed Vessel Boolean)"
+    , "(def-property label Vessel String)"
+    , "(forall (x) (implies (and (Tank x) (sealed)) (lte level capacity)))"
+    , "(forall (x) (implies (FuelTank x) (or (not (eq label \"empty\")) (iff (sealed) (eq level 0)))))"
+    ]
+
 -- | Skip locally, but fail where every toolchain is meant to be present. CI sets
 --   ONTOLOGIC_REQUIRE_TOOLCHAINS, so a vanished toolchain breaks the build instead of
 --   quietly turning these guards into no-ops.
@@ -181,6 +196,7 @@ spec = describe "generated code compiles (#25)" $ do
     it "tsc --noEmit accepts the Zod output" $ withTool "npm" $ \npm -> do
         dir <- tmpDir "ts"
         writeFile (dir </> "models.ts") (emitTypeScript threeLevel)
+        writeFile (dir </> "checks.ts") (emitTypeScript instanceChecked)
         writeFile (dir </> "package.json") "{\"name\":\"ontologic-ts-check\",\"private\":true,\"version\":\"0.0.0\"}"
         writeFile (dir </> "tsconfig.json") "{\"compilerOptions\":{\"strict\":true,\"target\":\"ES2020\",\"module\":\"ES2020\",\"moduleResolution\":\"node\",\"noEmit\":true}}"
         (instCode, _, instErr) <- runIn dir npm

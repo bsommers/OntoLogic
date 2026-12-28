@@ -103,8 +103,8 @@ stack exec ontologic-exe -- -i fleet.logic -t openapi -o out/openapi
 ```
 
 ```text
-⚠️  Warning: 1 complex / conditional axiom(s) could not be mapped to TypeScript field constraints:
-fleet.logic:17:2: warning: [WUnmappedAxiom] forall v (Truck(v) implies not Car(v))
+⚠️  Warning: 1 axiom(s) are not enforced by the generated TypeScript code:
+fleet.logic:17:2: warning: [WUnmappedAxiom] ax_1 (tests membership of the instance in Car, which its class does not determine): forall v (Truck(v) implies not Car(v))
 Generated TypeScript/Zod models in out/ts
 ```
 

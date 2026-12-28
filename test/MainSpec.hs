@@ -202,7 +202,9 @@ spec = do
 
     it "reports axioms not sent to the solver (#18)" $ do
       tmp <- (</> "ontologic-18.logic") <$> getTemporaryDirectory
-      writeFile tmp "(def-concept A)\n(definedIn \"a\" \"b\")\n"
+      -- A declared property compared outside any quantifier is legal to lint
+      -- and is exactly what the solver refuses to translate.
+      writeFile tmp "(def-concept A)\n(def-property temperature A Integer)\n(gt temperature 100)\n"
       (_, stdout, _) <- readProcessWithExitCode "stack" ["exec", "ontologic-exe", "--", "-i", tmp, "--solve", "-p", "z3"] ""
       stdout `shouldContain` "not sent to the solver"
 

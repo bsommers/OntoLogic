@@ -76,13 +76,13 @@ Then load `graph.cypher` through the web UI on port 7474 or with `cypher-shell`.
 The extension (`editors/vscode`) adds highlighting, snippets, diagnostics, hover, completion, go-to-definition, rename, formatting, and solver commands. Build and install it:
 
 ```bash
-./editors/vscode/scripts/build_extension.sh     # needs Node.js and npm
+./editors/vscode/scripts/build_extension.sh     # needs Node.js 22 or later and npm
 code --install-extension editors/vscode/ontologic-*.vsix
 ```
 
-The packaged file is named after the version in `editors/vscode/package.json` (1.8.4 for this release).
+The packaged file is named after the version in `editors/vscode/package.json` (1.9.0 for this release).
 
-The extension needs the `ontologic-lsp` binary: put it on `PATH` (for example via `stack install`) or set `ontologic.lsp.path`. See [Editor and LSP](editor-and-lsp.md).
+The extension needs VS Code 1.91 or later and the `ontologic-lsp` binary: put it on `PATH` (for example via `stack install`) or set `ontologic.lsp.path`. See [Editor and LSP](editor-and-lsp.md).
 
 ## Verify the install
 

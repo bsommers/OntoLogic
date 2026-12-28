@@ -1,0 +1,7 @@
+; Ground truth: UNSAT. Some Truck is Electric (typed exists must assert a Truck exists); no Truck is Electric.
+; expect: unsat
+(def-concept Truck)
+(def-concept Electric)
+(def-relation r Truck Electric)
+(exists ((t Truck)) (exists (y) (r t y)))
+(forall (x y) (not (r x y)))

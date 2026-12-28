@@ -100,3 +100,29 @@ spec = describe "JSON Schema Emitter" $ do
         schema `shouldContain` "\"items\":"
         schema `shouldContain` "\"type\": \"string\""
         schema `shouldContain` "\"required\": [\"primary\"]"
+
+    it "adds a root $comment for unmapped axioms but omits it otherwise" $ do
+        let mappedOnlyReg = emptyRegistry
+                { concepts = [("Vehicle", Nothing)]
+                , properties = [Property "speed" "Vehicle" PTInteger]
+                , axioms = [ForAll "v" (Implies (Predicate "Vehicle" [Var "v"])
+                                               (And (Predicate "gte" [Var "speed", Constant "0"])
+                                                    (Predicate "lte" [Var "speed", Constant "120"])))]
+                , relations = []
+                , namespaces = []
+                , imports = []
+                }
+            mappedOnlySchema = emitJsonSchema mappedOnlyReg
+            reg = emptyRegistry
+                { concepts = [("Pump", Nothing), ("Boiler", Nothing)]
+                , properties = [Property "speed" "Pump" PTInteger]
+                , axioms = [ForAll "p" (ForAll "b" (Implies (Predicate "feeds" [Var "p", Var "b"])
+                                                            (Predicate "Pump" [Var "p"])))]
+                , relations = [Relation "feeds" "Pump" "Boiler"]
+                , namespaces = []
+                , imports = []
+                }
+            schema = emitJsonSchema reg
+        mappedOnlySchema `shouldNotContain` "$comment"
+        schema `shouldContain` "\"$comment\""
+        schema `shouldContain` "feeds"

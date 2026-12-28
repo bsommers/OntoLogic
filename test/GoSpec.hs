@@ -86,8 +86,8 @@ spec = describe "Go Emitter" $ do
                 , imports = []
                 }
             goCode = emitGo reg
-        goCode `shouldContain` "if ((m.IsActive == true)) && !((m.Temperature > 100)) {"
-        goCode `shouldContain` "allErrors = append(allErrors, \"Axiom violation:"
+        goCode `shouldContain` "if !(!(m.IsActive == true) || (m.Temperature > 100)) {"
+        goCode `shouldContain` "allErrors = append(allErrors, \"axiom ax_1 violated:"
 
     it "emits nil checks for optional properties and loops for repeated properties in Validate()" $ do
         let reg = emptyRegistry

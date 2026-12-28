@@ -1,0 +1,10 @@
+; Ground truth: SAT, but only with an infinite model (strict order, no greatest element, range stated explicitly).
+; A sound backend may answer SAT or unknown; never UNSAT, and a timeout must be exit 2.
+; expect: sat
+(def-concept N)
+(def-relation lt_ N N)
+(exists (x) (N x))
+(forall (x y) (implies (lt_ x y) (and (N x) (N y))))
+(forall (x) (implies (N x) (exists (y) (lt_ x y))))
+(forall (x y z) (implies (and (lt_ x y) (lt_ y z)) (lt_ x z)))
+(forall (x) (not (lt_ x x)))

@@ -150,3 +150,25 @@ spec = do
       escapeCypherString "it's working" `shouldBe` "it\\'s working"
       escapeCypherString "path\\to\\file" `shouldBe` "path\\\\to\\\\file"
       escapeCypherString "escaped\\'and\\'slashed" `shouldBe` "escaped\\\\\\'and\\\\\\'slashed"
+
+    it "escapes newlines and CRs so a string literal cannot be broken out of" $ do
+      escapeCypherString "line1\nline2" `shouldBe` "line1\\nline2"
+      escapeCypherString "line1\rline2" `shouldBe` "line1\\rline2"
+
+    it "keeps the axiom validation comment on one physical line when the bound has a newline (#injection)" $ do
+      let payload = "DETACH DELETE n"
+          reg = emptyRegistry
+                  { concepts = [("Refrigerator", Nothing)]
+                  , axioms =
+                      [ ForAll "r" (Implies (Predicate "Refrigerator" [Var "r"])
+                                            (Predicate "eq" [Var "mode", Constant ("safe\n" ++ payload)]))
+                      ]
+                  , properties = [Property "mode" "Refrigerator" PTString]
+                  , relations = []
+                  , imports = []
+                  , namespaces = []
+                  }
+          content = emitCypher reg
+          lns = lines content
+      content `shouldNotContain` ("\n" ++ payload)
+      (payload `elem` lns) `shouldBe` False

@@ -12,15 +12,19 @@ import Data.Maybe (isNothing)
 
 import OntoLogic
 import IR (compileRegistry, irUnmappedAxioms)
+import IR.InstanceCheck (planAxioms, planNotEnforced, NotEnforced(..))
 import IR.CNF (formatCNFTheory)
 import IR.Clausify (clausifyTheory)
 import Loader (loadRegistryWithOptions, ontologicVersion)
 import Linter (lintRegistryFindingsWithSource, formatLintFinding, isLintError)
 import REPL (runREPL)
-import GHC.Clock (getMonotonicTime)
 import Solver
     ( checkConsistencyWithOptions
-    , findUnsatConceptsWithOptions
+    , checkCoherenceWithOptions
+    , coherenceMessages
+    , CoherenceReport(..)
+    , startRun
+    , defaultSolverOptions
     , explainUnsatWithOptions
     , untranslatedAxioms
     , usesSmtTheory
@@ -37,7 +41,7 @@ import Solver
     , Prover(..)
     , proverName
     )
-import Targets (lookupTarget, targetHelp, targetEmit, targetLabel, targetName, targetWarnAs, defaultEmitOptions, EmitOptions(..), Neo4jEdition(..), parseNeo4jEdition)
+import Targets (lookupTarget, targetHelp, targetEmit, targetLabel, targetName, targetWarnAs, checksInstanceAxioms, defaultEmitOptions, EmitOptions(..), Neo4jEdition(..), parseNeo4jEdition)
 import LSP (runLSPServer)
 import FOLTheory (promoteFreeConstants)
 import qualified Data.Map as Map
@@ -85,20 +89,20 @@ argsParser = info (helper <*> versionOpt <*> opts) fullDesc
       <*> switch (long "explain-unsat" <> help "Explain UNSAT contradictions via SMT-LIB2 unsatisfiable core extraction")
       <*> switch (long "inspect-model" <> help "Print full SMT model valuation for satisfiable ontologies")
       <*> switch (long "free-constants" <> help "Treat undeclared free variables in axioms as Entity constants")
-      <*> optional (option positiveInt (long "solve-timeout" <> short 'T' <> metavar "SECONDS" <> help "Solver time limit in seconds, a positive integer (enforced for Z3, CVC5, Vampire, and Native)"))
+      <*> optional (option positiveInt (long "solve-timeout" <> short 'T' <> metavar "SECONDS" <> help "Time limit in seconds for the whole solver run, a positive integer (default 60; every prover)"))
       <*> optional (option positiveInt (long "solve-memory" <> metavar "MB" <> help "Solver memory limit in megabytes, a positive integer (Z3 only; ignored with a warning for other provers)"))
       <*> many (strOption (long "lib-path" <> metavar "DIR" <> help "Extra directory searched for imports (repeatable; also $ONTOLOGIC_PATH)"))
       <*> switch (long "allow-absolute-imports" <> help "Permit absolute paths in (import ...) declarations (refused by default)")
 
     versionOpt = infoOption ("ontologic " ++ ontologicVersion) (long "version" <> help "Show version")
 
--- | Reject 0 and negatives: backends disagree on what they mean (Z3 reads -T:0 as
---   "no limit", System.Timeout reads 0 as "already expired").
 neo4jEditionReader :: ReadM String
 neo4jEditionReader = eitherReader $ \s -> case parseNeo4jEdition s of
     Just _  -> Right s
     Nothing -> Left ("unknown Neo4j edition '" ++ s ++ "'; expected community or enterprise")
 
+-- | Reject 0 and negatives: backends disagree on what they mean (Z3 reads -T:0 as
+--   "no limit", System.Timeout reads 0 as "already expired").
 positiveInt :: ReadM Int
 positiveInt = eitherReader $ \s -> case reads s of
     [(n, "")] | n > (0 :: Integer) -> Right (fromInteger (min n 2147483647))
@@ -143,12 +147,11 @@ runSolverCheck isFreeConsts showExplain showModel maybeP maybeTimeout maybeMem r
     case resolveProver maybeP of
         Left msg -> putStrLn msg >> exitFailure
         Right prover -> do
-            started <- getMonotonicTime
-            let effectiveSeconds = maybe defaultSolveTimeoutSeconds clampTimeoutSeconds maybeTimeout
-                solverOpts = SolverOptions
-                    { optTimeoutSeconds = Just effectiveSeconds
-                    , optMemoryLimitMb  = maybeMem
-                    }
+            -- One time limit for the whole run: consistency, unsat core and coherence share it.
+            solverOpts <- startRun defaultSolverOptions
+                { optTimeoutSeconds = Just (maybe defaultSolveTimeoutSeconds clampTimeoutSeconds maybeTimeout)
+                , optMemoryLimitMb  = maybeMem
+                }
             case (maybeMem, prover) of
                 (Just _, Z3) -> return ()
                 (Just _, AutoProver) -> do
@@ -191,32 +194,22 @@ runSolverCheck isFreeConsts showExplain showModel maybeP maybeTimeout maybeMem r
                 putStrLn ("⚠️  " ++ show (length skipped) ++ " axiom(s) were not sent to the solver:")
                 mapM_ (\(ax, why) -> putStrLn ("   - " ++ show ax ++ " (" ++ why ++ ")")) skipped
 
-            -- Coherence: which concepts can have no instance at all?
-            -- The native prover has no process to kill, so the limit is one budget shared by the
-            -- consistency check and the coherence sweep rather than a fresh limit for each.
-            elapsed <- subtract started <$> getMonotonicTime
-            let sharedBudget = prover == NativeProver || (prover == AutoProver && not smtRoute)
-                limit = effectiveSeconds
-                remaining = limit - ceiling elapsed
-            coh <- if sharedBudget && remaining < 1
-                then return (Left "the time limit was used up before the concept check could start")
-                else findUnsatConceptsWithOptions
-                        (if sharedBudget then solverOpts { optTimeoutSeconds = Just remaining } else solverOpts)
-                        prover reg
+            -- Coherence: which concepts can have no instance at all? Uses the time that is left.
+            coh <- checkCoherenceWithOptions solverOpts prover reg
             coherenceCode <- case coh of
                 Left err -> do
                     putStrLn ("⚠️  Concept coherence check could not run: " ++ err)
                     return (ExitFailure 2)
-                Right [] -> do
-                    putStrLn "✅ All concepts are satisfiable (0 empty concepts)."
-                    return ExitSuccess
-                Right empties -> do
-                    putStrLn ("❌ Unsatisfiable / empty concept(s): " ++ unwords empties)
-                    return (ExitFailure 1)
+                Right report -> do
+                    mapM_ putStrLn (coherenceMessages report)
+                    return $ case report of
+                        CoherenceReport [] _ [] -> ExitSuccess
+                        CoherenceReport [] _ _  -> ExitFailure 2
+                        _                       -> ExitFailure 1
             -- An all-clear from a backend without arithmetic can miss numeric conflicts: say so.
             let allClear = case (res, coh) of
                     (Sat _, _)    -> True
-                    (_, Right []) -> True
+                    (_, Right (CoherenceReport [] _ [])) -> True
                     _             -> False
             if allClear
                 then arithmeticCaveat prover reg >>= mapM_ (\w -> hPutStrLn stderr ("⚠️  " ++ w))
@@ -237,7 +230,9 @@ processTarget showWarn tbl t out jPkg bIri nEd doRender reg =
             let warnLabel = if showWarn
                             then Just (maybe (targetName tgt) id (targetWarnAs tgt))
                             else targetWarnAs tgt
-            mapM_ (\lbl -> warnUnmappedAxioms tbl lbl reg) warnLabel
+            mapM_ (\lbl -> if checksInstanceAxioms tgt
+                               then warnNotEnforced tbl lbl reg
+                               else warnUnmappedAxioms tbl lbl reg) warnLabel
             let edition = case nEd of
                     Just s  -> maybe Neo4jEnterprise id (parseNeo4jEdition s)
                     Nothing -> Neo4jEnterprise
@@ -271,6 +266,22 @@ warnUnmappedAxioms tbl label reg = do
                         Nothing -> "   - "
                 putStrLn $ posPrefix ++ formatFOL ax
                 ) unmapped
+
+-- | For targets that check instance-local axioms: name each axiom the generated
+--   code does not check, and why.
+warnNotEnforced :: SourceTable -> String -> Registry -> IO ()
+warnNotEnforced tbl label reg = do
+    let nes = planNotEnforced (planAxioms reg)
+    if null nes
+        then return ()
+        else do
+            putStrLn $ "⚠️  Warning: " ++ show (length nes) ++ " axiom(s) are not enforced by the generated " ++ label ++ " code:"
+            mapM_ (\ne -> do
+                let posPrefix = case Map.lookup ("axiom:" ++ show (neAxiom ne)) tbl of
+                        Just p  -> formatSourcePos p ++ ": warning: [WUnmappedAxiom] "
+                        Nothing -> "   - "
+                putStrLn $ posPrefix ++ neName ne ++ " (" ++ neReason ne ++ "): " ++ formatFOL (neAxiom ne)
+                ) nes
 
 -- Helpers for rendering
 renderMermaid :: String -> IO ()

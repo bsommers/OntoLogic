@@ -1,0 +1,6 @@
+; Ground truth: SAT and coherent. Disjointness written as "implies ... false".
+; expect: sat
+; expect-empty:
+(def-concept Cat)
+(def-concept Dog)
+(forall (x) (implies (and (Cat x) (Dog x)) false))

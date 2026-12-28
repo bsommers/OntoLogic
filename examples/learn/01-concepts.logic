@@ -1,0 +1,26 @@
+; =========================================================================
+; 01-concepts.logic -- Taxonomy: the simplest OntoLogic program
+; =========================================================================
+; (def-concept Name) declares a concept (a class/category) with no parent.
+; (def-concept Name Parent) declares a concept that specializes Parent:
+; every instance of Name is also an instance of Parent (is-a / subclass).
+;
+; BFO note: a "concept" here is usually a Continuant (something that
+; persists through time, like an object or a role) rather than an
+; Occurrent (something that happens, like a process). This file keeps
+; both ideas as plain concepts so a beginner can see the taxonomy shape
+; before worrying about that distinction -- see docs/learn/README.md.
+
+; A root concept: the top of this small taxonomy.
+(def-concept Asset)
+
+; Two direct children of Asset.
+(def-concept Sensor Asset)
+(def-concept Actuator Asset)
+
+; A child of a child: TemperatureSensor is-a Sensor is-a Asset.
+; Linting confirms this chain has no cycles (A -> B -> ... -> A).
+(def-concept TemperatureSensor Sensor)
+
+; A second branch under Actuator.
+(def-concept Valve Actuator)

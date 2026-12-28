@@ -1,0 +1,6 @@
+; Ground truth: UNSAT. Freezer temperature must be <= -20 and a Freezer at -10 exists.
+; expect: unsat
+(def-concept Freezer)
+(def-property temp Freezer Integer)
+(forall (f) (implies (Freezer f) (lte temp -20)))
+(exists (f) (and (Freezer f) (gte temp -10)))

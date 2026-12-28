@@ -1,6 +1,5 @@
 plugins {
     java
-    id("org.jetbrains.kotlin.jvm") version "1.9.24"
 }
 
 allprojects {
@@ -44,10 +43,5 @@ subprojects {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile> {
-        kotlinOptions {
-            jvmTarget = "17"
-        }
-    }
 }
 

@@ -151,6 +151,23 @@ spec = do
         Right _ -> expectationFailure "Expected missing import error"
         Left err -> err `shouldContain` "Import not found: non_existent.logic"
 
+  describe "Import sandboxing (search-root containment)" $ do
+    it "resolves an import that stays inside the importing file's directory" $ do
+      sysTmp <- getTemporaryDirectory
+      let sandbox = sysTmp </> "ontologic_import_sandbox_ok"
+      createDirectoryIfMissing True sandbox
+      let depFile = sandbox </> "base.logic"
+          mainFile = sandbox </> "main.logic"
+      TIO.writeFile depFile "(def-concept Asset)"
+      TIO.writeFile mainFile "(import \"base.logic\")\n(def-concept Sensor Asset)"
+
+      loadRes <- loadRegistryWithImports mainFile
+      removeDirectoryRecursive sandbox
+
+      case loadRes of
+        Left err -> expectationFailure err
+        Right reg -> map fst (concepts reg) `shouldContain` ["Sensor", "Asset"]
+
   describe "Multi-Namespace OWL Emitter" $ do
     it "emits custom XML namespaces in RDF/OWL root tag" $ do
       let reg = emptyRegistry

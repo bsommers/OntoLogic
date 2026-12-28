@@ -64,6 +64,8 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
                     , relations = []
                     , namespaces = []
                     , imports = []
+                    -- A named member: bounds on an empty class are satisfiable (it is just empty).
+                    , individuals = [("s1", Just "Sensor")]
                     }
             res <- checkConsistencyWith Z3 reg
             res `shouldBe` Unsat
@@ -107,6 +109,8 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
                     , relations = []
                     , namespaces = []
                     , imports = []
+                    -- A named member: bounds on an empty class are satisfiable (it is just empty).
+                    , individuals = [("a1", Just "Alarm")]
                     }
             res <- checkConsistencyWith CVC5 reg
             res `shouldBe` Unsat
@@ -561,7 +565,7 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
                 Nothing -> pendingWith "sleep not found in PATH"
                 Just _ -> do
                     let opts = defaultSolverOptions { optTimeoutSeconds = Just 1 }
-                    r <- timeout ((1 + wallClockGraceSeconds + 5) * 1000000) (runBinary opts "sleep" "sleep" ["60"] "")
+                    r <- timeout ((1 + wallClockGraceSeconds + 5) * 1000000) (runBinary opts "sleep" "sleep" (const ["60"]) "")
                     case r of
                         Nothing -> expectationFailure "wall-clock limit did not fire"
                         Just res -> fmap (take 7) res `shouldBe` Right "unknown"

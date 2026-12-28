@@ -1,0 +1,8 @@
+; Ground truth: UNSAT. a is declared an A; every A has an r-successor; r is empty.
+; expect: unsat
+(def-concept A)
+(def-concept B)
+(def-relation r A B)
+(def-individual a A)
+(forall (x) (implies (A x) (exists (y) (r x y))))
+(forall (x y) (not (r x y)))

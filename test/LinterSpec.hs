@@ -43,6 +43,16 @@ spec = describe "lint findings carry their symbol (#27)" $ do
                 }
         map lintSymbol (lintRegistryFindings reg) `shouldContain` [Just "Device"]
 
+    it "flags two distinct declared names that sanitize to the same identifier" $ do
+        let reg = emptyRegistry { concepts = [("Device-Unit", Nothing), ("Device_Unit", Nothing)] }
+            messages = lintRegistry reg
+        messages `shouldSatisfy` any (\m -> "Device-Unit" `isInfixOf` m && "Device_Unit" `isInfixOf` m && "collide" `isInfixOf` m)
+
+    it "does not flag a punctuated name with no sanitized twin" $ do
+        let reg = emptyRegistry { concepts = [("bfo:Process", Nothing)] }
+            messages = lintRegistry reg
+        messages `shouldSatisfy` all (not . isInfixOf "collide")
+
     it "keeps lintRegistry's messages unchanged" $ do
         let reg = emptyRegistry { concepts = [("Pump", Just "bfo:Process")] }
         lintRegistry reg `shouldBe` ["Undeclared parent concept: bfo:Process referenced by Pump"]
@@ -201,6 +211,47 @@ spec = describe "lint findings carry their symbol (#27)" $ do
                     }
             checkConceptCoherence reg "Valid" `shouldSatisfy` (\res -> case res of SatConsistent _ -> True; _ -> False)
             checkConceptCoherence reg "Void" `shouldSatisfy` (\res -> case res of SatContradiction _ -> True; _ -> False)
+
+    describe "undeclared axiom names (hooked from checkSymbolIntegrity)" $ do
+        it "flags an undeclared property name used in a comparison" $ do
+            let reg = emptyRegistry
+                    { concepts = [("Device", Nothing)]
+                    , axioms = [ ForAll "x" (Implies (Predicate "Device" [Var "x"])
+                                    (Predicate "gt" [Var "temperture", Constant "100"])) ]
+                    }
+                messages = lintRegistry reg
+            messages `shouldSatisfy` any (\m -> "temperture" `isInfixOf` m && "Undeclared" `isInfixOf` m)
+
+        it "does not flag a declared property name used in a comparison" $ do
+            let reg = emptyRegistry
+                    { concepts = [("Device", Nothing)]
+                    , properties = [Property "temperature" "Device" PTInteger]
+                    , axioms = [ ForAll "x" (Implies (Predicate "Device" [Var "x"])
+                                    (Predicate "gt" [Var "temperature", Constant "100"])) ]
+                    }
+                messages = lintRegistry reg
+            messages `shouldSatisfy` all (not . isInfixOf "Undeclared")
+
+        it "flags an undeclared relation/concept/property name used as a predicate operator" $ do
+            let reg = emptyRegistry
+                    { concepts = [("User", Nothing)]
+                    , individuals = [("AdminPanel", Nothing)]
+                    , axioms = [ ForAll "n" (Implies (Predicate "User" [Var "n"])
+                                    (Predicate "can_access" [Var "n", Constant "AdminPanel"])) ]
+                    }
+                messages = lintRegistry reg
+            messages `shouldSatisfy` any (\m -> "can_access" `isInfixOf` m && "Undeclared" `isInfixOf` m)
+
+        it "does not flag a declared relation and individual used the same way" $ do
+            let reg = emptyRegistry
+                    { concepts = [("User", Nothing), ("Panel", Nothing)]
+                    , relations = [Relation "can_access" "User" "Panel"]
+                    , individuals = [("AdminPanel", Just "Panel")]
+                    , axioms = [ ForAll "n" (Implies (Predicate "User" [Var "n"])
+                                    (Predicate "can_access" [Var "n", Constant "AdminPanel"])) ]
+                    }
+                messages = lintRegistry reg
+            messages `shouldSatisfy` all (not . isInfixOf "Undeclared")
 
   where
     countOcc needle hay = length [ () | i <- [0 .. length hay - length needle], take (length needle) (drop i hay) == needle ]

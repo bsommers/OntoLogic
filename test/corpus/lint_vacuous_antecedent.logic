@@ -1,0 +1,7 @@
+; Ground truth: SAT and coherent (the rule is vacuous but harmless).
+; expect: sat
+; expect-empty:
+(def-concept Oven)
+(def-concept Alarm)
+(def-property temp Oven Integer)
+(forall (o) (implies (and (Oven o) (gt temp 100) (lt temp 50)) (Alarm o)))

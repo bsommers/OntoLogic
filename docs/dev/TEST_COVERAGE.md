@@ -3,6 +3,11 @@
 **Coverage last measured:** 2026-10-18 at 685 Hspec examples. It has not been re-measured since; the percentages below are that snapshot, not the 770-example suite at 8a6ae1a (v1.8.3).  
 **Tooling used:** Haskell Program Coverage (HPC 0.6.1.0 via `stack test --coverage`), JUnit 5 (Gradle 8.4)
 
+> **Not re-measured (2026-12-03):** The test-case counts and per-module tables below, and the 75%
+> expression-coverage figure, are from the 2026-10-18 HPC run and were not re-measured as of this
+> date. A 2026-12-02 `stack test` run recorded 687 examples, 4 environmental failures, 6 pending;
+> HPC was not re-run alongside it.
+
 ---
 
 ## 1. Test Suite Inventory

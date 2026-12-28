@@ -1,0 +1,7 @@
+; Ground truth: UNSAT. A Boiler is a Vessel (pressure <= 100) and a Boiler with pressure 150 exists.
+; expect: unsat
+(def-concept Vessel)
+(def-concept Boiler Vessel)
+(def-property pressure Vessel Integer)
+(forall (v) (implies (Vessel v) (lte pressure 100)))
+(exists (b) (and (Boiler b) (eq pressure 150)))

@@ -1,0 +1,6 @@
+; Ground truth: UNSAT. Everyone has a boss; someone has no boss at all.
+; expect: unsat
+(def-concept P)
+(def-relation boss P P)
+(forall (x) (implies (P x) (exists (y) (boss x y))))
+(exists (x) (and (P x) (forall (y) (not (boss x y)))))

@@ -5,7 +5,7 @@ cabal-version: 1.12
 -- see: https://github.com/sol/hpack
 
 name:           ontologic
-version:        1.8.4
+version:        1.9.0
 homepage:       https://github.com/bsommers/OntoLogic#readme
 bug-reports:    https://github.com/bsommers/OntoLogic/issues
 author:         OntoLogic Team
@@ -62,6 +62,7 @@ library
       IR
       IR.Clausify
       IR.CNF
+      IR.InstanceCheck
       Linter
       Linter.SAT
       Loader
@@ -74,6 +75,11 @@ library
       Prover.Unification
       REPL
       Solver
+      Solver.Native
+      Solver.Process
+      Solver.Smt
+      Solver.Types
+      Solver.Vampire
       Targets
   other-modules:
       Paths_ontologic
@@ -118,6 +124,7 @@ executable ontologic-exe
       IR
       IR.Clausify
       IR.CNF
+      IR.InstanceCheck
       Linter
       Linter.SAT
       Loader
@@ -129,6 +136,11 @@ executable ontologic-exe
       Prover.Unification
       REPL
       Solver
+      Solver.Native
+      Solver.Process
+      Solver.Smt
+      Solver.Types
+      Solver.Vampire
       Targets
       Paths_ontologic
   hs-source-dirs:
@@ -182,9 +194,12 @@ test-suite ontologic-test
       CNFSpec
       CompileSpec
       ComplianceGRCSpec
+      CorpusRunner
+      CorpusSpec
       CppSpec
       D2Spec
       DocSamplesSpec
+      DomainDepthSpec
       DomainExamplesSpec
       EcosystemSpec
       EcosystemUnifiedSpec
@@ -198,10 +213,12 @@ test-suite ontologic-test
       IndividualTypesSpec
       IndustrialBenchmarkSpec
       InheritedBoundsSpec
+      InstanceCheckSpec
       IriSpec
       IRSpec
       JavaSpec
       JsonSchemaSpec
+      LanguageGuideSpec
       LinterSpec
       LintSoundnessSpec
       LSPSpec
@@ -222,6 +239,7 @@ test-suite ontologic-test
       RelationSpec
       REPLSpec
       ResolutionSpec
+      RunBudgetSpec
       RustSpec
       ShaclSpec
       SMTSpec
@@ -230,6 +248,7 @@ test-suite ontologic-test
       SqlSpec
       StandardLibrarySpec
       TableauSpec
+      TableauStatusSpec
       TargetsSpec
       TelemetryMonitoringSpec
       ThreatModelingSpec

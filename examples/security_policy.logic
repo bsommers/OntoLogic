@@ -1,11 +1,10 @@
 (def-concept NetworkNode)
 (def-concept TrustedNode NetworkNode)
 (def-concept UntrustedNode NetworkNode)
-
 (def-relation can_access NetworkNode NetworkNode)
 
 ; The protected resource must be declared, or the axiom below cannot be sent to the solver.
-(def-individual AdminPanel NetworkNode)
+(def-individual AdminPanel TrustedNode)
 
 ; Logic: UntrustedNodes cannot communicate with the AdminPanel
 (forall (n) 

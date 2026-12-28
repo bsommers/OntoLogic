@@ -43,3 +43,10 @@
   (implies (sigma:SigmaRule r)
            (and (gte sigma:false_positive_risk 0.0)
                 (lte sigma:false_positive_risk 1.0))))
+
+;; Critical-level rules must keep false positive risk low
+(forall (r lvl)
+  (implies (and (sigma:SigmaRule r)
+                (sigma:CriticalLevel lvl)
+                (sigma:has_detection_level r lvl))
+           (lte sigma:false_positive_risk 0.2)))

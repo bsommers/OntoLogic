@@ -1,0 +1,7 @@
+; Ground truth: UNSAT. drives : Driver x Vehicle, Driver and Vehicle disjoint, something drives itself.
+; expect: unsat
+(def-concept Driver)
+(def-concept Vehicle)
+(def-relation drives Driver Vehicle)
+(forall (x) (implies (Driver x) (not (Vehicle x))))
+(exists (x) (drives x x))

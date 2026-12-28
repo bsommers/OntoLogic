@@ -1,0 +1,6 @@
+; Ground truth: SAT. Everyone has a boss; nobody is everyone's boss.
+; expect: sat
+(def-concept P)
+(def-relation boss P P)
+(forall (x) (implies (P x) (exists (y) (boss x y))))
+(forall (y) (exists (x) (and (P x) (not (boss x y)))))

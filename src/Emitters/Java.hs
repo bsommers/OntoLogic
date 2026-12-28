@@ -2,8 +2,9 @@ module Emitters.Java where
 
 import OntoLogic
 import IR
+import IR.InstanceCheck
 import Data.Char (toUpper)
-import Text.Read (readMaybe)
+import Data.List (nub)
 
 emitJava :: Registry -> [(String, String)]
 emitJava = emitJavaWithPackage "ontologic.generated"
@@ -11,76 +12,86 @@ emitJava = emitJavaWithPackage "ontologic.generated"
 emitJavaWithPackage :: String -> Registry -> [(String, String)]
 emitJavaWithPackage pkg reg =
     let modelIR = compileRegistry reg
-    in map (\cls -> (sanitizeIdent (compClassName cls), emitJavaClass pkg cls)) (irClasses modelIR)
+        plan = planAxioms reg
+    in map (\cls -> (sanitizeIdent (compClassName cls), emitJavaClass pkg (checksForClass plan (compClassName cls)) cls)) (irClasses modelIR)
 
-emitJavaClass :: String -> CompiledClass -> String
-emitJavaClass pkg cls =
+-- | Comment for package-info.java naming each axiom the classes do not check.
+javaNotEnforcedComment :: Registry -> String
+javaNotEnforcedComment = notEnforcedComment "//" . planNotEnforced . planAxioms
+
+emitJavaClass :: String -> [InstanceCheck] -> CompiledClass -> String
+emitJavaClass pkg checks cls =
     "package " ++ pkg ++ ";\n" ++
     "import jakarta.validation.constraints.*;\n" ++
-    (if null (compEnforced cls) then "" else "import java.util.Objects;\n") ++
+    (if null checks then "" else "import java.util.Objects;\n") ++
     "\n" ++
     "public class " ++ sanitizeIdent (compClassName cls) ++ maybe "" (\p -> " extends " ++ sanitizeIdent p) (compParentClass cls) ++ " {\n" ++
     concatMap (emitFieldOrGetter (compClassName cls)) (compProperties cls) ++
-    concatMap (emitJavaConditionalConstraint (compClassName cls)) (zip [1..] (compEnforced cls)) ++
+    concatMap emitJavaCheck checks ++
     "}\n"
 
--- | The method name carries the class name: a subclass that reused "isValidConstraint1" would
---   override the inherited method and the parent's conditionals would stop being checked.
-emitJavaConditionalConstraint :: Name -> (Int, ConditionalConstraint) -> String
-emitJavaConditionalConstraint cName (idx, ax) =
-    "    @AssertTrue(message = \"Constraint failed: " ++ escapeJava (condDescription ax) ++ "\")\n" ++
-    "    public boolean isValidConstraint_" ++ sanitizeIdent cName ++ "_" ++ show idx ++ "() {\n" ++
-    (case condPremise ax of
-        Top -> "        return " ++ emitJavaExpr (condConclusion ax) ++ ";\n"
-        pre -> "        if (" ++ emitJavaExpr pre ++ ") {\n" ++
-               "            return " ++ emitJavaExpr (condConclusion ax) ++ ";\n" ++
-               "        }\n" ++
-               "        return true;\n") ++
-    "    }\n\n"
+-- | One Bean Validation @AssertTrue per enforced axiom; subclasses inherit it.
+--   A null field is reported by @NotNull, so the check passes on it.
+emitJavaCheck :: InstanceCheck -> String
+emitJavaCheck chk =
+    let nullable = nub [ f | f <- checkFields (checkExpr chk), fieldType f /= PTBoolean, not (fieldOptional f) ]
+        guard = if null nullable then "" else
+            "        if (" ++ foldr1 (\a b -> a ++ " || " ++ b) [ getter f ++ " == null" | f <- nullable ] ++ ") {\n" ++
+            "            return true;\n" ++
+            "        }\n"
+    in concatMap (\l -> "    // " ++ l ++ "\n") (checkCommentLines chk) ++
+       "    @AssertTrue(message = \"axiom " ++ checkName chk ++ " violated: " ++ escapeJava (checkSource chk) ++ "\")\n" ++
+       "    public boolean is" ++ capitalize (checkName chk) ++ "Satisfied() {\n" ++
+       guard ++
+       "        return " ++ emitJavaCheckExpr (checkExpr chk) ++ ";\n" ++
+       "    }\n\n"
 
--- | Total on what 'IR.normalizeCondition' produces; anything else was kept out upstream and
---   fails loudly here instead of becoming a check that cannot fail. Fields are read through
---   their getters: a property declared on an ancestor is private to the ancestor.
-emitJavaExpr :: FOL -> String
-emitJavaExpr (Predicate op [Var prop, Constant val]) | op `elem` comparisonOps = emitJavaBinary op prop val
-emitJavaExpr (Predicate flag []) =
-    let fld = javaGetter flag
-    in "(\"True\".equalsIgnoreCase(String.valueOf(" ++ fld ++ ")) || Boolean.TRUE.equals(" ++ fld ++ "))"
-emitJavaExpr (And p1 p2) = "(" ++ emitJavaExpr p1 ++ " && " ++ emitJavaExpr p2 ++ ")"
-emitJavaExpr (Or p1 p2)  = "(" ++ emitJavaExpr p1 ++ " || " ++ emitJavaExpr p2 ++ ")"
-emitJavaExpr (Not p)     = "!(" ++ emitJavaExpr p ++ ")"
-emitJavaExpr Top         = "true"
-emitJavaExpr Bottom      = "false"
-emitJavaExpr other       = error ("Java emitter: untranslatable conditional " ++ formatFOL other)
+checkFields :: CheckExpr -> [Field]
+checkFields = foldCheck CheckAlg
+    { algTrue = [], algFalse = []
+    , algPresent = const []
+    , algBool = \f -> [f]
+    , algCompare = \_ a b -> [ f | OField f <- [a, b] ]
+    , algAnd = (++), algOr = (++), algNot = id, algImplies = (++), algIff = (++)
+    }
 
-javaGetter :: Name -> String
-javaGetter prop = "this.get" ++ capitalize (sanitizeIdent prop) ++ "()"
+getter :: Field -> String
+getter f = "get" ++ capitalize (sanitizeIdent (fieldName f)) ++ "()"
 
-emitJavaBinary :: String -> Name -> String -> String
-emitJavaBinary op prop val =
-    let fld = javaGetter prop
-    in case op of
-        "eq" | val `elem` ["True", "true"]   -> "(\"True\".equalsIgnoreCase(String.valueOf(" ++ fld ++ ")) || Boolean.TRUE.equals(" ++ fld ++ "))"
-             | val `elem` ["False", "false"] -> "(\"False\".equalsIgnoreCase(String.valueOf(" ++ fld ++ ")) || Boolean.FALSE.equals(" ++ fld ++ "))"
-             | isNumber val                  -> "(" ++ fld ++ " != null && " ++ fld ++ " == " ++ val ++ ")"
-             | otherwise                     -> "Objects.equals(" ++ fld ++ ", \"" ++ escapeJava val ++ "\")"
-        "ne" | val `elem` ["True", "true"]   -> "(!\"True\".equalsIgnoreCase(String.valueOf(" ++ fld ++ ")) && !Boolean.TRUE.equals(" ++ fld ++ "))"
-             | val `elem` ["False", "false"] -> "(!\"False\".equalsIgnoreCase(String.valueOf(" ++ fld ++ ")) && !Boolean.FALSE.equals(" ++ fld ++ "))"
-             | isNumber val                  -> "(" ++ fld ++ " == null || " ++ fld ++ " != " ++ val ++ ")"
-             | otherwise                     -> "!Objects.equals(" ++ fld ++ ", \"" ++ escapeJava val ++ "\")"
-        "gt"  -> "(" ++ fld ++ " != null && " ++ fld ++ " > " ++ val ++ ")"
-        "gte" -> "(" ++ fld ++ " != null && " ++ fld ++ " >= " ++ val ++ ")"
-        "lt"  -> "(" ++ fld ++ " != null && " ++ fld ++ " < " ++ val ++ ")"
-        "lte" -> "(" ++ fld ++ " != null && " ++ fld ++ " <= " ++ val ++ ")"
-        _     -> error ("Java emitter: unknown comparison " ++ op)
+emitJavaCheckExpr :: CheckExpr -> String
+emitJavaCheckExpr = foldCheck CheckAlg
+    { algTrue    = "true"
+    , algFalse   = "false"
+    -- A boolean property is a primitive in the generated class, so it is never null.
+    , algPresent = \f -> if fieldType f == PTBoolean then "true" else "(" ++ getter f ++ " != null)"
+    , algBool    = \f -> "(" ++ getter f ++ " == true)"
+    , algCompare = compareJava
+    , algAnd     = \a b -> "(" ++ a ++ " && " ++ b ++ ")"
+    , algOr      = \a b -> "(" ++ a ++ " || " ++ b ++ ")"
+    , algNot     = \a -> "!" ++ a
+    , algImplies = \a b -> "(!" ++ a ++ " || " ++ b ++ ")"
+    , algIff     = \a b -> "(" ++ a ++ " == " ++ b ++ ")"
+    }
+  where
+    isStringSide (OField f) = fieldType f == PTString
+    isStringSide (OLit (LitString _)) = True
+    isStringSide _ = False
+    compareJava op a b
+        | isStringSide a || isStringSide b = case op of
+            OpNe -> "!Objects.equals(" ++ operand a ++ ", " ++ operand b ++ ")"
+            _    -> "Objects.equals(" ++ operand a ++ ", " ++ operand b ++ ")"
+        | otherwise = "(" ++ operand a ++ " " ++ compOpSymbol op ++ " " ++ operand b ++ ")"
+    -- Boxed numbers compare by value once unboxed to double.
+    operand (OField f)
+        | fieldType f `elem` [PTInteger, PTFloat, PTDouble] = getter f ++ ".doubleValue()"
+        | otherwise = getter f
+    operand (OLit l) = case l of
+        LitString str -> "\"" ++ escapeJava str ++ "\""
+        LitBool b     -> if b then "true" else "false"
+        _             -> maybe "0" id (literalText l)
 
 escapeJava :: String -> String
 escapeJava = escapeTargetString
-
-isNumber :: String -> Bool
-isNumber s = case (readMaybe s :: Maybe Double) of
-    Just _  -> True
-    Nothing -> False
 
 capitalize :: String -> String
 capitalize [] = []

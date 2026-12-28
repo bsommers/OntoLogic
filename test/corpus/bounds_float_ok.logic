@@ -1,0 +1,8 @@
+; Ground truth: SAT and coherent (a Float can be > 5 and < 6).
+; expect: sat
+; expect-empty:
+(def-concept Tank)
+(def-property level Tank Float)
+(forall (t) (implies (Tank t) (gt level 5)))
+(forall (t) (implies (Tank t) (lt level 6)))
+(exists (t) (Tank t))

@@ -56,6 +56,7 @@ Contradictions can be reported twice (once per operand order); fix the first and
 | `Unknown prover 'x'. Valid options: z3, cvc5, vampire, native, auto` | Bad `-p` value |
 | `⚠️ --solve-memory is not supported by CVC5 and is ignored.` | Memory limits apply to Z3 only |
 | `⚠️ The native prover checks this theory without arithmetic: ...` (or `Vampire checks ...`) | The ontology uses `gt`, `gte`, `lt` or `lte`, and the all-clear came from `native` or `vampire`. It can miss a conflict that needs arithmetic. Re-run with `-p z3` or `-p cvc5`. See [below](#sat-from-one-prover-unsat-from-another) |
+| `N of M concept(s) could not be decided` | Exit 2 (1 if an empty concept was also found). The time ran out or the solver gave up on the concepts listed below the message; the others were decided. Raise `-T` or try another prover |
 | `Concept coherence check could not run: ...` | Exit 2; the second solver step failed. Usually the same cause as an adjacent solver error |
 | `Native resolution prover timed out / step limit / clause limit exceeded` | The built-in prover gave up (reported as unknown). Use `z3` or `cvc5` |
 
@@ -77,7 +78,7 @@ OntoLogic flags the answers this affects. When the ontology uses `gt`, `gte`, `l
 
 | Symptom | Cause and fix |
 |---------|---------------|
-| `⚠️ Warning: N complex / conditional axiom(s) could not be mapped...` | Expected for disjointness, existential, and relational axioms. Enforce them elsewhere or ignore |
+| `⚠️ Warning: N complex / conditional axiom(s) could not be mapped...` or `... are not enforced by the generated ... code` | Expected for disjointness, existential, and relational axioms. Enforce them elsewhere or ignore |
 | No warning for `owl`, `shacl`, `smt`, `neo4j`, ... | They do not warn by default; add `--warn-unmapped` |
 | Output file overwritten | File names are fixed per target; use a separate `-o` directory per ontology |
 | `mmdc ... not found or failed` / `d2 CLI not found or failed` | Install the renderer or drop `--render`; see [Visualization](visualization.md) |

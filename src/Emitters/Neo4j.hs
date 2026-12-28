@@ -81,7 +81,14 @@ escapeCypherString :: String -> String
 escapeCypherString [] = []
 escapeCypherString ('\'':cs) = "\\'" ++ escapeCypherString cs
 escapeCypherString ('\\':cs) = "\\\\" ++ escapeCypherString cs
+escapeCypherString ('\n':cs) = "\\n" ++ escapeCypherString cs
+escapeCypherString ('\r':cs) = "\\r" ++ escapeCypherString cs
 escapeCypherString (c:cs) = c : escapeCypherString cs
+
+-- | Flatten a value destined for a single-line "//" comment: a bare newline or CR
+-- would end the comment early and let the next line execute as Cypher (security fix).
+sanitizeCommentPiece :: String -> String
+sanitizeCommentPiece = map (\c -> if c == '\n' || c == '\r' then ' ' else c)
 
 emitConstraint :: Property -> String
 emitConstraint p = 
@@ -96,7 +103,8 @@ emitAuditQuery :: Registry -> Name -> (String, String, String) -> String
 emitAuditQuery reg conceptName (prop, op, val) =
     let cypherOp = mapCypherOp op
         cypherVal = formatCypherValue reg prop val
-    in "// Axiom validation: " ++ conceptName ++ " " ++ prop ++ " " ++ op ++ " " ++ val ++ "\n" ++
+    in "// Axiom validation: " ++ sanitizeCommentPiece conceptName ++ " " ++ sanitizeCommentPiece prop ++
+       " " ++ sanitizeCommentPiece op ++ " " ++ sanitizeCommentPiece val ++ "\n" ++
        "MATCH (n:" ++ cypherLabel conceptName ++ ") WHERE NOT (n." ++ cypherLabel prop ++ " " ++ cypherOp ++ " " ++ cypherVal ++ ") RETURN elementId(n) AS invalid_node_id;\n"
 
 mapCypherOp :: String -> String

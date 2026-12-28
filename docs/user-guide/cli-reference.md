@@ -33,11 +33,11 @@ ontologic-exe [-i|--input FILE] [-t|--target TARGET] [-o|--output PATH]
 | `--explain-unsat` | | With `--solve`: on UNSAT print the unsatisfiable core |
 | `--inspect-model` | | With `--solve`: on SAT print the full model valuation |
 | `--free-constants` | | Treat undeclared free variables in axioms as `Entity` constants (applied before linting and solving) |
-| `-T`, `--solve-timeout` | SECONDS | Positive integer. Enforced for z3, cvc5, vampire, and native. Default 60 seconds when not given; very large values are clamped |
+| `-T`, `--solve-timeout` | SECONDS | Positive integer. One limit for the whole run on every backend: the consistency check, the unsat core and the concept check share it. Default 60 seconds when not given; very large values are clamped |
 | `--solve-memory` | MB | Positive integer. Z3 only; ignored with a warning for other provers |
 | `--lib-path` | DIR | Extra import search directory; repeatable. Also `$ONTOLOGIC_PATH` |
 | `--allow-absolute-imports` | | Allow `(import "/abs/path/file.logic")`. Without it absolute import paths are refused. Relative `../` imports always work. Every import must name a `.logic` file |
-| `--version` | | Print `ontologic 1.8.4` and exit |
+| `--version` | | Print `ontologic 1.9.0` and exit |
 
 ## Which mode runs
 

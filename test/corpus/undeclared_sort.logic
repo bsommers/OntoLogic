@@ -1,0 +1,5 @@
+; Ground truth (reading the undeclared sort Trcuk as an empty/unknown class): SAT, Vehicle satisfiable.
+; expect: sat
+(def-concept Vehicle)
+(def-concept Truck Vehicle)
+(forall ((x Trcuk)) (not (Vehicle x)))

@@ -1,0 +1,7 @@
+; Ground truth: UNSAT. owner is an entity-valued property Car -> Person; Car and Person are disjoint; something owns itself.
+; expect: unsat
+(def-concept Car)
+(def-concept Person)
+(def-property owner Car Person)
+(forall (x) (implies (Car x) (not (Person x))))
+(exists (x) (owner x x))

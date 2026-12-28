@@ -1,0 +1,70 @@
+; ============================================================================
+; SKETCH: Port / Container Terminal Domain (self-contained, not compiled into CI)
+; Short BFO upper fragment copied below
+; ============================================================================
+
+; --- BFO Upper Fragment (Entity/Continuant/Occurrent split) ---
+(def-concept Entity)                                   ; BFO: Entity (root)
+(def-concept Continuant Entity)                         ; BFO: Continuant
+(def-concept IndependentContinuant Continuant)          ; BFO: IndependentContinuant
+(def-concept MaterialEntity IndependentContinuant)      ; BFO: MaterialEntity
+(def-concept Object MaterialEntity)                     ; BFO: Object
+(def-concept SDC Continuant)                            ; BFO: SpecificallyDependentContinuant
+(def-concept RealizableEntity SDC)
+(def-concept Role RealizableEntity)                     ; BFO: Role, not a kind of Object
+(def-concept GDC Continuant)                            ; BFO: GenericallyDependentContinuant
+(def-concept InformationContentEntity GDC)              ; BFO: information, not the object it describes
+(def-concept Occurrent Entity)                          ; BFO: Occurrent
+(def-concept Process Occurrent)                         ; BFO: Process
+
+; --- Port Terminal Objects (MaterialEntity / Object) ---
+(def-concept Vessel Object)                             ; Object: ocean-going ship
+(def-concept Crane Object)                              ; Object: quay/yard crane
+(def-concept ShipToShoreCrane Crane)                    ; Object: quay crane variant
+(def-concept Container Object)                          ; Object: ISO shipping container
+
+; --- Port Terminal Roles (RealizableEntity, NOT subclasses of Object) ---
+(def-concept StevedoreRole Role)                        ; Role: dockworker loading duty
+(def-concept BerthPilotRole Role)                       ; Role: pilot guiding vessel to berth
+
+; --- Port Terminal Processes (Occurrent) ---
+(def-concept YardMove Process)                          ; Process: container repositioning in yard
+(def-concept VesselBerthing Process)                    ; Process: vessel docking at quay
+(def-concept CraneLift Process)                         ; Process: crane hoisting a container
+
+; --- Information Content Entities (distinct from the objects they describe) ---
+(def-concept BillOfLading InformationContentEntity)     ; ICE: cargo manifest document, not the Container
+(def-concept WindAdvisory InformationContentEntity)      ; ICE: measured wind condition report
+
+; --- Properties ---
+(def-property windSpeedKnots ShipToShoreCrane Integer)  ; numeric sensor reading on crane
+(def-property liftWeightTons Container Integer)         ; container gross weight
+(def-property craneMaxCapacityTons ShipToShoreCrane Integer)
+(def-property bearsRole StevedoreRole Boolean)
+
+; --- Relations ---
+(def-relation operates StevedoreRole Crane)             ; Role-bearer operates the Crane (Object)
+(def-relation describes BillOfLading Container)         ; ICE describes the Object, is not it
+(def-relation lifts ShipToShoreCrane CraneLift)         ; Crane (Object) performs the lift Process
+(def-relation liftedIn Container CraneLift)             ; Container (Object) participates in Process
+
+; --- Axioms ---
+; 1. Numeric bound: cranes must halt lifts above a wind-speed safety limit.
+(forall (c)
+    (implies (and (ShipToShoreCrane c) (gt windSpeedKnots 40))
+             (not (exists (l) (and (CraneLift l) (lifts c l))))))
+
+; 2. Numeric bound: rated crane capacity is fixed at 80 tons on this quay.
+(forall (c)
+    (implies (ShipToShoreCrane c)
+             (lte craneMaxCapacityTons 80)))
+
+; 3. Every CraneLift has a Container participant.
+(forall (l)
+    (implies (CraneLift l)
+             (exists (k) (and (Container k) (liftedIn k l)))))
+
+; 4. Every Container is described by some BillOfLading (ICE != Object).
+(forall (k)
+    (implies (Container k)
+             (exists (b) (and (BillOfLading b) (describes b k)))))

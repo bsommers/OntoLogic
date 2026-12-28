@@ -1,0 +1,10 @@
+; Ground truth: UNSAT. symmetric + transitive + fact (r a b) gives (r a a); irreflexive forbids it.
+; expect: unsat
+(def-concept Thing)
+(def-relation r Thing Thing)
+(def-individual a Thing)
+(def-individual b Thing)
+(r a b)
+(forall (x y) (implies (r x y) (r y x)))
+(forall (x y z) (implies (and (r x y) (r y z)) (r x z)))
+(forall (x) (not (r x x)))

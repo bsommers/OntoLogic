@@ -12,3 +12,9 @@ updates:
     directory: /editors/vscode
     schedule:
       interval: monthly
+    ignore:
+      # Follows engines.vscode in package.json; vsce refuses to package a newer one.
+      - dependency-name: "@types/vscode"
+      # Follows the Node version of the oldest supported VS Code.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]

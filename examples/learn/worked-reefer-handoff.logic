@@ -1,0 +1,72 @@
+; --- OntoLogic Worked Example: Reefer Handoff ---
+; A refrigerated container (a "reefer") moves custody from a vessel to a
+; yard truck to a cold store. Read docs/learn/worked-reefer-handoff.md
+; alongside this file; it walks every section below in prose.
+
+; === BFO upper fragment (trimmed to what this story needs) ===
+; Copied from the top of examples/bfo_manufacturing.logic. No import of
+; ontologic-lib: this file is self-contained so a newcomer can read every
+; ancestor of every concept below without leaving this file.
+(def-concept Entity)
+
+(def-concept Continuant Entity)                ; persists through time
+(def-concept IndependentContinuant Continuant)
+(def-concept MaterialEntity IndependentContinuant)
+(def-concept Object MaterialEntity)            ; the container is an Object
+
+(def-concept SDC Continuant)                   ; Specifically Dependent Continuant
+(def-concept Quality SDC)                      ; the temperature limit is a Quality,
+                                                ; not a Process: a magnitude the container
+                                                ; has, not something that happens
+(def-concept RealizableEntity SDC)
+(def-concept Role RealizableEntity)            ; "customs hold" is a Role an Object can
+                                                ; bear, never a kind of container
+
+(def-concept GDC Continuant)                   ; Generically Dependent Continuant
+(def-concept InformationContentEntity GDC)     ; the bill of lading is information ABOUT
+                                                ; the container, not the container itself
+
+(def-concept Occurrent Entity)
+(def-concept Process Occurrent)                ; the handoff is a Process: it starts,
+                                                ; it ends, then it is over
+
+; === Domain concepts ===
+(def-concept ReeferContainer Object)
+(def-concept TemperatureLimit Quality)         ; the cold-chain bound the reefer must hold
+(def-concept CustomsHold Role)                 ; a container acquires and loses this role;
+                                                ; it is never a ReeferContainer subclass
+(def-concept BillOfLading InformationContentEntity)
+(def-concept YardMove Process)                 ; one leg of the handoff: vessel-to-truck
+                                                ; or truck-to-cold-store custody transfer
+
+; === Relations ===
+(def-property bearer_of Object Role)                      ; an Object bears a Role
+(def-property participates_in Object Process)             ; an Object takes part in a Process
+(def-property has_quality Object Quality)                 ; an Object has a Quality
+(def-property setpoint_c Quality Integer)                  ; the Quality's value, degrees C
+(def-property describes InformationContentEntity Object)  ; paperwork is linked to, not
+                                                            ; equal to, what it describes
+
+; === Axioms ===
+; 1. A reefer under customs hold must not start a yard move. The antecedent
+;    stays explicit (container, AND a customs hold it bears) so the rule
+;    fires only on that exact situation, instead of collapsing into an
+;    unconditional "no moves, ever" rule.
+(forall (c)
+    (implies (and (ReeferContainer c)
+                   (exists (h) (and (CustomsHold h) (bearer_of c h))))
+              (not (exists (m) (and (YardMove m) (participates_in c m))))))
+
+; 2. The setpoint is an Integer with an upper bound a newcomer can see at a
+;    glance: 5 degrees Celsius. (Real reefer setpoints are usually negative;
+;    5 is kept here only so the bound reads clearly in a teaching example,
+;    matching the Refrigerator/temperature pattern in dough_factory.logic.)
+(forall (q)
+    (implies (TemperatureLimit q) (lt setpoint_c 5)))
+
+; === A real container ===
+; MRKU1234567 is a valid OntoLogic identifier as written: identifiers must
+; start with a letter or underscore, and ISO 6346 container prefixes are
+; always letters, so the leading-digit problem never arises for a real
+; container ID. See the write-up for the case where it would.
+(def-individual MRKU1234567 ReeferContainer)

@@ -1,0 +1,12 @@
+; =========================================================================
+; cycle.logic -- NEGATIVE example: circular inheritance
+; =========================================================================
+; This file is meant to FAIL `stack exec ontologic-exe -- -i <this file> -t lint`.
+; A subclasses B, and B subclasses A: neither can be the ultimate root,
+; so the linter's checkCircularInheritance rejects the loop. Expected
+; output includes a line such as:
+;   Circular inheritance: ["A","B"]
+; and the process exits with a non-zero status.
+
+(def-concept A B)
+(def-concept B A)

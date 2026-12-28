@@ -1,0 +1,5 @@
+; Ground truth: SAT. Every element has a partner of the opposite colour (from repro_all.sh, D3).
+; expect: sat
+(def-concept Node)
+(def-concept Red Node)
+(forall (x) (exists (y) (iff (Red x) (not (Red y)))))

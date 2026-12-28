@@ -143,7 +143,12 @@ handleLSPRequest :: LSPState -> String -> (LSPState, Maybe String, [String])
 handleLSPRequest state rawJson =
     let reqId = extractJsonId rawJson
         method = extractJsonString "method" rawJson
-    in case method of
+    in if not (isWellFormedJson rawJson)
+       then if reqId == "null"
+            then (state, Nothing, [])
+            else (state, Just ("{\"jsonrpc\":\"2.0\",\"id\":" ++ formatId reqId ++
+                                ",\"error\":{\"code\":-32700,\"message\":\"Parse error: invalid JSON\"}}"), [])
+       else case method of
         "initialize" ->
             let resp = "{\"jsonrpc\":\"2.0\",\"id\":" ++ formatId reqId ++ ",\"result\":{\"capabilities\":{" ++
                        "\"textDocumentSync\":2," ++
@@ -273,8 +278,12 @@ handleLSPRequest state rawJson =
 
         "workspace/executeCommand" ->
             let cmd = extractJsonString "command" rawJson
-                resp = "{\"jsonrpc\":\"2.0\",\"id\":" ++ formatId reqId ++ ",\"result\":{\"status\":\"executed\",\"command\":\"" ++ escapeJson cmd ++ "\"}}"
-            in (state, Just resp, [])
+            in if isAsyncCommand cmd
+                then let resp = "{\"jsonrpc\":\"2.0\",\"id\":" ++ formatId reqId ++ ",\"result\":{\"status\":\"executed\",\"command\":\"" ++ escapeJson cmd ++ "\"}}"
+                     in (state, Just resp, [])
+                -- The method exists but the command parameter names nothing we provide,
+                -- so this is an invalid parameter, reported like the rename errors above.
+                else (state, Just (unknownCommandError reqId cmd), [])
 
         "shutdown" ->
             (state, Just ("{\"jsonrpc\":\"2.0\",\"id\":" ++ formatId reqId ++ ",\"result\":null}"), [])
@@ -646,6 +655,26 @@ getWordAtPosition content lineIdx charIdx =
                 wAfter = takeWhile isIdentChar after
             in wBefore ++ wAfter
 
+-- | Structural well-formedness check: braces/brackets balance outside strings, and
+--   every string literal is closed with its escapes consumed. Not a full JSON grammar
+--   (commas/colons aren't validated) -- just enough to tell "not JSON" apart from
+--   "JSON naming an unknown method", per the JSON-RPC parse-error/method-not-found split.
+isWellFormedJson :: String -> Bool
+isWellFormedJson = go [] False . dropWhile isSpace
+  where
+    go stack inStr [] = null stack && not inStr
+    go stack True ('\\':_:cs) = go stack True cs
+    go _     True ['\\']      = False
+    go stack True ('"':cs)    = go stack False cs
+    go stack True (_:cs)      = go stack True cs
+    go stack False ('"':cs)   = go stack True cs
+    go stack False ('{':cs)   = go ('{':stack) False cs
+    go stack False ('[':cs)   = go ('[':stack) False cs
+    go ('{':stack) False ('}':cs) = go stack False cs
+    go ('[':stack) False (']':cs) = go stack False cs
+    go _ False (c:_) | c `elem` ("}]" :: String) = False
+    go stack False (_:cs)     = go stack False cs
+
 -- Helpers for minimal JSON parsing / formatting without heavy dependencies
 extractJsonString :: String -> String -> String
 extractJsonString key json = case afterKey key json of
@@ -739,6 +768,13 @@ intercalateComma (x:xs) = x ++ "," ++ intercalateComma xs
 -- | Check if an LSP workspace command should run asynchronously in a worker thread.
 isAsyncCommand :: String -> Bool
 isAsyncCommand cmd = cmd `elem` ["ontologic.solve", "ontologic.explainUnsat", "ontologic.inspectModel"]
+
+-- | JSON-RPC error for a @workspace/executeCommand@ whose command is not one we advertise.
+--   Uses -32602 (InvalidParams): the method is known, the command argument is not.
+unknownCommandError :: String -> String -> String
+unknownCommandError reqId cmd =
+    "{\"jsonrpc\":\"2.0\",\"id\":" ++ formatId reqId ++
+    ",\"error\":{\"code\":-32602,\"message\":\"Unknown command: '" ++ escapeJson cmd ++ "'\"}}"
 
 -- | Extract document URI from top-level "uri" or nested "textDocument.uri".
 extractJsonUri :: String -> String

@@ -1,3 +1,4 @@
+; expect: unsat
 (import "../../../examples/domain_security_trust.logic")
 (forall (k)
     (implies (PrivateKey k)

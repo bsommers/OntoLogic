@@ -1,0 +1,7 @@
+; Ground truth: UNSAT. Hot ovens (temp > 100) must be Alarmed; an un-Alarmed oven at temp > 200 exists.
+; expect: unsat
+(def-concept Oven)
+(def-concept Alarmed)
+(def-property temp Oven Integer)
+(forall (o) (implies (and (Oven o) (gt temp 100)) (Alarmed o)))
+(exists (o) (and (Oven o) (gt temp 200) (not (Alarmed o))))

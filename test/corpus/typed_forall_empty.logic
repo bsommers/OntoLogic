@@ -1,0 +1,7 @@
+; Ground truth: SAT and coherent. Typed forall is vacuous when no Ghost is required to exist.
+; expect: sat
+; expect-empty:
+(def-concept Ghost)
+(def-concept Thing)
+(def-relation haunts Ghost Thing)
+(forall ((g Ghost)) (exists ((t Thing)) (haunts g t)))

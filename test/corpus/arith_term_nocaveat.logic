@@ -1,0 +1,4 @@
+; Ground truth: UNSAT. No integer equals its own successor. No ordering operator is used.
+; expect: unsat
+(def-concept Counter)
+(exists ((n Integer)) (= (+ n 1) n))

@@ -1,0 +1,5 @@
+; Ground truth: UNSAT. 7 is Prime; nothing is Prime.
+; expect: unsat
+(def-concept Prime)
+(Prime 7)
+(forall (x) (not (Prime x)))

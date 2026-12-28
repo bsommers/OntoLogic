@@ -30,7 +30,7 @@ No. Cardinality, `:optional`, and `:default` shape generated code (optional vs l
 `(forall (x) (implies (Truck x) (not (Car x))))`. The linter and solvers both understand it. There is no dedicated keyword.
 
 **Why "could not be mapped to field constraints"?**
-Emitters can turn `forall x. Concept(x) implies <comparisons on properties>` into field constraints. Disjointness, existentials, and relational rules have no field-level form, so they are reported (and written as a comment) instead. They are still verified by `--solve`. See [Targets and emitters](targets-and-emitters.md#unmapped-axioms).
+Emitters can turn `forall x. Concept(x) implies <comparisons on properties>` into field constraints, and the Java, Python, TypeScript, Go, Rust and JSON Schema targets also check [rules over one instance's own fields](targets-and-emitters.md#instance-checks). Disjointness, existentials, and relational rules have no field-level form, so they are reported (and written as a comment) instead. They are still verified by `--solve`. See [Targets and emitters](targets-and-emitters.md#unmapped-axioms).
 
 **Can I generate several targets at once?**
 One target per invocation. Script it: `for t in ts python sql; do ontologic-exe -i m.logic -t $t -o out/$t; done`. File names inside each directory are fixed.
@@ -72,7 +72,7 @@ In the REPL, `:prove Truck Vehicle`. See [REPL](repl.md).
 Diagnostics carry the file and line of the declaration (`examples/domain_mining.logic:49:15: error: ...`), even when the root file is a different one.
 
 **Which version am I running?**
-Run `ontologic --version`; it prints `ontologic 1.8.4`. The REPL banner shows the same number. The history is in [../../CHANGELOG.md](../../CHANGELOG.md).
+Run `ontologic --version`; it prints `ontologic 1.9.0`. The REPL banner shows the same number. The history is in [../../CHANGELOG.md](../../CHANGELOG.md).
 
 **Where do I report problems or contribute?**
 See the contributor workflow in the repository's `AGENTS.md`; the pre-push gate is `stack test --ghc-options="-Wall -Werror"`.

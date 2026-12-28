@@ -1,0 +1,6 @@
+; Ground truth: UNSAT. Every Pump is active (predicate form); some Pump has is_active = False.
+; expect: unsat
+(def-concept Pump)
+(def-property is_active Pump Boolean)
+(forall (p) (implies (Pump p) (is_active p)))
+(exists (p) (and (Pump p) (eq is_active False)))

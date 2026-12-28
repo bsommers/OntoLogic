@@ -1,7 +1,7 @@
 module PythonSpec (spec) where
 
 import Test.Hspec
-import Data.List (isInfixOf)
+import Data.List (isInfixOf, isPrefixOf)
 import OntoLogic
 import Emitters.Python (emitPython)
 import System.Process (readProcessWithExitCode)
@@ -83,7 +83,10 @@ spec = do
         \class Robot(BaseModel):\n\
         \    active_level: int = Field(gt=5)\n\
         \    name: str\n\n\
-        \Robot.model_rebuild()\n"
+        \Robot.model_rebuild()\n\n\
+        \# NOT ENFORCED: the generated code does not check these axioms:\n\
+        \#   ax_1 (ordering comparison on non-numeric field name):\n\
+        \#     forall r (Robot(r) implies gt(active_level, 5) and lt(name, 100) and gt(active_level, abc))\n"
 
     it "emits a warning comment if subclass adds constraints to inherited property in Python Emitter" $ do
       let reg = emptyRegistry
@@ -257,8 +260,8 @@ spec = do
                   }
           code = emitPython reg
       code `shouldContain` "@model_validator(mode=\"after\")"
-      code `shouldContain` "((self.mode == \"manual\") or not ((self.status != \"ready\")))"
-      code `shouldContain` "(self.power is not None and self.power > 10)"
+      code `shouldContain` "((self.mode == \"manual\") or (not (self.status != \"ready\")))"
+      code `shouldContain` "(10 < self.power)"
 
     it "emits cardinalities, collections, and defaults accurately" $ do
       let reg = emptyRegistry
@@ -281,6 +284,44 @@ spec = do
       code `shouldContain` "req_tags: List[str] = Field(min_length=1)"
       code `shouldContain` "name_def: str = \"default-machine\""
       code `shouldContain` "flag_def: bool = True"
+
+    it "escapes a single quote in a variable name used inside getattr(...) string literals" $ do
+      -- The boolean field "flag'd" is not a Python identifier, so the check reads it
+      -- through a single-quoted getattr(...) literal.
+      let reg = emptyRegistry
+                  { concepts = [("Device", Nothing)]
+                  , axioms =
+                      [ ForAll "d" (Implies (Predicate "Device" [Var "d"])
+                                            (Implies (Predicate "eq" [Var "ready", Constant "True"])
+                                                     (Predicate "flag'd" [Var "d"])))
+                      ]
+                  , properties = [Property "ready" "Device" PTBoolean, Property "flag'd" "Device" PTBoolean]
+                  , relations = []
+                  , imports = []
+                  , namespaces = []
+                  }
+          code = emitPython reg
+      code `shouldNotContain` "getattr(self, 'flag'd'"
+      code `shouldContain` "getattr(self, 'flag\\'d'"
+
+    it "does not let a non-numeric bound's text appear unquoted after a comparison operator" $ do
+      -- Conclusion reaches emitPythonBinary "gt" "temperature" "1; x" directly.
+      let reg = emptyRegistry
+                  { concepts = [("Oven", Nothing)]
+                  , axioms =
+                      [ ForAll "o" (Implies (Predicate "Oven" [Var "o"])
+                                            (Implies (Predicate "eq" [Var "ready", Constant "True"])
+                                                     (Predicate "gt" [Var "temperature", Constant "1; x"])))
+                      ]
+                  , properties = [Property "ready" "Oven" PTBoolean, Property "temperature" "Oven" PTString]
+                  , relations = []
+                  , imports = []
+                  , namespaces = []
+                  }
+          code = emitPython reg
+      -- An ordering on a String field is not checked; the text only appears in comments.
+      filter (\l -> "1; x" `isInfixOf` l && not ("#" `isPrefixOf` dropWhile (== ' ') l)) (lines code) `shouldBe` []
+      code `shouldContain` "ax_1 (ordering comparison on non-numeric field temperature)"
 
 
 

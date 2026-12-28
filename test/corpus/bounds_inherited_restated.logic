@@ -1,0 +1,9 @@
+; Ground truth: SAT and coherent. Child restates a tighter bound than its parent.
+; expect: sat
+; expect-empty:
+(def-concept Vessel)
+(def-concept Boiler Vessel)
+(def-property pressure Vessel Integer)
+(forall (v) (implies (Vessel v) (and (gte pressure 0) (lte pressure 100))))
+(forall (b) (implies (Boiler b) (and (gte pressure 10) (lte pressure 50))))
+(exists (b) (and (Boiler b) (eq pressure 30)))

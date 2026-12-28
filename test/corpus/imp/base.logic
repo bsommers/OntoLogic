@@ -1,0 +1,6 @@
+; Support file imported by main_unsat.logic; no ground truth of its own.
+; expect: unscored import-only support file for imp/main_unsat.logic
+(def-concept Sensor)
+(def-concept Reading)
+(def-relation produces Sensor Reading)
+(forall (s) (implies (Sensor s) (exists (r) (produces s r))))

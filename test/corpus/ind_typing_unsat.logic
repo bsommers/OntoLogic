@@ -1,0 +1,7 @@
+; Ground truth: UNSAT. a is declared an A; every A is a B; a is not a B (inferred; not stated in the review).
+; expect: unsat
+(def-concept A)
+(def-concept B)
+(def-individual a A)
+(forall (x) (implies (A x) (B x)))
+(not (B a))
