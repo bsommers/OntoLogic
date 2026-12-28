@@ -1,4 +1,5 @@
 ; Conflict fixture: violates the integrity axiom that crops are never livestock.
+; expect: unsat
 (import "../../../examples/domain_agriculture.logic")
 
 ; Assert an individual that is both Crop and Livestock,

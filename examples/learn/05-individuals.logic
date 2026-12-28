@@ -1,0 +1,18 @@
+; =========================================================================
+; 05-individuals.logic -- Individuals: named instances of a concept
+; =========================================================================
+; (def-individual name Concept) declares a specific, named instance that
+; belongs to Concept. Properties and relations declared for Concept (or
+; its ancestors) apply to the individual too.
+
+(def-concept Robot)
+(def-property model Robot String)
+
+; pumpBot1 is a specific Robot -- not a class of robots, one named instance.
+(def-individual pumpBot1 Robot)
+(def-individual pumpBot2 Robot)
+
+; An individual can also be declared without stating its concept, though
+; giving one lets the linter and emitters type-check it against Robot's
+; properties and axioms.
+(def-individual spareUnit)

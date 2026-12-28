@@ -2,7 +2,7 @@
   "name": "ontologic",
   "displayName": "OntoLogic",
   "description": "Rich Language Server Protocol, syntax highlighting, snippets, and SMT solver tooling for OntoLogic DSL.",
-  "version": "1.8.4",
+  "version": "1.9.0",
   "publisher": "bsommers",
   "license": "Apache-2.0",
   "repository": {
@@ -10,7 +10,7 @@
     "url": "https://github.com/bsommers/OntoLogic"
   },
   "engines": {
-    "vscode": "^1.75.0"
+    "vscode": "^1.91.0"
   },
   "categories": [
     "Programming Languages",
@@ -144,12 +144,12 @@
     "package": "vsce package"
   },
   "dependencies": {
-    "vscode-languageclient": "^9.0.1"
+    "vscode-languageclient": "^12.0.0"
   },
   "devDependencies": {
     "@types/node": "^20.11.0",
-    "@types/vscode": "^1.75.0",
-    "@vscode/vsce": "^3.2.1",
-    "typescript": "^5.3.3"
+    "@types/vscode": "~1.91.0",
+    "@vscode/vsce": "^4.1.1",
+    "typescript": "^7.1.2"
   }
 }

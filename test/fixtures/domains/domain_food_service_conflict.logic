@@ -1,4 +1,5 @@
 ; Conflict fixture: violates the integrity axiom that a dessert is never a main course.
+; expect: unsat
 (import "../../../examples/domain_food_service.logic")
 
 ; Assert an individual that is both Dessert and MainCourse,

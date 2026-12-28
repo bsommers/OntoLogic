@@ -1,0 +1,10 @@
+; Ground truth: consistent; Amphibious is the only empty concept (it needs an r-successor and r is forbidden for Boats).
+; expect: sat
+; expect-empty: Amphibious
+(def-concept Vehicle)
+(def-concept Car Vehicle)
+(def-concept Boat Vehicle)
+(def-concept Amphibious Boat)
+(def-relation r Vehicle Vehicle)
+(forall (x) (implies (Amphibious x) (exists (y) (r x y))))
+(forall (x y) (implies (Boat x) (not (r x y))))

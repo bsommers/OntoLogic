@@ -81,10 +81,10 @@ spec = describe "Fail-closed solver verdicts (v1.8.4)" $ do
             classifyVampireOutput "% SZS status Satisfiable\n% SZS status Unsatisfiable\n" `shouldSatisfy` isSolverError
             classifyVampireOutput "" `shouldSatisfy` isSolverError
         it "passes --input_syntax tptp on the TPTP route" $ do
-            let args = vampireArguments defaultSolverOptions "fof(a,axiom,p).\n"
+            let args = vampireArguments 60 "fof(a,axiom,p).\n"
             args `shouldSatisfy` (\as -> ["--input_syntax", "tptp"] `isInfixOfList` as)
         it "keeps smtlib2 syntax on the SMT-LIB route" $ do
-            let args = vampireArguments defaultSolverOptions "(set-logic ALL)\n"
+            let args = vampireArguments 60 "(set-logic ALL)\n"
             args `shouldSatisfy` (\as -> ["--input_syntax", "smtlib2"] `isInfixOfList` as)
 
     describe "Unsat core parsing" $ do
@@ -113,7 +113,7 @@ spec = describe "Fail-closed solver verdicts (v1.8.4)" $ do
             case exe of
                 Nothing -> pendingWith "true not found"
                 Just _ -> do
-                    r <- runBinary (defaultSolverOptions { optTimeoutSeconds = Just maxBound }) "true" "true" [] ""
+                    r <- runBinary (defaultSolverOptions { optTimeoutSeconds = Just maxBound }) "true" "true" (const []) ""
                     r `shouldBe` Right ""
 
     describe "Solver route" $ do

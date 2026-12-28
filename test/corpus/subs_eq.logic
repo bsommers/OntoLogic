@@ -1,0 +1,8 @@
+; Ground truth: A ⊑ B. Every A equals its own image under f, and every image under f is a B.
+; expect: unscored consistency not stated; :prove only
+; expect-prove: A B proved
+; expect-prove: B A disproved
+(def-concept A)
+(def-concept B)
+(forall (x) (implies (A x) (= (f x) x)))
+(forall (x) (B (f x)))

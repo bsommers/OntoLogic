@@ -1,0 +1,6 @@
+; Ground truth: UNSAT. The label is the 3-character string a"b for every Tag, and some Tag has label "x".
+; expect: unsat
+(def-concept Tag)
+(def-property label Tag String)
+(forall (t) (implies (Tag t) (eq label "a\"b")))
+(exists (t) (and (Tag t) (eq label "x")))

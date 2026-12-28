@@ -18,7 +18,14 @@ import Solver
     ( checkConsistencyWith
     , usesSmtTheory
     , proveSubsumptionWith
-    , findUnsatConceptsWith
+    , checkCoherenceWith
+    , checkCoherenceWithOptions
+    , coherenceMessages
+    , CoherenceReport(..)
+    , startRun
+    , defaultSolverOptions
+    , checkConsistencyWithOptions
+    , explainUnsatWithOptions
     , untranslatedAxioms
     , partialVerdict
     , arithmeticCaveat
@@ -26,7 +33,6 @@ import Solver
     , parseProver
     , proverName
     , extractModel
-    , explainUnsatWith
     , UnsatExplanation(..)
     )
 
@@ -140,21 +146,22 @@ evalREPLCommand state input
               | null skipped = ""
               | otherwise = "\n⚠️  " ++ show (length skipped) ++ " axiom(s) were not sent to the solver:\n"
                             ++ init (unlines [ "   - " ++ show ax ++ " (" ++ why ++ ")" | (ax, why) <- skipped ])
-        res <- partialVerdict (length skipped) <$> checkConsistencyWith (replProver state) (replRegistry state)
+        -- One time limit covers both checks.
+        opts <- startRun defaultSolverOptions
+        res <- partialVerdict (length skipped) <$> checkConsistencyWithOptions opts (replProver state) (replRegistry state)
         let consistency = case res of
                 Sat model -> "✅ SMT Satisfiable (SAT) via " ++ proverName (replProver state) ++ " — Consistent Model Found:\n" ++ model
                 Unsat -> "❌ SMT Unsatisfiable (UNSAT) via " ++ proverName (replProver state) ++ " — Logical Contradiction Detected!"
                 Unknown out -> "⚠️  SMT Solver Result: " ++ out
                 SolverError err -> "❌ SMT Solver Error:\n" ++ err
         -- Coherence is reported separately: a single UNSAT would name no concept.
-        coh <- findUnsatConceptsWith (replProver state) (replRegistry state)
+        coh <- checkCoherenceWithOptions opts (replProver state) (replRegistry state)
         let coherence = case coh of
                 Left err -> "⚠️  Concept coherence check could not run: " ++ err
-                Right [] -> "✅ All concepts are satisfiable (0 empty concepts)."
-                Right empties -> "❌ Unsatisfiable / empty concept(s): " ++ unwords empties
+                Right report -> init (unlines (coherenceMessages report))
         note <- case (res, coh) of
             (Sat _, _)    -> caveatLine state
-            (_, Right []) -> caveatLine state
+            (_, Right (CoherenceReport [] _ [])) -> caveatLine state
             _             -> return ""
         return (state, consistency ++ warning ++ "\n" ++ coherence ++ note)
 
@@ -162,7 +169,8 @@ evalREPLCommand state input
         -- A core exists only for an unsatisfiable theory: decide that first, from the verdict,
         -- so a satisfiable answer is never mistaken for an empty core.
         skipped <- skippedAxioms state
-        verdict <- partialVerdict (length skipped) <$> checkConsistencyWith (replProver state) (replRegistry state)
+        opts <- startRun defaultSolverOptions
+        verdict <- partialVerdict (length skipped) <$> checkConsistencyWithOptions opts (replProver state) (replRegistry state)
         case verdict of
             Sat _ -> do
                 note <- caveatLine state
@@ -170,7 +178,7 @@ evalREPLCommand state input
             Unknown out -> return (state, "⚠️  SMT Solver Result Inconclusive, so no unsat core can be explained: " ++ out)
             SolverError err -> return (state, "❌ SMT Solver Error:\n" ++ err)
             Unsat -> do
-                res <- explainUnsatWith (replProver state) (replRegistry state)
+                res <- explainUnsatWithOptions opts (replProver state) (replRegistry state)
                 case res of
                     Left err -> return (state, "❌ SMT Explanation Error:\n" ++ err)
                     Right explanation ->
@@ -215,15 +223,16 @@ evalREPLCommand state input
             _ -> return (state, "⚠️  Usage: :prove <ConceptA> <ConceptB>")
 
     | input == ":unsat" = do
-        res <- findUnsatConceptsWith (replProver state) (replRegistry state)
+        res <- checkCoherenceWith (replProver state) (replRegistry state)
         case res of
             Left err -> return (state, "❌ SMT Solver Error:\n" ++ err)
-            Right [] -> do
+            Right (CoherenceReport [] _ []) -> do
                 note <- caveatLine state
                 skipped <- skippedAxioms state
                 let partial = if null skipped then "" else "\n⚠️  " ++ show (length skipped) ++ " axiom(s) were not sent to the solver, so this covers the checked axioms only. Run :solve to list them."
                 return (state, "✅ All concepts are satisfiable (0 empty concepts) via " ++ proverName (replProver state) ++ "." ++ note ++ partial)
-            Right unsatList -> return (state, "❌ Unsatisfiable / Contradictory Concepts Found via " ++ proverName (replProver state) ++ ":\n" ++ unlines (map ("  - " ++) unsatList))
+            Right report | not (null (cohUndecided report)) -> return (state, init (unlines (coherenceMessages report)))
+            Right (CoherenceReport unsatList _ _) -> return (state, "❌ Unsatisfiable / Contradictory Concepts Found via " ++ proverName (replProver state) ++ ":\n" ++ unlines (map ("  - " ++) unsatList))
 
     | input == ":clear" =
         return (initialREPLState { replProver = replProver state }, "✨ Session registry cleared.")

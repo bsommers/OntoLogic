@@ -1,0 +1,6 @@
+; Ground truth: UNSAT. Every Valve is in state "open"; some Valve is in state "closed".
+; expect: unsat
+(def-concept Valve)
+(def-property state Valve String)
+(forall (v) (implies (Valve v) (eq state "open")))
+(exists (v) (and (Valve v) (eq state "closed")))

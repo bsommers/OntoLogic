@@ -99,7 +99,9 @@ spec = describe "Emitter parity (v1.8.4)" $ do
             let r = load $ unlines
                     [ "(def-concept P)", "(def-property a P Integer)"
                     , "(forall (p) (implies (and (P p) (eq typo_flag True)) (gt a 1)))" ]
-            emitPython r `shouldSatisfy` (not . ("typo_flag" `isInfixOf`))
+            -- It is named in the NOT ENFORCED comment, never in a statement.
+            [ l | l <- lines (emitPython r), "typo_flag" `isInfixOf` l, take 1 l /= "#" ] `shouldBe` []
+            emitPython r `shouldSatisfy` ("NOT ENFORCED" `isInfixOf`)
             irUnmappedAxioms (compileRegistry r) `shouldSatisfy` (not . null)
 
     describe "a declared relation named like a comparison" $ do
@@ -223,7 +225,7 @@ spec = describe "Emitter parity (v1.8.4)" $ do
                             , "  static Account bal(Account a, int b) { a.setBalance(b); return a; }"
                             , "  static boolean valid(Object o) throws Exception {"
                             , "    for (Method m : o.getClass().getMethods())"
-                            , "      if (m.getName().startsWith(\"isValid\") && m.getParameterCount() == 0 && !((Boolean) m.invoke(o))) return false;"
+                            , "      if (m.getName().startsWith(\"isAx_\") && m.getParameterCount() == 0 && !((Boolean) m.invoke(o))) return false;"
                             , "    return true; }"
                             , "  public static void main(String[] x) throws Exception {"
                             , "    Object[] all = new Object[] { " ++ intercalate ", " cases ++ " };"

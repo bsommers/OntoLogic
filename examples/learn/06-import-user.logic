@@ -1,0 +1,16 @@
+; =========================================================================
+; 06-import-user.logic -- Importing another module
+; =========================================================================
+; (import "path.logic") pulls in another file's concepts, properties,
+; relations, and axioms as if they were written here, resolved relative
+; to this file's own location. This file is NOT self-contained: it
+; depends on 06-import-base.logic sitting next to it.
+
+(import "06-import-base.logic")
+
+; Car was declared in the imported file; we extend it here.
+(def-concept SportsCar Car)
+
+; wheelCount, also from the imported file, gets a bound on SportsCar.
+(forall (c)
+    (implies (SportsCar c) (eq wheelCount 4)))

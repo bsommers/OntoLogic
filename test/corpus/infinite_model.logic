@@ -1,0 +1,8 @@
+; Ground truth: SAT (only infinite models): a strict order with no greatest element, non-empty.
+; expect: sat
+(def-concept N)
+(def-relation lt_ N N)
+(exists (x) (N x))
+(forall (x) (implies (N x) (exists (y) (lt_ x y))))
+(forall (x y z) (implies (and (lt_ x y) (lt_ y z)) (lt_ x z)))
+(forall (x) (not (lt_ x x)))

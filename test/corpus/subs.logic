@@ -1,0 +1,19 @@
+; Ground truth: Truck ⊑ Vehicle (declared); Vehicle ⋢ Truck; Hauler ⊑ Vehicle (via axiom chain);
+; Driver ⊑ Licensed (every Driver drives something, and anything that drives is Licensed);
+; Car ⋢ Truck.
+; expect: unscored consistency not stated; :prove only
+; expect-prove: Truck Vehicle proved
+; expect-prove: Vehicle Truck disproved
+; expect-prove: Hauler Vehicle proved
+; expect-prove: Driver Licensed proved
+; expect-prove: Car Truck disproved
+(def-concept Vehicle)
+(def-concept Truck Vehicle)
+(def-concept Car Vehicle)
+(def-concept Hauler)
+(def-concept Driver)
+(def-concept Licensed)
+(def-relation drives Driver Vehicle)
+(forall (x) (implies (Hauler x) (Truck x)))
+(forall (x) (implies (Driver x) (exists (y) (drives x y))))
+(forall (x y) (implies (drives x y) (Licensed x)))

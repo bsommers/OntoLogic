@@ -90,8 +90,8 @@ spec = describe "Rust Emitter" $ do
             rustCode = emitRust reg
             tempFile = "/tmp/ontologic_test_oven.rs"
             outFile = "/tmp/libontologic_test_oven.rlib"
-        rustCode `shouldContain` "if ((self.is_active == true)) && !((self.temperature > 100)) {"
-        rustCode `shouldContain` "errors.push(\"Axiom violation:"
+        rustCode `shouldContain` "if !(!(self.is_active == true) || (self.temperature > 100)) {"
+        rustCode `shouldContain` "errors.push(\"axiom ax_1 violated:"
         writeFile tempFile rustCode
         (exitCode, _, stderr) <- readProcessWithExitCode "rustc" ["--crate-type=lib", tempFile, "-o", outFile] ""
         exitCode `shouldBe` ExitSuccess

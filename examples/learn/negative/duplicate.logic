@@ -1,0 +1,12 @@
+; =========================================================================
+; duplicate.logic -- NEGATIVE example: duplicate concept declaration
+; =========================================================================
+; This file is meant to FAIL `stack exec ontologic-exe -- -i <this file> -t lint`.
+; Sensor is declared twice. The linter's checkDuplicateConcepts flags any
+; concept name that appears more than once in a registry. Expected output
+; includes a line such as:
+;   Duplicate concept definition: Sensor
+; and the process exits with a non-zero status.
+
+(def-concept Sensor)
+(def-concept Sensor)

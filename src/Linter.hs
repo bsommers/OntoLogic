@@ -3,6 +3,7 @@ module Linter where
 
 import qualified Data.Map as Map
 import qualified Data.Set as Set
+import Data.List (intercalate)
 import Data.Containers.ListUtils (nubOrd)
 import OntoLogic
 import Text.Read (readMaybe)
@@ -96,7 +97,8 @@ checkSymbolIntegrity reg =
     checkUndeclaredParents (concepts reg) ++
     checkUndeclaredDomains (concepts reg) (properties reg) ++
     checkUndeclaredPropertyTypes (concepts reg) (properties reg) ++
-    checkUndeclaredRelationEndpoints (concepts reg) (relations reg)
+    checkUndeclaredRelationEndpoints (concepts reg) (relations reg) ++
+    checkCollapsedIdentifiers reg
 
 checkDuplicateNamespaces :: [NamespaceDecl] -> [LintFinding]
 checkDuplicateNamespaces nsList =
@@ -152,6 +154,27 @@ checkUndeclaredPropertyTypes cList pList =
        | p <- pList
        , PTCustom t <- [rangeType p]
        , not (Set.member t knownConcepts)
+       ]
+
+-- | Report when two or more distinct declared names (concepts, properties,
+--   relations, individuals) sanitize to the same identifier via
+--   'sanitizeIdent'. A single name, however punctuated, never warns here;
+--   only an actual collision between distinct declared names does.
+checkCollapsedIdentifiers :: Registry -> [LintFinding]
+checkCollapsedIdentifiers reg =
+    let declaredNames = nubOrd $
+            map fst (concepts reg) ++
+            map propName (properties reg) ++
+            map relName (relations reg) ++
+            map fst (individuals reg)
+        grouped = Map.fromListWith (++) [ (sanitizeIdent n, [n]) | n <- declaredNames ]
+    in [ LintFinding
+            ( "Declared names " ++ intercalate ", " (reverse names)
+              ++ " collide: both sanitize to identifier '" ++ key ++ "'"
+            )
+            (Just (head names))
+       | (key, names) <- Map.toList grouped
+       , length names > 1
        ]
 
 checkUndeclaredRelationEndpoints :: [(Name, Maybe Name)] -> [Relation] -> [LintFinding]

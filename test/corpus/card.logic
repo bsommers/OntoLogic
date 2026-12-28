@@ -1,0 +1,16 @@
+; Ground truth for the solver (cardinality is documented as not part of the theory): SAT and coherent.
+; expect: sat
+; expect-empty:
+(def-concept Car)
+(def-concept Engine)
+(def-concept Wheel)
+(def-property vin Car String :cardinality 1..1)
+(def-property nickname Car String :cardinality 0..1)
+(def-property tags Car String :cardinality 0..*)
+(def-property codes Car String :cardinality 1..*)
+(def-relation has_engine Car Engine :cardinality 1..1)
+(def-relation has_spare Car Wheel :cardinality 0..1)
+(def-relation has_wheel Car Wheel :cardinality 1..*)
+(def-relation towed_by Car Car :cardinality 0..*)
+(exists (c) (Car c))
+(forall (c e) (not (has_engine c e)))

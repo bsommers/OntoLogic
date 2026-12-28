@@ -7,6 +7,41 @@ All notable changes to OntoLogic are recorded here. The format follows
 Entries before 1.5.1 were back-filled from git history. v1.4.0 and v1.5.0 were
 tagged after the fact, on their version-bump commits.
 
+## [1.9.0] - 2026-12-28
+
+Merges the instance-check work that was developed next to 1.8.4, and makes `-T` one limit per run.
+
+### Added
+- **Generated code enforces rules over one instance's own fields** in Python, TypeScript, Java, Go,
+  Rust and JSON Schema: `and`/`or`/`not`/`implies`/`iff` over comparisons with constants or, except in
+  JSON Schema, with another field. Each check carries the axiom's name (`ax_N`). Axioms that are not
+  enforced are listed in the output with the reason. Optional fields are compared only when present.
+- Lint reports an error when two declared names become the same identifier in generated output
+  (`ns:Pump` and `ns_Pump`).
+- The language server answers an unknown `workspace/executeCommand` with InvalidParams, and
+  malformed JSON with a parse error.
+
+### Changed
+- Names in generated checks changed: Java `isValidConstraint_<Class>_<N>()` is now
+  `isAx_<N>Satisfied()`, Python `validate_conditional_constraints_<Class>` is now `check_ax_<N>`,
+  and messages read `axiom ax_<N> violated: ...`.
+- **`-T` is one limit for the whole run on every backend.** The consistency check, the unsat core and
+  the concept check share it; so do `:solve` and `:explain` in the REPL. Z3 and CVC5 used to get a
+  fresh limit for each check and Vampire one for each concept. A consistency check that uses all
+  of the time leaves none for the concepts, so raise `-T` if you relied on the longer total.
+- **Concepts that were decided before the limit are kept.** The concept check now lists the empty
+  concepts it found and the ones it could not decide, instead of discarding every answer. Exit
+  codes: 1 when an empty concept was found, otherwise 2 when a concept is undecided.
+- The VS Code extension needs VS Code 1.91 or later, and packaging it needs Node.js 22 or later.
+- The Java build uses Gradle 9.9.4, which needs a full JDK 17 or later (a JRE is not enough), with
+  Jakarta Validation 3.1, Hibernate Validator 9.2 and JUnit 6. The unused Kotlin plugin is gone.
+- Each prover is one module under `src/Solver/` behind a common `Backend` record.
+
+### Fixed
+- VS Code extension: the language server starts. A duplicate command registration stopped it, so
+  diagnostics, hovers and the solver commands did not work in the 1.8.4 extension.
+- Python and Cypher output escapes special characters in text taken from the source file.
+
 ## [1.8.4] - 2026-12-26
 
 "Honest surface": the solver no longer reports a theory as consistent when it failed, the
@@ -90,7 +125,7 @@ linter stops rejecting satisfiable theories, and the emitters stop dropping rule
   conduct added. The unused Dockerfile.python and requirements.txt were removed.
 
 ### Known limitations
-- Some wrong verdicts remain until the typed theory in v1.9.0 (see the soundness defects
+- Some wrong verdicts remain until the typed theory in v1.10.0 (see the soundness defects
   deferred to that milestone).
 - `--warn-unmapped` is not yet per target.
 - SQL keeps its own comparison inversion and reports string and Boolean equality as unmapped.

@@ -1,0 +1,30 @@
+; =========================================================================
+; 02-properties.logic -- Properties: types, cardinality, and defaults
+; =========================================================================
+; (def-property name Domain RangeType) attaches a scalar attribute named
+; "name" to every instance of concept Domain. RangeType is one of:
+; Integer, Float, Double, String, Boolean.
+;
+; Optional modifiers (any def-property may add zero or more):
+;   :cardinality 0..1 | 1..1 | 0..* | 1..*   -- how many values are allowed
+;   :optional True | False                    -- shorthand for 0..1 / 1..1
+;   :default <literal>                        -- value used when absent
+
+(def-concept Device)
+
+; A required scalar: exactly one value (the default when no option is given).
+(def-property serialNumber Device String :cardinality 1..1)
+
+; An optional scalar: zero or one value, spelled two equivalent ways.
+(def-property firmwareVersion Device String :optional True)
+(def-property batteryLevel Device Integer :cardinality 0..1)
+
+; A collection: zero or more values.
+(def-property tags Device String :cardinality 0..*)
+
+; A non-empty collection: at least one value is required.
+(def-property calibrationPoints Device Double :cardinality 1..*)
+
+; Properties with a default value used when an instance leaves them unset.
+(def-property isActive Device Boolean :default True)
+(def-property readingScale Device Float :default "1.0")

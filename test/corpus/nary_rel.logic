@@ -1,0 +1,8 @@
+; Ground truth: UNSAT. Ternary relation: a fact exists, and the relation is empty.
+; expect: unsat
+(def-concept A)
+(def-concept B)
+(def-concept C)
+(def-relation between A B C)
+(exists (x y z) (between x y z))
+(forall (x y z) (not (between x y z)))

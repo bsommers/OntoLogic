@@ -1,0 +1,8 @@
+; Ground truth: UNSAT. Ternary relation typed A x B x C; third argument must be a C; C is empty.
+; expect: unsat
+(def-concept A)
+(def-concept B)
+(def-concept C)
+(def-relation between A B C)
+(exists (x y z) (between x y z))
+(forall (x) (not (C x)))

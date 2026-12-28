@@ -1,0 +1,6 @@
+; Ground truth: UNSAT. Every Cart total equals 7; a Cart exists whose total equals 3 + 5.
+; expect: unsat
+(def-concept Cart)
+(def-property total Cart Integer)
+(forall (c) (implies (Cart c) (= (total c) 7)))
+(exists (c) (and (Cart c) (= (total c) (+ 3 5))))

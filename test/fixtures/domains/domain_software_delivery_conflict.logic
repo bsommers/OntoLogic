@@ -1,5 +1,6 @@
 ; Conflict fixture: asserts a published release that was never signed off,
 ; violating the release-gate axiom of domain_software_delivery.
+; expect: unsat
 (import "../../../examples/domain_software_delivery.logic")
 
 (exists (r)

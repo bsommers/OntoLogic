@@ -1,3 +1,4 @@
+; expect: unsat
 (import "../../../examples/domain_cloud_datacenter.logic")
 (forall (n)
     (implies (ComputeNode n)

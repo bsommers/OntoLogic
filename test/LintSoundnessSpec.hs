@@ -118,7 +118,8 @@ logicFiles dir = do
   if not exists then return [] else do
     names <- listDirectory dir
     let paths = map (dir </>) names
-    dirs <- filterM doesDirectoryExist paths
+    -- "negative" directories hold files that are meant to fail.
+    dirs <- filterM doesDirectoryExist [ dir </> n | n <- names, n /= "negative" ]
     plain <- filterM doesFileExist paths
     sub <- concat <$> mapM logicFiles dirs
     return ([ p | p <- plain, ".logic" `isSuffixOf` p ] ++ sub)

@@ -1,0 +1,69 @@
+; ============================================================================
+; SKETCH: Water Treatment Plant Domain (self-contained, not compiled into CI)
+; Short BFO upper fragment copied below
+; ============================================================================
+
+; --- BFO Upper Fragment (Entity/Continuant/Occurrent split) ---
+(def-concept Entity)                                   ; BFO: Entity (root)
+(def-concept Continuant Entity)                         ; BFO: Continuant
+(def-concept IndependentContinuant Continuant)          ; BFO: IndependentContinuant
+(def-concept MaterialEntity IndependentContinuant)      ; BFO: MaterialEntity
+(def-concept Object MaterialEntity)                     ; BFO: Object
+(def-concept SDC Continuant)                            ; BFO: SpecificallyDependentContinuant
+(def-concept RealizableEntity SDC)
+(def-concept Role RealizableEntity)                     ; BFO: Role, not a kind of Object
+(def-concept GDC Continuant)                            ; BFO: GenericallyDependentContinuant
+(def-concept InformationContentEntity GDC)              ; BFO: information, not the object it describes
+(def-concept Occurrent Entity)                          ; BFO: Occurrent
+(def-concept Process Occurrent)                         ; BFO: Process
+
+; --- Water Treatment Objects (MaterialEntity / Object) ---
+(def-concept Clarifier Object)                          ; Object: sedimentation basin
+(def-concept DosingPump Object)                         ; Object: chemical dosing pump
+(def-concept WaterBody Object)                          ; Object: the water being treated
+(def-concept ChlorineSensor Object)                     ; Object: residual chlorine analyzer
+
+; --- Water Treatment Roles (RealizableEntity, NOT subclasses of Object) ---
+(def-concept OperatorRole Role)                         ; Role: plant operator on shift
+(def-concept LabTechnicianRole Role)                    ; Role: sample analyst duty
+
+; --- Water Treatment Processes (Occurrent) ---
+(def-concept DosingProcess Process)                     ; Process: chemical addition to water
+(def-concept ClarificationProcess Process)               ; Process: settling in the clarifier
+(def-concept SamplingProcess Process)                    ; Process: drawing a lab sample
+
+; --- Information Content Entities (distinct from the WaterBody they describe) ---
+(def-concept LabResult InformationContentEntity)        ; ICE: assay report, not the water itself
+(def-concept DosingSetpoint InformationContentEntity)    ; ICE: target dose specification
+
+; --- Properties ---
+(def-property residualChlorinePpm WaterBody Integer)    ; numeric sensor reading on the water
+(def-property chlorineDoseMgPerL DosingPump Integer)
+(def-property certifiedOperator OperatorRole Boolean)
+
+; --- Relations ---
+(def-relation operates OperatorRole DosingPump)         ; Role-bearer operates the DosingPump (Object)
+(def-relation reports LabResult WaterBody)              ; ICE reports on the Object, is not it
+(def-relation doses DosingPump DosingProcess)           ; Pump (Object) performs the Process
+(def-relation treats ClarificationProcess WaterBody)    ; Process acts on the WaterBody (Object)
+
+; --- Axioms ---
+; 1. Numeric bound: residual chlorine must stay at or above the 2 ppm safety floor.
+(forall (w)
+    (implies (WaterBody w)
+             (gte residualChlorinePpm 2)))
+
+; 2. Numeric bound: dosing pumps may not exceed a 5 mg/L chemical dose.
+(forall (p)
+    (implies (DosingPump p)
+             (lte chlorineDoseMgPerL 5)))
+
+; 3. Every DosingProcess is performed by some DosingPump.
+(forall (d)
+    (implies (DosingProcess d)
+             (exists (p) (and (DosingPump p) (doses p d)))))
+
+; 4. Every WaterBody has a LabResult reporting on it (ICE != Object).
+(forall (w)
+    (implies (WaterBody w)
+             (exists (r) (and (LabResult r) (reports r w)))))

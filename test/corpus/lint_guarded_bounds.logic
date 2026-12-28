@@ -1,0 +1,11 @@
+; Ground truth: SAT and coherent (an adult member pays >= 100, a child member pays < 50).
+; expect: sat
+; expect-empty:
+(def-concept Person)
+(def-concept Adult Person)
+(def-concept Child Person)
+(def-concept Member Person)
+(def-property fee Member Integer)
+(forall (x) (implies (Adult x) (not (Child x))))
+(forall ((x Adult)) (implies (Member x) (gte fee 100)))
+(forall ((x Child)) (implies (Member x) (lt fee 50)))

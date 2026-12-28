@@ -1,0 +1,8 @@
+; "Trcuk" is a typo for an undeclared sort. Ground truth under any sane reading: this must be diagnosed.
+; If read as an (empty/unknown) class: SAT. If read as unguarded: UNSAT.
+; expect: unscored ground truth depends on the reading (SAT if Trcuk is a class, UNSAT if unguarded); the stated answer is "must be diagnosed"
+(def-concept Truck)
+(def-concept Site)
+(def-relation serves Truck Site)
+(forall ((x Trcuk)) (exists (y) (serves x y)))
+(forall (x y) (not (serves x y)))

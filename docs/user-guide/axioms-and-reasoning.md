@@ -104,6 +104,7 @@ ontologic-exe -i free.logic --solve --free-constants
 | `⚠️ SMT Solver Result (unknown): ...` | Timeout, limit, or solver gave up; or the checked axioms are satisfiable but some axioms were not sent (see above). Not a proof either way | 2 |
 | `❌ SMT Solver Error: ...` | The solver ran and failed, printed an error message, could not parse the input, or gave no single clear verdict | 1 |
 | `⚠️ Concept coherence check could not run` | Coherence step failed | 2 |
+| `⚠️ N of M concept(s) could not be decided` | The time limit was reached or the solver gave up on the listed concepts; the answers for the others stand | 2, or 1 if an empty concept was also found |
 
 When several checks run, the worst code wins: 1 beats 2 beats 0.
 
@@ -171,10 +172,10 @@ ontologic-exe -i big.logic --solve -p z3 -T 60 --solve-memory 2048
 
 | Flag | Applies to | Behaviour |
 |------|-----------|-----------|
-| `-T/--solve-timeout SECONDS` | z3, cvc5, vampire, native | Positive integer. If you do not give `-T`, the limit is 60 seconds (CLI, REPL and language server). Very large values are clamped rather than overflowing. Each backend gets its own limit flag; external solvers are also killed after the limit plus a 2 second grace period. A timeout is reported as unknown (exit 2), never as an error |
+| `-T/--solve-timeout SECONDS` | z3, cvc5, vampire, native | Positive integer. One limit for the whole run, shared by all its solver calls. If you do not give `-T`, the limit is 60 seconds (CLI, REPL and language server). Very large values are clamped rather than overflowing. Each backend gets its own limit flag; external solvers are also killed after the limit plus a 2 second grace period. A timeout is reported as unknown (exit 2), never as an error |
 | `--solve-memory MB` | z3 only | Positive integer. With `-p cvc5|vampire|native` it prints `⚠️ --solve-memory is not supported by CVC5 and is ignored.`; with `auto` it warns it applies only if Z3 is the selected prover |
 
-Zero and negative values are rejected: `option -T: expected a positive integer, got '0'`. For Z3 and CVC5 the coherence check runs all concepts in one solver process, so `-T` is a single budget for that whole batch; Vampire and native get the budget once per concept.
+Zero and negative values are rejected: `option -T: expected a positive integer, got '0'`. The consistency check runs first, and the coherence check gets the time that is left. Z3 and CVC5 check all concepts in one process. Vampire and native check them one at a time: each gets an equal share of the time left, and those that ran out are retried at the end. Concepts decided before the limit are reported either way.
 
 ## Subsumption proofs
 

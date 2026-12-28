@@ -25,7 +25,7 @@ Official Visual Studio Code extension for **OntoLogic** — First-Order Logic Do
    ```bash
    ./editors/vscode/scripts/build_extension.sh
    ```
-   This writes `editors/vscode/ontologic-<version>.vsix`, where the version is the one in `package.json` (1.8.4 for this release). No `.vsix` file is checked in.
+   This writes `editors/vscode/ontologic-<version>.vsix`, where the version is the one in `package.json` (1.9.0 for this release). No `.vsix` file is checked in.
 2. Install it:
    ```bash
    code --install-extension editors/vscode/ontologic-*.vsix

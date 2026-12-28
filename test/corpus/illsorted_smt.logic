@@ -1,0 +1,8 @@
+; Ground truth: UNSAT regardless of how the ill-sorted first axiom is read:
+; the last two axioms contradict each other on their own.
+; expect: unsat
+(def-concept Car)
+(def-individual car1 Car)
+(= (maker car1) "Toyota")
+(exists (x) (Car x))
+(forall (x) (not (Car x)))

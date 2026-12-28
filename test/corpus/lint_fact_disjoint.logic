@@ -1,0 +1,9 @@
+; Ground truth: SAT and coherent. One ground fact plus an unrelated disjointness.
+; expect: sat
+; expect-empty:
+(def-concept Person)
+(def-concept Employee Person)
+(def-concept Robot)
+(def-individual alice Person)
+(Employee alice)
+(forall (x) (implies (Robot x) (not (Person x))))

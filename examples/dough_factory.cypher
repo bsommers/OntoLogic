@@ -44,6 +44,6 @@ MATCH (n:`Refrigerator`) WHERE NOT (n.`temperature` < 5) RETURN elementId(n) AS 
 MATCH (n:`SecurityCamera`) WHERE NOT (n.`is_recording` = true) RETURN elementId(n) AS invalid_node_id;
 
 // WARNING: The following axioms could not be mapped to field constraints:
-//   forall o (Oven(o) and is_active() implies gt(temperature, 100))
+//   forall o (Oven(o) and is_active() implies gt(temperature, 100) and lt(temperature, 260))
 //   forall c (SecurityCamera(c) implies is_recording = True)
 //   forall m (Mixer(m) and is_active() implies gt(rpm, 0))

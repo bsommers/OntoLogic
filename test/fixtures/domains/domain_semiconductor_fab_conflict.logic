@@ -1,5 +1,6 @@
 ; Conflict fixture: violates the product/dummy wafer exclusivity of
 ; domain_semiconductor_fab. A wafer is declared to be both.
+; expect: unsat
 (import "../../../examples/domain_semiconductor_fab.logic")
 
 (def-concept RecycledWafer ProductWafer)

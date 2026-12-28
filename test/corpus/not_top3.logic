@@ -1,0 +1,4 @@
+; Ground truth: UNSAT (the axiom is literally "not true").
+; expect: unsat
+(def-concept A)
+(not top)

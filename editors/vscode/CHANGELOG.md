@@ -2,6 +2,15 @@
 
 All notable changes to the "ontologic" extension will be documented in this file.
 
+## [1.9.0] - 2026-12-28
+
+### Changed
+- Needs VS Code 1.91 or later (was 1.75). `vscode-languageclient` is updated to 12. Lines in the output channel now carry a time and level.
+
+### Fixed
+- The language server now starts. The extension registered three commands that the language client also registers, so the client stopped with `command 'ontologic.solve' already exists`, and diagnostics, hovers, completion and the solver commands did nothing.
+- "Restart Language Server" works when the server never started, and a failed start shows an error message.
+
 ## [1.8.4] - 2026-11-15
 
 ### Changed

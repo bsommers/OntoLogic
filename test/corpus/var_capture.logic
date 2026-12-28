@@ -1,0 +1,7 @@
+; Ground truth: SAT. Every P has an r-successor, r is irreflexive (two elements pointing at each other).
+; The two variables x-1 and x_1 are distinct identifiers.
+; expect: sat
+(def-concept P)
+(def-relation r P P)
+(forall (x-1) (exists (x_1) (r x-1 x_1)))
+(forall (z) (not (r z z)))

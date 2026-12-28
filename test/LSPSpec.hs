@@ -452,7 +452,7 @@ spec = describe "Language Server Protocol (LSP) Engine" $ do
             respOpt `shouldBe` Nothing
             notifs `shouldBe` []
 
-        it "handles malformed JSON with an id by returning method not found error" $ do
+        it "handles malformed JSON with an id by returning a parse error" $ do
             let malformed = "{\"id\":42, invalid json content here"
                 (_, respOpt, notifs) = handleLSPRequest initialLSPState malformed
             notifs `shouldBe` []
@@ -460,7 +460,8 @@ spec = describe "Language Server Protocol (LSP) Engine" $ do
                 Nothing -> expectationFailure "Expected error response for malformed JSON with id"
                 Just resp -> do
                     resp `shouldContain` "\"id\":42"
-                    resp `shouldContain` "\"code\":-32601"
+                    resp `shouldContain` "\"code\":-32700"
+                    resp `shouldContain` "Parse error"
 
     describe "Incremental Buffer Changes & Range Calculations" $ do
         it "applies range changes to replace text at specific line and character coordinates" $ do
@@ -508,14 +509,41 @@ spec = describe "Language Server Protocol (LSP) Engine" $ do
                     resp `shouldContain` "ontologic.explainUnsat"
                     resp `shouldContain` "ontologic.inspectModel"
 
-        it "returns executed status for workspace/executeCommand pure handler" $ do
-            let cmdReq = "{\"jsonrpc\":\"2.0\",\"id\":72,\"method\":\"workspace/executeCommand\",\"params\":{\"command\":\"custom.command\"}}"
+        it "returns executed status for a known command in the pure handler" $ do
+            let cmdReq = "{\"jsonrpc\":\"2.0\",\"id\":72,\"method\":\"workspace/executeCommand\",\"params\":{\"command\":\"ontologic.solve\"}}"
                 (_, respOpt, _) = handleLSPRequest initialLSPState cmdReq
             case respOpt of
                 Nothing -> expectationFailure "Expected executeCommand response"
                 Just resp -> do
                     resp `shouldContain` "\"status\":\"executed\""
+                    resp `shouldContain` "ontologic.solve"
+                    resp `shouldNotContain` "\"error\""
+
+        it "rejects an unknown command with InvalidParams (-32602) in the pure handler" $ do
+            let cmdReq = "{\"jsonrpc\":\"2.0\",\"id\":72,\"method\":\"workspace/executeCommand\",\"params\":{\"command\":\"custom.command\"}}"
+                (_, respOpt, notifs) = handleLSPRequest initialLSPState cmdReq
+            notifs `shouldBe` []
+            case respOpt of
+                Nothing -> expectationFailure "Expected executeCommand error response"
+                Just resp -> do
+                    resp `shouldContain` "\"id\":72"
+                    resp `shouldContain` "\"code\":-32602"
                     resp `shouldContain` "custom.command"
+                    resp `shouldNotContain` "\"result\""
+                    resp `shouldNotContain` "executed"
+
+        it "rejects an unknown command with InvalidParams (-32602) via handleLSPRequestIO" $ do
+            let cmdReq = "{\"jsonrpc\":\"2.0\",\"id\":75,\"method\":\"workspace/executeCommand\",\"params\":{\"command\":\"bogus.doesNotExist\",\"arguments\":[]}}"
+            (_, respOpt, notifs) <- handleLSPRequestIO initialLSPState cmdReq
+            notifs `shouldBe` []
+            case respOpt of
+                Nothing -> expectationFailure "Expected executeCommand error response"
+                Just resp -> do
+                    resp `shouldContain` "\"id\":75"
+                    resp `shouldContain` "\"code\":-32602"
+                    resp `shouldContain` "bogus.doesNotExist"
+                    resp `shouldNotContain` "\"result\""
+                    resp `shouldNotContain` "executed"
 
         it "executes ontologic.solve command via handleLSPRequestIO" $ do
             let openReq = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"uri\":\"file:///cmd.logic\",\"text\":\"(def-concept Node)\\n\"}}"

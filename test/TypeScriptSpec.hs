@@ -72,10 +72,9 @@ spec = describe "TypeScript / Zod Emitter" $ do
                 , imports = []
                 }
             tsCode = emitTypeScript reg
-        tsCode `shouldContain` ".refine((data: any) => {"
-        tsCode `shouldContain` "if ((data.is_active === true)) {"
-        tsCode `shouldContain` "return (data.temperature > 100);"
-        tsCode `shouldContain` "return true;"
+        tsCode `shouldContain` "export const OvenObjectSchema = z.object({"
+        tsCode `shouldContain` "export const OvenSchema = OvenObjectSchema\n  // ax_1: "
+        tsCode `shouldContain` ".refine((data) => (!(data.is_active === true) || (data.temperature > 100)), { message: \"axiom ax_1 violated: "
 
     it "emits z.lazy with ZodTypeAny for cyclic self-references and standard lazy for non-cyclic" $ do
         let reg = emptyRegistry

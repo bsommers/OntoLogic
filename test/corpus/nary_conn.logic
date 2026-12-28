@@ -1,0 +1,8 @@
+; Ground truth: UNSAT. n-ary and/or and the if alias.
+; expect: unsat
+(def-concept A)
+(def-concept B)
+(def-concept C)
+(def-concept D)
+(def-relation r A B)
+(exists (x y) (and (r x y) (or (A x) (B x) (C x)) (if (A x) (D x)) (if (B x) (D x)) (if (C x) (D x)) (not (D x))))

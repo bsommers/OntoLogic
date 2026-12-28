@@ -1,0 +1,9 @@
+; "plant1"/"berlin" are not declared. Ground truth with them read as constants: SAT (irreflexive relation, one fact).
+; expect: sat
+; expect-empty:
+; expect-flags: --free-constants
+(def-concept Plant)
+(def-concept Place)
+(def-relation located_in Plant Place)
+(located_in plant1 berlin)
+(forall (x) (not (located_in x x)))

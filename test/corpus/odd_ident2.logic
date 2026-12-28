@@ -1,0 +1,7 @@
+; Ground truth: UNSAT. A concept name contains an apostrophe (allowed by the lexer).
+; expect: unsat
+(def-concept Driver's_License)
+(def-concept Person)
+(def-relation holds Person Driver's_License)
+(exists (x y) (holds x y))
+(forall (x y) (not (holds x y)))

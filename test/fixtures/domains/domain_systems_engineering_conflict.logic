@@ -1,5 +1,6 @@
 ; Conflict fixture: asserts an approved requirement that is not allocated to any
 ; element, violating the allocation-completeness axiom.
+; expect: unsat
 (import "../../../examples/domain_systems_engineering.logic")
 
 (exists (r)

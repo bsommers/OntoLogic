@@ -1,0 +1,5 @@
+; Ground truth: UNSAT. count is an Integer > 2.5 and < 3.
+; expect: unsat
+(def-concept Box)
+(def-property count Box Integer)
+(exists (b) (and (Box b) (gt count 2.5) (lt count 3)))

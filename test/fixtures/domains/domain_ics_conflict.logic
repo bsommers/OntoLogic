@@ -1,5 +1,6 @@
 ; Conflict fixture: violates the SIS independence axiom of domain_ics.
 ; A SafetyController must never be a basic-process Plc, yet this unit is both.
+; expect: unsat
 (import "../../../examples/domain_ics.logic")
 
 (def-concept HybridSafetyPlc SafetyController)

@@ -36,3 +36,5 @@
 "MaterialEntity" -> "Quality": measures
 "Boiler" -> "Pump": is_fed_by
 "Pump" -> "CriticalBoiler": feeds_critical
+# WARNING: The following axioms could not be mapped to field constraints:
+#   forall p (forall b (Pump(p) and CriticalBoiler(b) and feeds_critical(p, b) and has_status(b) = Running implies not has_status(p) = Stopped))

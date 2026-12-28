@@ -10,6 +10,7 @@ import Text.Megaparsec (parse, errorBundlePretty)
 import OntoLogic
 import Parser (parseRegistry)
 import Targets
+import IR.InstanceCheck (notEnforcedHeader)
 import REPL (evalREPLCommand, initialREPLState)
 
 spec :: Spec
@@ -65,6 +66,7 @@ spec = describe "Shared emit-target table (#34)" $ do
             reg = load "(def-concept Doc) (def-property label Doc String) (forall (x) (or (Doc x) (eq label \"a\\nb\")))"
             warning = "WARNING: The following axioms could not be mapped"
             emitFor n = maybe (error n) (\t -> targetEmit t defaultEmitOptions reg) (lookupTarget n)
+            headerFor n = if n `elem` ["java", "python", "rust", "go", "ts"] then notEnforcedHeader else warning
             count needle hay = length [ () | i <- [0 .. length hay - length needle], needle `isPrefixOf` drop i hay ]
 
         it "the test axiom really contains a newline" $
@@ -72,23 +74,27 @@ spec = describe "Shared emit-target table (#34)" $ do
 
         it "every target that supports comments carries the warning exactly once" $
             forM_ (filter (/= "jsonschema") (map targetName targets)) $ \n ->
-                (n, sum (map (count warning . snd) (emitFor n))) `shouldBe` (n, 1)
+                -- Targets that check instance-local axioms list what they do not check
+                -- under their own header, with a reason per axiom.
+                (n, sum (map (count (headerFor n) . snd) (emitFor n))) `shouldBe` (n, 1)
 
         it "comments every line of a multi-line axiom" $
-            forM_ [("python", "#"), ("go", "//"), ("rust", "//"), ("smt", ";"), ("graphql", "#"), ("mermaid", "%%"), ("sql", "--"), ("tptp", "%")] $ \(n, prefix) -> do
+            forM_ [("python", "#"), ("ts", "//"), ("go", "//"), ("rust", "//"), ("smt", ";"), ("graphql", "#"), ("mermaid", "%%"), ("sql", "--"), ("tptp", "%")] $ \(n, prefix) -> do
                 let out = concatMap snd (emitFor n)
-                    tailLines = dropWhile (not . (warning `isInfixOf`)) (lines out)
+                    tailLines = dropWhile (not . (headerFor n `isInfixOf`)) (lines out)
+                (n, null tailLines) `shouldBe` (n, False)
                 (n, filter (not . (prefix `isPrefixOf`)) tailLines) `shouldBe` (n, [])
 
         it "normalizes CRLF without producing empty comment lines" $ do
             let regCRLF = load "(def-concept Doc) (def-property label Doc String) (forall (x) (or (Doc x) (eq label \"a\\r\\nb\")))"
                 out = concatMap snd (maybe (error "go") (\t -> targetEmit t defaultEmitOptions regCRLF) (lookupTarget "go"))
-                warningLines = dropWhile (not . (warning `isInfixOf`)) (lines out)
+                warningLines = dropWhile (not . (notEnforcedHeader `isInfixOf`)) (lines out)
+            warningLines `shouldNotBe` []
             filter (== "// ") warningLines `shouldBe` []
 
         it "writes the Java warning once, in package-info.java" $ do
             let files = emitFor "java"
-            [ f | (f, c) <- files, warning `isInfixOf` c ] `shouldBe` ["package-info.java"]
+            [ f | (f, c) <- files, notEnforcedHeader `isInfixOf` c ] `shouldBe` ["package-info.java"]
             lookup "package-info.java" files `shouldSatisfy` maybe False ("package ontologic.generated;" `isInfixOf`)
 
         it "keeps the Python output parseable" $ do

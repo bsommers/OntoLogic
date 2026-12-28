@@ -100,7 +100,7 @@ export type Vehicle = z.infer<typeof VehicleSchema>;
 
 ### `jsonschema` (alias `json`)
 
-`schema.json`: JSON Schema draft 2020-12 with one entry per concept in `$defs`, `allOf` + `$ref` for subclasses, `minimum`/`maximum`, and `required`. JSON has no comments, so unmapped axioms are reported on the console only.
+`schema.json`: JSON Schema draft 2020-12 with one entry per concept in `$defs`, `allOf` + `$ref` for subclasses, `minimum`/`maximum`, and `required`. Instance checks become `allOf` entries. JSON has no comments, so axioms that are not enforced are listed in the root `$comment` and on the console.
 
 ### `protobuf` (aliases `proto`, `proto3`)
 
@@ -195,19 +195,34 @@ Generated models check field values only when you call the validator; constructi
 | Axiom kind | Solver (`--solve`) | Generated code |
 |------------|--------------------|----------------|
 | Bounds on a property (`gte`, `lte`, ...) for a concept | checked | enforced where the target has validation |
-| Conditional bounds (`eq prop value` premise) | checked | enforced in Python, Java, Rust, Go, TypeScript, SHACL |
+| Conditional bounds (`eq prop value` premise) | checked | enforced in Python, Java, Rust, Go, TypeScript, JSON Schema, SHACL |
+| Other rules over one instance's own fields | checked | enforced in Python, Java, Rust, Go, TypeScript, JSON Schema (see [Instance checks](#instance-checks)) |
 | Disjointness | checked | not enforced; no `owl:disjointWith` in OWL output; listed as unmapped |
 | Existential ("every Truck has a Site") | checked | not enforced; listed as unmapped |
 | Cardinality, `:optional`, `:default` | not sent to the solver | shapes fields and schemas |
 | `def-individual` | used by the solver | no target emits it |
+
+## Instance checks
+
+`java`, `python`, `ts`, `go`, `rust`, and `jsonschema` also enforce axioms that constrain one instance through its own fields:
+
+```lisp
+(forall (o) (implies (and (Order o) (shipped)) (not (eq status "draft"))))
+(forall (o) (implies (Order o) (lte start finish)))
+(forall (o) (implies (RushOrder o) (or (gt qty 10) (eq status "vip"))))
+```
+
+The condition may combine `and`, `or`, `not`, `implies`, `iff`, comparisons of a field with a constant or with another field of the same instance, and Boolean fields. The fields must be declared on the class or an ancestor, have one type, and not be a list. An optional field (`0..1`) is compared only when it is present: on an absent field `ne` holds, and every other comparison is false. JSON Schema cannot compare two fields, so it lists those axioms as not enforced.
+
+Each axiom is named `ax_<N>` (its position in the file, as in `--explain-unsat`) and becomes a Pydantic `model_validator`, a Zod `.refine` on `<Class>Schema` (the plain object is `<Class>ObjectSchema`), a Jakarta `@AssertTrue` method, a check in Go/Rust `Validate()`, or a JSON Schema `allOf` entry. Subclasses inherit their ancestors' checks. The shared translator is `src/IR/InstanceCheck.hs`.
 
 ## Unmapped axioms
 
 An axiom that is not of the "concept implies property comparisons" shape (disjointness, existentials, relational rules) cannot become a field constraint. Targets with `Unmapped by default = yes` in the [CLI reference](cli-reference.md#targets) print
 
 ```text
-⚠️  Warning: 1 complex / conditional axiom(s) could not be mapped to Python field constraints:
-fleet.logic:17:2: warning: [WUnmappedAxiom] forall v (Truck(v) implies not Car(v))
+⚠️  Warning: 1 axiom(s) are not enforced by the generated Python code:
+fleet.logic:17:2: warning: [WUnmappedAxiom] ax_1 (tests membership of the instance in Car, which its class does not determine): forall v (Truck(v) implies not Car(v))
 ```
 
 and append the same list as a comment to the first (or, for Java, a `package-info.java`) output file. Use `--warn-unmapped` to get the warning for the remaining targets. Such axioms are still verified by `--solve`; they are just not enforced by the generated artifact, so enforce them in application code or with SHACL/OWL tooling.

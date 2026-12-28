@@ -36,3 +36,11 @@
 (def-concept CriticalBoiler Boiler)
 
 (def-relation feeds_critical Pump CriticalBoiler)
+
+; A running critical boiler cannot be fed by a stopped pump.
+(forall (p b)
+    (implies (and (Pump p)
+                  (CriticalBoiler b)
+                  (feeds_critical p b)
+                  (eq (has_status b) "Running"))
+             (not (eq (has_status p) "Stopped"))))

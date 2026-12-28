@@ -7,12 +7,13 @@ module Targets
     , targetHelp
     , Neo4jEdition(..)
     , parseNeo4jEdition
+    , checksInstanceAxioms
     ) where
 
 import Data.List (intercalate)
 import OntoLogic
-import IR (CommentStyle(..), compileRegistry, formatUnmappedWarning)
-import Emitters.Java (emitJavaWithPackage)
+import IR (CommentStyle(..), formatUnmappedWarning, compileRegistry)
+import Emitters.Java (emitJavaWithPackage, javaNotEnforcedComment)
 import Emitters.Python (emitPython)
 import Emitters.Rust (emitRust)
 import Emitters.Go (emitGo)
@@ -63,22 +64,25 @@ withWarning style emit o reg = case emit o reg of
     (file, contents) : rest -> (file, contents ++ formatUnmappedWarning style (compileRegistry reg)) : rest
     []                      -> []
 
--- | Java has one file per class, so the warning goes in package-info.java rather
---   than being repeated in every class.
+-- | Java has one file per class, so the list of axioms the classes do not check
+--   goes in package-info.java rather than being repeated in every class.
 emitJavaTarget :: EmitOptions -> Registry -> [(FilePath, String)]
 emitJavaTarget o reg =
     [ (n ++ ".java", c) | (n, c) <- emitJavaWithPackage (optJavaPackage o) reg ] ++
-    case formatUnmappedWarning (LineComment "//") (compileRegistry reg) of
+    case javaNotEnforcedComment reg of
         ""      -> []
         warning -> [("package-info.java", "package " ++ optJavaPackage o ++ ";\n" ++ warning)]
 
 targets :: [Target]
 targets =
     [ Target "java" [] "Java models" (Just "Java") emitJavaTarget
-    , Target "python" [] "Python models" (Just "Python") (withWarning hash (single "models.py" emitPython))
-    , Target "rust" [] "Rust models" (Just "Rust") (withWarning slashes (single "models.rs" emitRust))
-    , Target "go" ["golang"] "Go models" (Just "Go") (withWarning slashes (single "models.go" emitGo))
-    , Target "ts" ["typescript", "zod"] "TypeScript/Zod models" (Just "TypeScript") (withWarning slashes (single "models.ts" emitTypeScript))
+    -- Java, Python, Rust, Go, TypeScript and JSON Schema enforce instance-local
+    -- axioms and list the rest (with reasons) themselves, so they skip the generic
+    -- warning.
+    , Target "python" [] "Python models" (Just "Python") (single "models.py" emitPython)
+    , Target "rust" [] "Rust models" (Just "Rust") (single "models.rs" emitRust)
+    , Target "go" ["golang"] "Go models" (Just "Go") (single "models.go" emitGo)
+    , Target "ts" ["typescript", "zod"] "TypeScript/Zod models" (Just "TypeScript") (single "models.ts" emitTypeScript)
     , Target "openapi" [] "OpenAPI 3.1 schema" (Just "OpenAPI") (withWarning hash (single "openapi.yaml" emitOpenApi))
     , Target "graphql" ["gql"] "GraphQL schema" (Just "GraphQL") (withWarning hash (single "schema.graphql" emitGraphQL))
     , Target "smt" ["smtlib"] "SMT-LIB2 specification" Nothing (withWarning (LineComment ";") (single "spec.smt2" emitSMT))
@@ -105,6 +109,11 @@ targets =
     slashes = LineComment "//"
     dashes = LineComment "--"
     percent = LineComment "%"
+
+-- | Targets whose generated code checks instance-local axioms (IR.InstanceCheck)
+--   and reports the axioms it does not check itself.
+checksInstanceAxioms :: Target -> Bool
+checksInstanceAxioms t = targetName t `elem` ["java", "python", "rust", "go", "ts", "jsonschema"]
 
 lookupTarget :: String -> Maybe Target
 lookupTarget t =

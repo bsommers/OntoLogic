@@ -1,5 +1,6 @@
 ; Conflict fixture: violates the consent grant / withdrawal exclusivity of
 ; domain_iot_smart_home. One consent record is declared as both.
+; expect: unsat
 (import "../../../examples/domain_iot_smart_home.logic")
 
 (def-concept AmbiguousConsent ConsentGrant)

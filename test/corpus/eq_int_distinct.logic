@@ -1,0 +1,6 @@
+; Ground truth: UNSAT. Every Axle has 2 wheels; some Axle has 4 wheels.
+; expect: unsat
+(def-concept Axle)
+(def-property wheels Axle Integer)
+(forall (a) (implies (Axle a) (eq wheels 2)))
+(exists (a) (and (Axle a) (eq wheels 4)))

@@ -3,9 +3,7 @@ module Emitters.TypeScript (emitTypeScript) where
 import Data.Maybe (fromMaybe)
 import OntoLogic
 import IR
-
-
-import Text.Read (readMaybe)
+import IR.InstanceCheck
 
 -- | Emit TypeScript interfaces and Zod runtime validation schemas from ModelIR
 emitTypeScript :: Registry -> String
@@ -17,8 +15,13 @@ emitTypeScript reg =
         -- True when a field in `from` pointing at `to` closes a reference cycle, so the
         -- schema's inferred type would depend on itself.
         isCyclic from to = from `elem` reachableFrom refs to
+        plan = planAxioms reg
+        -- A class's checks plus every ancestor's, base class first.
+        lineage c = reverse (c : getAncestors c (concepts reg))
+        checksOf c = concatMap (checksForClass plan) (lineage c)
     in "import { z } from \"zod\";\n\n" ++
-       concatMap (emitTypeScriptClass isCyclic) classes
+       concatMap (\c -> emitTypeScriptClass isCyclic checksOf c) classes ++
+       notEnforcedComment "//" (planNotEnforced plan)
 
 -- | Every class reachable from the given one by custom-typed properties, itself included.
 reachableFrom :: [(Name, [Name])] -> Name -> [Name]
@@ -28,26 +31,68 @@ reachableFrom refs = go []
         | n `elem` seen = seen
         | otherwise     = foldl go (n : seen) (fromMaybe [] (lookup n refs))
 
-emitTypeScriptClass :: (Name -> Name -> Bool) -> CompiledClass -> String
-emitTypeScriptClass isCyclic cls =
+-- | A class whose lineage carries axiom checks gets two schemas: XObjectSchema
+--   (a plain z.object that subclasses can .extend) and XSchema, which refines it
+--   with every check of X and its ancestors. Other classes keep a single XSchema.
+emitTypeScriptClass :: (Name -> Name -> Bool) -> (Name -> [InstanceCheck]) -> CompiledClass -> String
+emitTypeScriptClass isCyclic checksOf cls =
     let cName = sanitizeIdent (compClassName cls)
         -- Direct properties plus inherited ones the subclass re-bounds: .extend() has to
         -- re-state an inherited property for the narrower bound to reach the schema.
         props = compProperties cls
         fields = concatMap (emitZodField (isCyclic (compClassName cls))) props
-
-        baseSchema = case compParentClass cls of
-            Nothing ->
-                "export const " ++ cName ++ "Schema = z.object({\n" ++ fields ++ "})"
-            Just pName ->
-                "export const " ++ cName ++ "Schema = " ++ sanitizeIdent pName ++
-                "Schema.extend({\n" ++ fields ++ "})"
-
-        refines = concatMap emitTsRefine (compEnforced cls)
-        schemaDef = baseSchema ++ refines ++ ";\n\n"
-
+        checks = checksOf (compClassName cls)
+        objectName n = sanitizeIdent n ++ (if null (checksOf n) then "Schema" else "ObjectSchema")
+        objectExpr = case compParentClass cls of
+            Nothing    -> "z.object({\n" ++ fields ++ "})"
+            Just pName -> objectName pName ++ ".extend({\n" ++ fields ++ "})"
+        schemaDef
+            | null checks =
+                "export const " ++ cName ++ "Schema = " ++ objectExpr ++ ";\n\n"
+            | otherwise =
+                "export const " ++ cName ++ "ObjectSchema = " ++ objectExpr ++ ";\n\n" ++
+                "export const " ++ cName ++ "Schema = " ++ cName ++ "ObjectSchema" ++
+                concatMap emitTsCheck checks ++ ";\n\n"
         typeAlias = "export type " ++ cName ++ " = z.infer<typeof " ++ cName ++ "Schema>;\n\n"
     in schemaDef ++ typeAlias
+
+emitTsCheck :: InstanceCheck -> String
+emitTsCheck chk =
+    "\n" ++ concatMap (\l -> "  // " ++ l ++ "\n") (sourceLines chk) ++
+    "  .refine((data) => " ++ emitTsCheckExpr (checkExpr chk) ++
+    ", { message: \"axiom " ++ checkName chk ++ " violated: " ++ escapeJson (checkSource chk) ++ "\" })"
+  where
+    sourceLines c = case lines (filter (/= '\r') (checkSource c)) of
+        (l : ls) -> (checkName c ++ ": " ++ l) : map ("  " ++) ls
+        []       -> [checkName c]
+
+emitTsCheckExpr :: CheckExpr -> String
+emitTsCheckExpr = foldCheck CheckAlg
+    { algTrue    = "true"
+    , algFalse   = "false"
+    , algPresent = \f -> "(" ++ tsField f ++ " !== undefined)"
+    , algBool    = \f -> "(" ++ tsField f ++ " === true)"
+    , algCompare = \op a b -> "(" ++ tsOperand a ++ " " ++ tsOp op ++ " " ++ tsOperand b ++ ")"
+    , algAnd     = \a b -> "(" ++ a ++ " && " ++ b ++ ")"
+    , algOr      = \a b -> "(" ++ a ++ " || " ++ b ++ ")"
+    , algNot     = \a -> "!" ++ a
+    , algImplies = \a b -> "(!" ++ a ++ " || " ++ b ++ ")"
+    , algIff     = \a b -> "(" ++ a ++ " === " ++ b ++ ")"
+    }
+  where
+    tsField f = "data." ++ sanitizeIdent (fieldName f)
+    tsOp op = case op of
+        OpEq  -> "==="
+        OpNe  -> "!=="
+        OpGt  -> ">"
+        OpGte -> ">="
+        OpLt  -> "<"
+        OpLte -> "<="
+    tsOperand (OField f) = tsField f
+    tsOperand (OLit l) = case l of
+        LitString str -> "\"" ++ escapeJson str ++ "\""
+        LitBool b     -> if b then "true" else "false"
+        _             -> fromMaybe "undefined" (literalText l)
 
 emitZodField :: (Name -> Bool) -> CompiledProperty -> String
 emitZodField cyclic p =
@@ -100,53 +145,5 @@ mapNumericBound (BoundConstraint OpLte val) = ".lte(" ++ valueToString val ++ ")
 mapNumericBound (BoundConstraint OpEq val)  = ".refine((val) => val === " ++ valueToString val ++ ", { message: \"Must equal " ++ valueToString val ++ "\" })"
 mapNumericBound _                           = ""
 
-emitTsRefine :: ConditionalConstraint -> String
-emitTsRefine ax =
-    "\n  .refine((data: any) => {\n" ++
-    (case condPremise ax of
-        Top -> "    return " ++ emitTsExpr (condConclusion ax) ++ ";\n"
-        pre -> "    if (" ++ emitTsExpr pre ++ ") {\n" ++
-               "      return " ++ emitTsExpr (condConclusion ax) ++ ";\n" ++
-               "    }\n" ++
-               "    return true;\n") ++
-    "  }, { message: \"Axiom violation: " ++ escapeJson (condDescription ax) ++ "\" })"
-
--- | Total on what 'IR.normalizeCondition' produces; anything else was kept out upstream and
---   fails loudly here instead of becoming a check that cannot fail.
-emitTsExpr :: FOL -> String
-emitTsExpr (Predicate op [Var prop, Constant val]) | op `elem` comparisonOps = emitTsBinary op prop val
-emitTsExpr (Predicate flag []) = "Boolean(data." ++ sanitizeIdent flag ++ ")"
-emitTsExpr (And p1 p2) = "(" ++ emitTsExpr p1 ++ " && " ++ emitTsExpr p2 ++ ")"
-emitTsExpr (Or p1 p2)  = "(" ++ emitTsExpr p1 ++ " || " ++ emitTsExpr p2 ++ ")"
-emitTsExpr (Not p)     = "!(" ++ emitTsExpr p ++ ")"
-emitTsExpr Top         = "true"
-emitTsExpr Bottom      = "false"
-emitTsExpr other       = error ("TypeScript emitter: untranslatable conditional " ++ formatFOL other)
-
-emitTsBinary :: String -> Name -> String -> String
-emitTsBinary op prop val =
-    let fld = "data." ++ sanitizeIdent prop
-        valExpr = case val of
-            "True"  -> "true"
-            "False" -> "false"
-            "true"  -> "true"
-            "false" -> "false"
-            v | isNumber v -> v
-            v -> "\"" ++ escapeJson v ++ "\""
-        tsOp = case op of
-            "eq"  -> "==="
-            "ne"  -> "!=="
-            "gt"  -> ">"
-            "gte" -> ">="
-            "lt"  -> "<"
-            "lte" -> "<="
-            _     -> error ("TypeScript emitter: unknown comparison " ++ op)
-    in "(" ++ fld ++ " " ++ tsOp ++ " " ++ valExpr ++ ")"
-
 escapeJson :: String -> String
 escapeJson = escapeTargetString
-
-isNumber :: String -> Bool
-isNumber s = case (readMaybe s :: Maybe Double) of
-    Just _  -> True
-    Nothing -> False

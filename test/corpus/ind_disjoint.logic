@@ -1,0 +1,11 @@
+; Ground truth: SAT and coherent. Two typed individuals plus an unrelated disjointness (from repro_all.sh, D1).
+; expect: sat
+; expect-empty:
+(def-concept Animal)
+(def-concept Cat Animal)
+(def-concept Dog Animal)
+(def-individual tom Cat)
+(def-individual rex Dog)
+(forall (x) (implies (Cat x) (not (Dog x))))
+(Cat tom)
+(Dog rex)

@@ -1,0 +1,4 @@
+; Ground truth: UNSAT. x = y, P x and not P y (from repro_all.sh, D11).
+; expect: unsat
+(def-concept A)
+(exists (x y) (and (= x y) (P x) (not (P y))))

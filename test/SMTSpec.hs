@@ -8,7 +8,14 @@ import Data.List (isPrefixOf, isInfixOf)
 import Data.Text (pack)
 import Text.Megaparsec (parse, errorBundlePretty)
 import Parser (parseRegistry)
-import Solver (emitSMTForConsistency)
+import Solver
+    ( emitSMTForConsistency
+    , checkConsistencyWith
+    , explainUnsatWith
+    , findUnsatConceptsWith
+    , Prover(Z3)
+    , UnsatExplanation(..)
+    )
 
 spec :: Spec
 spec = describe "SMT-LIB2 Emitter" $ do
@@ -50,6 +57,19 @@ spec = describe "SMT-LIB2 Emitter" $ do
         smt `shouldContain` "(assert (>= (Car_doors Car) 2))"
         smt `shouldContain` "(declare-fun contains (Entity Entity) Bool)"
         smt `shouldNotContain` "(assert (contains Car Vehicle))"
+
+    it "consistency path declares only the rel_-prefixed relation symbol, not the plain name" $ do
+        let reg = emptyRegistry
+                { concepts = [("Vehicle", Nothing), ("Car", Just "Vehicle")]
+                , properties = []
+                , axioms = []
+                , relations = [Relation "contains" "Car" "Vehicle"]
+                , namespaces = []
+                , imports = []
+                }
+            smt = emitSMTForConsistency reg
+        smt `shouldContain` "(declare-fun rel_contains (Entity Entity) Bool)"
+        smt `shouldNotContain` "(declare-fun contains (Entity Entity) Bool)"
 
     it "formats floating point real bounds properly" $ do
         let reg = emptyRegistry
@@ -99,3 +119,49 @@ spec = describe "SMT-LIB2 Emitter" $ do
         smt `shouldContain` "(assert up_is_ready)"
         accepts "z3" ["-in"] smt
         accepts "cvc5" ["--lang=smt2", "--produce-models", "--finite-model-find", "-"] smt
+
+    describe "consistency check means the quantified theory (no prototype constants)" $ do
+      let load src = either (error . errorBundlePretty) id (parse parseRegistry "t" (pack src))
+          isSat r = case r of Sat _ -> True; _ -> False
+          -- Two bounds on Sensor.temp that no value satisfies. Quantified, they only say
+          -- "Sensor is empty": the theory is satisfiable. The old emission also asserted
+          -- both bounds on a prototype constant `Sensor`, which made the whole check unsat.
+          emptyClash = load $ unlines
+              [ "(def-concept Sensor)"
+              , "(def-property temp Sensor Integer)"
+              , "(forall (x) (implies (Sensor x) (gt temp 5)))"
+              , "(forall (x) (implies (Sensor x) (lt temp 3)))"
+              ]
+          -- The same bounds plus a named Sensor: genuinely inconsistent.
+          populatedClash = load $ unlines
+              [ "(def-concept Sensor)"
+              , "(def-property temp Sensor Integer)"
+              , "(def-individual s1 Sensor)"
+              , "(forall (x) (implies (Sensor x) (gt temp 5)))"
+              , "(forall (x) (implies (Sensor x) (lt temp 3)))"
+              ]
+
+      it "emits no per-class prototype constant or prototype bound" $ do
+        let smt = emitSMTForConsistency emptyClash
+        smt `shouldNotContain` "(declare-const Sensor Entity)"
+        smt `shouldNotContain` "Sensor_temp"
+        smt `shouldContain` "(declare-sort Entity 0)"
+        smt `shouldContain` "(=> (is_Sensor v_x) (> (prop_temp v_x) 5))"
+
+      it "reports an empty class with contradictory bounds as consistent (regression)" $ do
+        res <- checkConsistencyWith Z3 emptyClash
+        res `shouldSatisfy` isSat
+        -- The contradiction is still caught, as an unsatisfiable concept.
+        findUnsatConceptsWith Z3 emptyClash `shouldReturn` Right ["Sensor"]
+
+      it "still reports contradictory bounds on a populated class as unsat" $ do
+        res <- checkConsistencyWith Z3 populatedClash
+        res `shouldBe` Unsat
+
+      it "names both bound axioms and the individual in the unsat core" $ do
+        explRes <- explainUnsatWith Z3 populatedClash
+        case explRes of
+          Left err -> expectationFailure err
+          Right expl -> do
+            unsatCoreNames expl `shouldSatisfy` (\ns -> all (`elem` ns) ["ax_1", "ax_2", "ind_s1_type_Sensor"])
+            unlines (unsatCoreDetails expl) `shouldContain` "Axiom #"

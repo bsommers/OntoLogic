@@ -29,7 +29,7 @@ Project site: <https://bsommers.github.io/OntoLogic/> | Rationale: [docs/purpose
 ```bash
 stack build                                              # 1. build
 stack exec ontologic-exe -- -i examples/smart_factory.logic -t lint     # 2. lint
-stack exec ontologic-exe -- --version                                  # prints: ontologic 1.8.4
+stack exec ontologic-exe -- --version                                  # prints: ontologic 1.9.0
 stack exec ontologic-exe -- -i examples/smart_factory.logic -t solve    # 3. check consistency (SMT)
 stack exec ontologic-exe -- -i examples/smart_factory.logic -t ts -o ./generated/ts   # 4. emit TypeScript/Zod
 stack exec ontologic-exe -- --repl                       # 5. interactive REPL

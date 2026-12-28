@@ -55,3 +55,6 @@ MERGE (s)-[:RELATION {name: 'is_fed_by'}]->(t);
 MERGE (s:OntologyClass {name: 'Pump'})
 MERGE (t:OntologyClass {name: 'CriticalBoiler'})
 MERGE (s)-[:RELATION {name: 'feeds_critical'}]->(t);
+
+// WARNING: The following axioms could not be mapped to field constraints:
+//   forall p (forall b (Pump(p) and CriticalBoiler(b) and feeds_critical(p, b) and has_status(b) = Running implies not has_status(p) = Stopped))

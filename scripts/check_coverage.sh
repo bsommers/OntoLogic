@@ -33,7 +33,9 @@ echo "------------------------------------------------------------"
 echo "$report"
 echo "------------------------------------------------------------"
 
-expr_cov="$(echo "$report" | grep -oE '[0-9]+% expressions used' | grep -oE '[0-9]+' | head -n 1)"
+# `|| true` so `set -e` plus `pipefail` does not kill the script when the
+# pattern is absent. The empty check below prints the diagnostic.
+expr_cov="$(echo "$report" | grep -oE '[0-9]+% expressions used' | grep -oE '[0-9]+' | head -n 1 || true)"
 if [ -z "$expr_cov" ]; then
   echo "ERROR: Failed to parse expressions used percentage from hpc report." >&2
   exit 1

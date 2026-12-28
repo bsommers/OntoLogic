@@ -1,4 +1,5 @@
 ; Conflict fixture: violates the integrity axiom that customers are never support staff.
+; expect: unsat
 (import "../../../examples/domain_customer_service.logic")
 
 ; Assert an individual that is both Customer and SupportStaff,

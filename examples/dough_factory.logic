@@ -30,10 +30,10 @@
 (forall (r)
     (implies (Refrigerator r) (lt temperature 5)))
 
-; 2. Oven Operation: If an oven is active, it should be hot (e.g., > 100 degrees)
+; 2. Oven Operation: If an oven is active, it should be hot but not scorching (e.g., between 100 and 260 degrees)
 ; Note: simplify to just checking range for now
 (forall (o)
-    (implies (and (Oven o) (is_active)) (gt temperature 100)))
+    (implies (and (Oven o) (is_active)) (and (gt temperature 100) (lt temperature 260))))
 
 ; 3. Proofing: Humidity must be controlled (e.g., between 60 and 90)
 (forall (p)

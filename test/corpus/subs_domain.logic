@@ -1,0 +1,9 @@
+; Ground truth: Owner ⊑ Person. Every Owner owns something, and the domain of owns is Person.
+; expect: unscored consistency not stated; :prove only
+; expect-prove: Owner Person proved
+; expect-prove: Person Owner disproved
+(def-concept Person)
+(def-concept Owner)
+(def-concept Asset)
+(def-relation owns Person Asset)
+(forall (x) (implies (Owner x) (exists (y) (owns x y))))
