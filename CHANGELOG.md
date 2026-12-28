@@ -7,7 +7,7 @@ All notable changes to OntoLogic are recorded here. The format follows
 Entries before 1.5.1 were back-filled from git history. v1.4.0 and v1.5.0 were
 tagged after the fact, on their version-bump commits.
 
-## [1.9.0] - unreleased
+## [1.9.0] - 2026-12-28
 
 Merges the instance-check work that was developed next to 1.8.4, and makes `-T` one limit per run.
 

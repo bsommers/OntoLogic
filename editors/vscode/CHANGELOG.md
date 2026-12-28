@@ -2,7 +2,7 @@
 
 All notable changes to the "ontologic" extension will be documented in this file.
 
-## [1.9.0] - unreleased
+## [1.9.0] - 2026-12-28
 
 ### Changed
 - Needs VS Code 1.91 or later (was 1.75). `vscode-languageclient` is updated to 12. Lines in the output channel now carry a time and level.
