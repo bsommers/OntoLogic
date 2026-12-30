@@ -55,6 +55,7 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
         it "detects SMT Unsatisfiability (UNSAT) when contradictory constraints are asserted" $ do
             let reg = emptyRegistry
                     { concepts = [("Sensor", Nothing)]
+                    , individuals = [("s1", Just "Sensor")]
                     , properties = [Property "temp" "Sensor" PTInteger]
                     , axioms = [ForAll "s" (Implies (Predicate "Sensor" [Var "s"])
                                                    (And (Predicate "gt" [Var "temp", Constant "100"])
@@ -65,6 +66,10 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
                     }
             res <- checkConsistencyWith Z3 reg
             res `shouldBe` Unsat
+            expl <- explainUnsatWith Z3 reg
+            case expl of
+                Right (UnsatCore (UnsatExplanation names _)) -> names `shouldSatisfy` (not . null)
+                other -> expectationFailure $ "Expected non-empty UnsatCore for UNSAT ontology, got: " ++ show other
 
         it "proves taxonomic subsumption theorem (Car ⊑ Vehicle) via Z3" $ do
             let reg = emptyRegistry
@@ -97,6 +102,7 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
         it "detects SMT Unsatisfiability (UNSAT) via CVC5" $ do
             let reg = emptyRegistry
                     { concepts = [("Alarm", Nothing)]
+                    , individuals = [("a1", Just "Alarm")]
                     , properties = [Property "level" "Alarm" PTInteger]
                     , axioms = [ForAll "a" (Implies (Predicate "Alarm" [Var "a"])
                                                    (And (Predicate "gt" [Var "level", Constant "10"])
@@ -107,6 +113,10 @@ spec = describe "Multi-Prover SMT Solver & Automated Proof-Checking Engine" $ do
                     }
             res <- checkConsistencyWith CVC5 reg
             res `shouldBe` Unsat
+            expl <- explainUnsatWith CVC5 reg
+            case expl of
+                Right (UnsatCore (UnsatExplanation names _)) -> names `shouldSatisfy` (not . null)
+                other -> expectationFailure $ "Expected non-empty UnsatCore for UNSAT ontology, got: " ++ show other
 
         it "proves taxonomic subsumption theorem (Drone ⊑ Aircraft) via CVC5" $ do
             let reg = emptyRegistry
