@@ -8,18 +8,22 @@ import System.FilePath ((</>), takeDirectory)
 import Control.Exception (try, IOException)
 
 import OntoLogic
-import IR (compileRegistry, irUnmappedAxioms)
+import IR (irUnmappedAxioms)
 import IR.CNF (formatCNFTheory)
 import IR.Clausify (clausifyTheory)
-import Loader (loadRegistryWithLibPathsAndSource)
-import Linter (lintRegistryDiagnosticsWithSource)
+import Pipeline
+    ( Project(..)
+    , LoadOptions(..)
+    , SolverConfig(..)
+    , SolveReport(..)
+    , loadProject
+    , lintProject
+    , emitProject
+    , solveProject
+    )
 import REPL (runREPL)
 import Solver
-    ( checkConsistencyWithOptions
-    , findUnsatConceptsWithOptions
-    , explainUnsatWithOptions
-    , untranslatedAxioms
-    , resolveProver
+    ( resolveProver
     , solverExitCode
     , worst
     , extractModel
@@ -27,9 +31,8 @@ import Solver
     , Explanation(..)
     , SolverOptions(..)
     )
-import Targets (lookupTarget, targetHelp, targetEmit, targetLabel, targetName, targetWarnAs, defaultEmitOptions, EmitOptions(..), Neo4jEdition(..), parseNeo4jEdition)
+import Targets (lookupTarget, targetHelp, targetLabel, targetName, targetWarnAs, defaultEmitOptions, EmitOptions(..), Neo4jEdition(..), parseNeo4jEdition)
 import LSP (runLSPServer)
-import FOLTheory (promoteFreeConstants)
 import qualified Data.Map as Map
 
 data Args = Args
@@ -88,46 +91,53 @@ main = do
         else case input args of
             Nothing -> putStrLn "Error: --input is required (or use --repl / --lsp)" >> exitFailure
             Just inpFile -> do
-                loadRes <- loadRegistryWithLibPathsAndSource (libPaths args) inpFile
+                let loadOpts = LoadOptions
+                        { loLibPaths      = libPaths args
+                        , loFreeConstants = freeConstants args
+                        , loFilePath      = inpFile
+                        }
+                loadRes <- loadProject loadOpts
                 case loadRes of
                     Left err -> do
                         putStrLn err
                         exitFailure
-                    Right (rawRegistry, sourceTable) -> do
-                        let registry = if freeConstants args
-                                       then promoteFreeConstants rawRegistry
-                                       else rawRegistry
-                            errors = lintRegistryDiagnosticsWithSource sourceTable registry
+                    Right project -> do
+                        let errors = lintProject project
                         if not (null errors)
                             then mapM_ putStrLn errors >> exitFailure
                             else if cnfMode args
-                                 then putStrLn (formatCNFTheory (clausifyTheory registry))
+                                 then putStrLn (formatCNFTheory (clausifyTheory (prjRegistry project)))
                                  else if solveMode args || target args == Just "solve"
-                                 then runSolverCheck (freeConstants args) (explainUnsat args) (inspectModel args) (proverBackend args) (solveTimeout args) (solveMemory args) registry
+                                 then runSolverCheck (freeConstants args) (explainUnsat args) (inspectModel args) (proverBackend args) (solveTimeout args) (solveMemory args) project
                                  else case (maybe "lint" id (target args), output args) of
-                                     ("lint", _) -> processTarget (warnUnmapped args) sourceTable "lint" "." (javaPackage args) (baseIri args) (neo4jEdition args) (render args) registry
-                                     (t, Just out) -> processTarget (warnUnmapped args) sourceTable t out (javaPackage args) (baseIri args) (neo4jEdition args) (render args) registry
+                                     ("lint", _) -> processTarget (warnUnmapped args) "lint" "." (javaPackage args) (baseIri args) (neo4jEdition args) (render args) project
+                                     (t, Just out) -> processTarget (warnUnmapped args) t out (javaPackage args) (baseIri args) (neo4jEdition args) (render args) project
                                      (t, Nothing) -> putStrLn ("Error: --output is required for target: " ++ t) >> exitFailure
 
-runSolverCheck :: Bool -> Bool -> Bool -> Maybe String -> Maybe Int -> Maybe Int -> Registry -> IO ()
-runSolverCheck isFreeConsts showExplain showModel maybeP maybeTimeout maybeMem reg =
+runSolverCheck :: Bool -> Bool -> Bool -> Maybe String -> Maybe Int -> Maybe Int -> Project -> IO ()
+runSolverCheck isFreeConsts showExplain showModel maybeP maybeTimeout maybeMem project =
     case resolveProver maybeP of
         Left msg -> putStrLn msg >> exitFailure
         Right prover -> do
-            let solverOpts = SolverOptions
-                    { optTimeoutSeconds = maybeTimeout
-                    , optMemoryLimitMb  = maybeMem
+            let cfg = SolverConfig
+                    { scProver  = prover
+                    , scOptions = SolverOptions
+                        { optTimeoutSeconds = maybeTimeout
+                        , optMemoryLimitMb  = maybeMem
+                        }
                     }
             if isFreeConsts
                 then putStrLn "ℹ️  Free constants mode enabled (--free-constants): undeclared free variables are treated as Entity constants."
                 else return ()
-            let skipped = untranslatedAxioms reg
+            report <- solveProject cfg showExplain project
+            let reg = prjRegistry project
+                skipped = srSkipped report
+                res = srConsistency report
             if null skipped then return () else do
                 putStrLn ("⚠️  " ++ show (length skipped) ++ " axiom(s) were not sent to the solver:")
                 mapM_ (\(ax, why) -> putStrLn ("   - " ++ show ax ++ " (" ++ why ++ ")")) skipped
 
             -- Consistency: can the axioms be satisfied at all?
-            res <- checkConsistencyWithOptions solverOpts prover reg
             case res of
                 Sat _ -> do
                     putStrLn $ "✅ SMT Satisfiable (SAT) — Ontology is logically consistent" ++
@@ -139,23 +149,19 @@ runSolverCheck isFreeConsts showExplain showModel maybeP maybeTimeout maybeMem r
                         else return ()
                 Unsat -> do
                     putStrLn "❌ SMT Unsatisfiable (UNSAT) — Logical contradiction detected!"
-                    if showExplain
-                        then do
-                            expRes <- explainUnsatWithOptions solverOpts prover reg
-                            case expRes of
-                                Left err -> putStrLn ("⚠️  Could not extract unsatisfiable core: " ++ err)
-                                Right (UnsatCore expl) -> do
-                                    putStrLn "🔍 Unsatisfiable Core Conflicting Axioms:"
-                                    mapM_ (\d -> putStrLn ("   • " ++ d)) (unsatCoreDetails expl)
-                                Right Consistent -> putStrLn "ℹ️  No unsatisfiable core: theory is satisfiable."
-                                Right (NoCore msg) -> putStrLn ("⚠️  Could not extract unsatisfiable core: " ++ msg)
-                        else return ()
+                    case srExplanation report of
+                        Just (Left err) -> putStrLn ("⚠️  Could not extract unsatisfiable core: " ++ err)
+                        Just (Right (UnsatCore expl)) -> do
+                            putStrLn "🔍 Unsatisfiable Core Conflicting Axioms:"
+                            mapM_ (\d -> putStrLn ("   • " ++ d)) (unsatCoreDetails expl)
+                        Just (Right Consistent) -> putStrLn "ℹ️  No unsatisfiable core: theory is satisfiable."
+                        Just (Right (NoCore msg)) -> putStrLn ("⚠️  Could not extract unsatisfiable core: " ++ msg)
+                        Nothing -> return ()
                 Unknown out -> putStrLn $ "⚠️  SMT Solver Result (unknown): " ++ out
                 SolverError err -> putStrLn $ "❌ SMT Solver Error: " ++ err
 
             -- Coherence: which concepts can have no instance at all?
-            coh <- findUnsatConceptsWithOptions solverOpts prover reg
-            coherenceCode <- case coh of
+            coherenceCode <- case srCoherence report of
                 Left err -> do
                     putStrLn ("⚠️  Concept coherence check could not run: " ++ err)
                     return (ExitFailure 2)
@@ -167,13 +173,13 @@ runSolverCheck isFreeConsts showExplain showModel maybeP maybeTimeout maybeMem r
                     return (ExitFailure 1)
             exitWith (worst [solverExitCode res, coherenceCode])
 
-processTarget :: Bool -> SourceTable -> String -> String -> Maybe String -> Maybe String -> Maybe String -> Bool -> Registry -> IO ()
-processTarget showWarn tbl "lint" _ _ _ _ _ reg = do
+processTarget :: Bool -> String -> String -> Maybe String -> Maybe String -> Maybe String -> Bool -> Project -> IO ()
+processTarget showWarn "lint" _ _ _ _ _ project = do
     if showWarn
-        then warnUnmappedAxioms tbl "target models" reg
+        then warnUnmappedAxioms "target models" project
         else return ()
     putStrLn "✅ Logic Validated successfully."
-processTarget showWarn tbl t out jPkg bIri nEd doRender reg =
+processTarget showWarn t out jPkg bIri nEd doRender project =
     case lookupTarget t of
         Nothing -> putStrLn ("Unknown target: " ++ t) >> exitFailure
         Just tgt -> do
@@ -181,7 +187,7 @@ processTarget showWarn tbl t out jPkg bIri nEd doRender reg =
             let warnLabel = if showWarn
                             then Just (maybe (targetName tgt) id (targetWarnAs tgt))
                             else targetWarnAs tgt
-            mapM_ (\lbl -> warnUnmappedAxioms tbl lbl reg) warnLabel
+            mapM_ (\lbl -> warnUnmappedAxioms lbl project) warnLabel
             let edition = case nEd of
                     Just s  -> maybe Neo4jEnterprise id (parseNeo4jEdition s)
                     Nothing -> Neo4jEnterprise
@@ -190,7 +196,7 @@ processTarget showWarn tbl t out jPkg bIri nEd doRender reg =
                     , optBaseIri = bIri
                     , optNeo4jEdition = edition
                     }
-                files = targetEmit tgt opts reg
+                files = emitProject tgt opts project
             mapM_ (\(name, content) -> do
                 let targetPath = out </> name
                 createDirectoryIfMissing True (takeDirectory targetPath)
@@ -203,10 +209,10 @@ processTarget showWarn tbl t out jPkg bIri nEd doRender reg =
   where
     renderIf act = if doRender then act else putStrLn "Skipping render (use --render to generate SVG)."
 
-warnUnmappedAxioms :: SourceTable -> String -> Registry -> IO ()
-warnUnmappedAxioms tbl label reg = do
-    let modelIR = compileRegistry reg
-        unmapped = irUnmappedAxioms modelIR
+warnUnmappedAxioms :: String -> Project -> IO ()
+warnUnmappedAxioms label project = do
+    let tbl = prjSources project
+        unmapped = irUnmappedAxioms (prjIR project)
     if null unmapped
         then return ()
         else do

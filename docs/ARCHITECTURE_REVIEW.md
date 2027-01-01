@@ -375,7 +375,7 @@ firstInstalled (f:fs) x = f x >>= \r -> case r of
   - **Also:** Collapse the `x`/`xWith`/`xWithOptions` triples into one function taking a `SolverConfig { prover, options }`. Keep the old names as deprecated aliases for a release.
   - **Estimated effort:** Medium
 
-- [ ] **P1.4: Add an application-service layer (`Pipeline.hs`)**
+- [x] **P1.4: Add an application-service layer (`Pipeline.hs`)** *(implemented: `Pipeline.hs`, `app/Main.hs`, `src/REPL.hs`, `test/PipelineSpec.hs`; build/test in progress)*
   - **Problem:** CLI (`Loader` → `lintRegistryDiagnosticsWithSource`), REPL, and LSP (`parse parseRegistry` + `loadDocumentImports` + `lintRegistryFindings`) each build the pipeline differently, so behaviour drifts. For example, the LSP collects import errors as notifications while the CLI aborts on them.
   - **Proposed solution:**
 

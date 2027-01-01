@@ -8,18 +8,26 @@ import Data.List (isPrefixOf, intercalate)
 
 import OntoLogic
 import Parser (parseRegistry)
-import Linter (lintRegistry)
-import Loader (loadRegistryWithImports)
-import IR (compileRegistry)
+import Pipeline
+    ( Project(..)
+    , SolveReport(..)
+    , SolverConfig(..)
+    , defaultLoadOptions
+    , loadProject
+    , projectFromRegistry
+    , lintProject
+    , emitProject
+    , solveProject
+    )
 import IR.CNF (formatCNFTheory)
 import IR.Clausify (clausifyTheory)
-import Targets (lookupTarget, targets, targetName, targetEmit, defaultEmitOptions, EmitOptions(..))
+import Targets (lookupTarget, targets, targetName, defaultEmitOptions, EmitOptions(..))
 import Solver
     ( checkConsistencyWith
     , proveSubsumptionWith
     , findUnsatConceptsWith
-    , untranslatedAxioms
     , Prover(..)
+    , defaultSolverOptions
     , parseProver
     , proverName
     , extractModel
@@ -27,6 +35,7 @@ import Solver
     , UnsatExplanation(..)
     , Explanation(..)
     )
+import qualified Data.Map as Map
 
 data REPLState = REPLState
     { replRegistry :: Registry
@@ -116,30 +125,30 @@ evalREPLCommand state input
         in return (state, report)
 
     | input == ":lint" =
-        let errs = lintRegistry (replRegistry state)
+        let errs = lintProject (projectFromRegistry Map.empty (replRegistry state))
         in if null errs
            then return (state, "✅ Semantic Linting Passed (0 errors).")
            else return (state, "❌ Linter Errors:\n" ++ unlines (map ("  - " ++) errs))
 
     | input == ":ir" =
-        let ir = compileRegistry (replRegistry state)
+        let ir = prjIR (projectFromRegistry Map.empty (replRegistry state))
         in return (state, "Compiled ModelIR:\n" ++ show ir)
 
     | input `elem` [":solve", ":check"] = do
-        let skipped = untranslatedAxioms (replRegistry state)
+        let proj = projectFromRegistry Map.empty (replRegistry state)
+            cfg = SolverConfig (replProver state) defaultSolverOptions
+        report <- solveProject cfg False proj
+        let skipped = srSkipped report
             warning
               | null skipped = ""
               | otherwise = "⚠️  " ++ show (length skipped) ++ " axiom(s) were not sent to the solver:\n"
                             ++ unlines [ "   - " ++ show ax ++ " (" ++ why ++ ")" | (ax, why) <- skipped ]
-        res <- checkConsistencyWith (replProver state) (replRegistry state)
-        let consistency = case res of
+            consistency = case srConsistency report of
                 Sat model -> "✅ SMT Satisfiable (SAT) via " ++ proverName (replProver state) ++ " — Consistent Model Found:\n" ++ model
                 Unsat -> "❌ SMT Unsatisfiable (UNSAT) via " ++ proverName (replProver state) ++ " — Logical Contradiction Detected!"
                 Unknown out -> "⚠️  SMT Solver Result: " ++ out
                 SolverError err -> "❌ SMT Solver Error:\n" ++ err
-        -- Coherence is reported separately: a single UNSAT would name no concept.
-        coh <- findUnsatConceptsWith (replProver state) (replRegistry state)
-        let coherence = case coh of
+            coherence = case srCoherence report of
                 Left err -> "⚠️  Concept coherence check could not run: " ++ err
                 Right [] -> "✅ All concepts are satisfiable (0 empty concepts)."
                 Right empties -> "❌ Unsatisfiable / empty concept(s): " ++ unwords empties
@@ -196,11 +205,12 @@ evalREPLCommand state input
 
     | ":load " `isPrefixOf` input = do
         let path = trim (drop 6 input)
-        res <- loadRegistryWithImports path
+        res <- loadProject (defaultLoadOptions path)
         case res of
             Left err -> return (state, "❌ Error loading " ++ path ++ ": " ++ err)
-            Right reg -> do
-                let errs = lintRegistry reg
+            Right project -> do
+                let reg = prjRegistry project
+                    errs = lintProject project
                     msg = if null errs
                           then "✅ Loaded " ++ path ++ " (" ++ show (length (concepts reg)) ++ " concepts, 0 lint errors)."
                           else "⚠️ Loaded " ++ path ++ " with " ++ show (length errs) ++ " lint warnings."
@@ -220,7 +230,7 @@ evalREPLCommand state input
         let target = trim (drop 6 input)
         in case lookupTarget target of
             Nothing  -> return (state, "❌ Unknown emit target: " ++ target ++ ". Valid targets: " ++ intercalate ", " (map targetName targets))
-            Just tgt -> return (state, concatMap snd (targetEmit tgt (replEmitOptions state) (replRegistry state)))
+            Just tgt -> return (state, concatMap snd (emitProject tgt (replEmitOptions state) (projectFromRegistry Map.empty (replRegistry state))))
 
     | otherwise = do
         -- Try parsing as DSL S-expression
@@ -228,7 +238,7 @@ evalREPLCommand state input
             Left err -> return (state, "❌ Parse Error:\n" ++ errorBundlePretty err)
             Right directReg ->
                 let merged = mergeRegistries (replRegistry state) directReg
-                    errs = lintRegistry merged
+                    errs = lintProject (projectFromRegistry Map.empty merged)
                     lintMsg = if null errs then "" else "\n⚠️  Lint warning: " ++ head errs
                 in return (state { replRegistry = merged }, "Added to registry." ++ lintMsg)
 

@@ -34,6 +34,11 @@ next: Implement P1.4 (`Pipeline.hs`) and P1.5 (split `LSP.hs` + `aeson`)
 - Pre-existing untracked/ignored `src/Main` binary (40 MB, `Nov 6 22:15`) was left untouched.
 - **CI conservation:** `wip/p1-architecture-refactor` does NOT trigger GitHub Actions CI. Do not push unverified commits to `main`.
 
+## In progress (2027-01-01)
+- **P1.4 (`src/Pipeline.hs`):** Implemented `Project`, `LoadOptions`, `SolverConfig`, `SolveReport`, `projectFromRegistry`, `loadProject`, `lintProject`, `emitProject`, and `solveProject`. Wired `app/Main.hs` and `src/REPL.hs` through `Pipeline`. Added `test/PipelineSpec.hs`.
+- `stack test --ghc-options="-Wall -Werror" --ta "-m Pipeline"` is running in background (rebuilding without HPC flags).
+- **Next:** Verify P1.4 build/test finishes green, then implement **P1.5** (split `LSP.hs` + adopt `aeson`).
+
 ## Next steps (exact commands, in order)
 1. Continue Phase P1 in `docs/ARCHITECTURE_REVIEW.md`: **P1.4** (`Pipeline.hs` application-service layer) and **P1.5** (split `LSP.hs` + adopt `aeson`).
 2. Before opening a PR or pushing to `main`, run full suite + Java smoke test on a machine with `go` and JDK installed.

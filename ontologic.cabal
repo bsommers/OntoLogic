@@ -70,6 +70,7 @@ library
       LSP
       OntoLogic
       Parser
+      Pipeline
       Prover.Resolution
       Prover.Tableau
       Prover.Unification
@@ -175,6 +176,7 @@ test-suite ontologic-test
       OpenApiSpec
       OwlSpec
       ParserSpec
+      PipelineSpec
       PropertySpec
       ProtobufSpec
       PythonSpec
